@@ -22,16 +22,18 @@ jobs:
           python -m pip install --upgrade pip
           pip install pyinstaller
 
-      - name: Build executable with PyInstaller
+      - name: Build Single Executable with PyInstaller
         run: |
-          pyinstaller --noconsole --onedir --name "Dynamic Soundboard" --add-data "index.html;." app.py
+          pyinstaller --console --onefile --name "Dynamic Soundboard" --add-data "index.html;." app.py
 
-      - name: Create empty library directory
+      - name: Prepare distribution folder
         run: |
-          mkdir "dist\Dynamic Soundboard\library"
+          mkdir release
+          mkdir release\library
+          move "dist\Dynamic Soundboard.exe" release\
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Dynamic-Soundboard-Windows
-          path: dist/Dynamic Soundboard/
+          path: release/
