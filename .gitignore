@@ -1,7 +1,8 @@
+library/*
+!library/config.json
 build/
 dist/
+*.spec
 __pycache__/
-*.pyc
-library/*
-!library/.gitkeep
-*.app/
+.DS_Store
+*.zip

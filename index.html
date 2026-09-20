@@ -1385,7 +1385,23 @@
             fetchLibrary();
         }
 
-        async function openLibraryFolder() {
+        async function chooseLibraryFolder() {
+  const btn = document.querySelector(".choose-folder-btn");
+  if (btn) { btn.disabled = true; btn.innerText = "⏳ Выбор..."; }
+  try {
+    const res = await fetch("/api/choose_folder", { method: "POST" });
+    const data = await res.json();
+    if (data.status === "ok") {
+      await fetchLibrary();
+    }
+  } catch (err) {
+    alert("Ошибка выбора папки: " + err);
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerText = "📂 Выбрать папку"; }
+  }
+}
+
+async function openLibraryFolder() {
             await fetch('/api/open_folder', { method: 'POST' });
         }
 

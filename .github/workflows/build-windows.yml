@@ -1,7 +1,8 @@
-name: Build Windows Application
+name: Build Windows Release
 
 on:
   push:
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
@@ -9,7 +10,7 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Set up Python
@@ -17,25 +18,40 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install dependencies
+      - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
           pip install pyinstaller
 
       - name: Build Executable with PyInstaller
         run: |
-          pyinstaller --noconsole --onedir --name "Dynamic Soundboard" --add-data "index.html;." app.py
+          pyinstaller --noconfirm --onedir --console --name "SoundboardServer" server.py
 
-      - name: Download portable ffprobe for Windows
+      - name: Prepare Release Bundle
+        shell: bash
+        run: |
+          # Копируем index.html рядом с .exe
+          cp index.html dist/SoundboardServer/
+          
+          # Создаем структуру папки library
+          mkdir -p dist/SoundboardServer/library
+          
+          # Создаем скрипт запуска Start.bat для пользователя Windows
+          cat << 'BAT' > dist/SoundboardServer/Start.bat
+          @echo off
+          title Dynamic Soundboard
+          start "" "%~dp0SoundboardServer\SoundboardServer.exe"
+          timeout /t 2 >nul
+          start http://127.0.0.1:8000
+          BAT
+
+      - name: Compress Release Archive
         shell: pwsh
         run: |
-          Invoke-WebRequest -Uri "https://github.com/GyanD/codexffmpeg/releases/download/7.1/ffmpeg-7.1-essentials_build.zip" -OutFile "ffmpeg.zip"
-          Expand-Archive -Path "ffmpeg.zip" -DestinationPath "ffmpeg_extracted"
-          Copy-Item "ffmpeg_extracted\ffmpeg-7.1-essentials_build\bin\ffprobe.exe" -Destination "dist\Dynamic Soundboard\ffprobe.exe"
-          mkdir "dist\Dynamic Soundboard\library"
+          Compress-Archive -Path dist\SoundboardServer\* -DestinationPath DynamicSoundboard-Windows.zip -Force
 
-      - name: Upload Artifact
+      - name: Upload Windows Build Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Dynamic-Soundboard-Windows
-          path: dist/Dynamic Soundboard/
+          name: DynamicSoundboard-Windows
+          path: DynamicSoundboard-Windows.zip
