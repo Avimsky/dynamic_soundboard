@@ -22,18 +22,20 @@ jobs:
           python -m pip install --upgrade pip
           pip install pyinstaller
 
-      - name: Build Single Executable with PyInstaller
+      - name: Build Executable with PyInstaller
         run: |
-          pyinstaller --console --onefile --name "Dynamic Soundboard" --add-data "index.html;." app.py
+          pyinstaller --noconsole --onedir --name "Dynamic Soundboard" --add-data "index.html;." app.py
 
-      - name: Prepare distribution folder
+      - name: Download portable ffprobe for Windows
+        shell: pwsh
         run: |
-          mkdir release
-          mkdir release\library
-          move "dist\Dynamic Soundboard.exe" release\
+          Invoke-WebRequest -Uri "https://github.com/GyanD/codexffmpeg/releases/download/7.1/ffmpeg-7.1-essentials_build.zip" -OutFile "ffmpeg.zip"
+          Expand-Archive -Path "ffmpeg.zip" -DestinationPath "ffmpeg_extracted"
+          Copy-Item "ffmpeg_extracted\ffmpeg-7.1-essentials_build\bin\ffprobe.exe" -Destination "dist\Dynamic Soundboard\ffprobe.exe"
+          mkdir "dist\Dynamic Soundboard\library"
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Dynamic-Soundboard-Windows
-          path: release/
+          path: dist/Dynamic Soundboard/

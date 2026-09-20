@@ -5,7 +5,6 @@ import subprocess
 import threading
 import webbrowser
 
-# Настройка рабочих директорий для PyInstaller
 if getattr(sys, 'frozen', False):
     BASE_DIR = os.path.dirname(os.path.abspath(sys.executable))
 else:
@@ -13,6 +12,9 @@ else:
 
 os.chdir(BASE_DIR)
 sys.path.insert(0, BASE_DIR)
+
+# Добавляем базовый каталог в PATH, чтобы server.py всегда видел локальный ffprobe.exe
+os.environ["PATH"] = BASE_DIR + os.pathsep + os.environ.get("PATH", "")
 
 from server import HTTPServer, MultiDeckServer
 
@@ -27,56 +29,47 @@ def start_server():
         print(f"Server error: {e}")
 
 def get_chromium_browsers():
-    """Список путей к популярным Chromium-браузерам на Windows"""
     local = os.environ.get("LOCALAPPDATA", "")
     prog = os.environ.get("ProgramFiles", "C:\\Program Files")
     prog86 = os.environ.get("ProgramFiles(x86)", "C:\\Program Files (x86)")
 
     candidates = [
-        # Google Chrome
-        os.path.join(prog, "Google", "Chrome", "Application", "chrome.exe"),
-        os.path.join(prog86, "Google", "Chrome", "Application", "chrome.exe"),
-        os.path.join(local, "Google", "Chrome", "Application", "chrome.exe"),
         # Яндекс Браузер
         os.path.join(local, "Yandex", "YandexBrowser", "Application", "browser.exe"),
         os.path.join(prog, "Yandex", "YandexBrowser", "Application", "browser.exe"),
         os.path.join(prog86, "Yandex", "YandexBrowser", "Application", "browser.exe"),
+        # Google Chrome
+        os.path.join(prog, "Google", "Chrome", "Application", "chrome.exe"),
+        os.path.join(prog86, "Google", "Chrome", "Application", "chrome.exe"),
+        os.path.join(local, "Google", "Chrome", "Application", "chrome.exe"),
         # Brave Browser
         os.path.join(prog, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
         os.path.join(local, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
         # Opera / Opera GX
         os.path.join(local, "Programs", "Opera", "launcher.exe"),
         os.path.join(local, "Programs", "Opera GX", "launcher.exe"),
-        # Microsoft Edge (на случай если где-то остался)
+        # Microsoft Edge (если вдруг остался)
         os.path.join(prog86, "Microsoft", "Edge", "Application", "msedge.exe"),
         os.path.join(prog, "Microsoft", "Edge", "Application", "msedge.exe")
     ]
     return [p for p in candidates if os.path.exists(p)]
 
-def launch_app():
-    # Даем серверу долю секунды на инициализацию порта
+def launch_window():
     time.sleep(0.5)
-
     browsers = get_chromium_browsers()
     app_args = [f"--app={URL}", "--window-size=1320,880"]
 
     if browsers:
         browser_exe = browsers[0]
-        # Запускаем браузер в режиме отдельного изолированного окна
         proc = subprocess.Popen([browser_exe] + app_args)
         proc.wait()
     else:
-        # Если ни один Chromium не найден — открываем системный браузер по умолчанию
         webbrowser.open(URL)
-        # Держим процесс активным
         while True:
             time.sleep(1)
 
 if __name__ == "__main__":
-    # 1. Запуск бэкенда в фоновом потоке
-    server_thread = threading.Thread(target=start_server, daemon=True)
-    server_thread.start()
-
-    # 2. Запуск интерфейса (при закрытии окна браузера процесс сам завершится)
-    launch_app()
+    t = threading.Thread(target=start_server, daemon=True)
+    t.start()
+    launch_window()
     sys.exit(0)
