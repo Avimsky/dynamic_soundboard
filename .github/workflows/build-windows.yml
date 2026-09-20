@@ -30,28 +30,21 @@ jobs:
       - name: Prepare Release Bundle
         shell: bash
         run: |
-          # Копируем index.html рядом с .exe
+          # Копируем веб-интерфейс в папку билда
           cp index.html dist/SoundboardServer/
-          
-          # Создаем структуру папки library
           mkdir -p dist/SoundboardServer/library
           
-          # Создаем скрипт запуска Start.bat для пользователя Windows
+          # Скрипт запуска прямо рядом с exe
           cat << 'BAT' > dist/SoundboardServer/Start.bat
           @echo off
           title Dynamic Soundboard
-          start "" "%~dp0SoundboardServer\SoundboardServer.exe"
+          start "" "%~dp0SoundboardServer.exe"
           timeout /t 2 >nul
           start http://127.0.0.1:8000
           BAT
-
-      - name: Compress Release Archive
-        shell: pwsh
-        run: |
-          Compress-Archive -Path dist\SoundboardServer\* -DestinationPath DynamicSoundboard-Windows.zip -Force
 
       - name: Upload Windows Build Artifact
         uses: actions/upload-artifact@v4
         with:
           name: DynamicSoundboard-Windows
-          path: DynamicSoundboard-Windows.zip
+          path: dist/SoundboardServer
