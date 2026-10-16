@@ -23,6 +23,7 @@ import urllib.parse
 import unicodedata
 import re
 import uuid
+import signal
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -59,14 +60,32 @@ path_sep = os.pathsep
 os.environ["PATH"] = path_sep.join(EXTRA_PATHS) + (f"{path_sep}{current_path}" if current_path else "")
 
 # Мягкая миграция из локальной папки при первом старте
-local_lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "library")
+local_lib = os.path.join(BASE_DIR, "library")
 if os.path.exists(local_lib) and os.path.abspath(local_lib) != os.path.abspath(LIBRARY_DIR):
     try:
         shutil.copytree(local_lib, LIBRARY_DIR, dirs_exist_ok=True)
     except Exception:
         pass
 
-CONFIG_FILE = os.path.join(LIBRARY_DIR, "config.json")
+# Расположение конфигурации строго в DATA_DIR по спецификации AGENTS.md
+CONFIG_FILE = os.path.join(DATA_DIR, "config.json")
+OLD_CONFIG_FILE = os.path.join(LIBRARY_DIR, "config.json")
+if not os.path.exists(CONFIG_FILE) and os.path.exists(OLD_CONFIG_FILE):
+    try:
+        shutil.move(OLD_CONFIG_FILE, CONFIG_FILE)
+    except Exception:
+        pass
+
+config_lock = threading.RLock()
+
+def is_safe_library_path(target_path, base_dir=LIBRARY_DIR):
+    try:
+        target_abs = os.path.abspath(target_path)
+        base_abs = os.path.abspath(base_dir)
+        return os.path.commonpath([target_abs, base_abs]) == base_abs
+    except Exception:
+        return False
+
 
 def resolve_binary(bin_name):
     target = os.path.join(TOOLS_DIR, f"{bin_name}.exe" if sys.platform == "win32" else bin_name)
@@ -126,6 +145,38 @@ TOOLS_INSTALL_STATE = {
 }
 tools_lock = threading.Lock()
 
+def kill_process_tree(proc):
+    if not proc:
+        return
+    try:
+        if proc.poll() is not None:
+            return
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **SUBPROCESS_KWARGS)
+        else:
+            try:
+                pgid = os.getpgid(proc.pid)
+                os.killpg(pgid, signal.SIGTERM)
+                time.sleep(0.2)
+                if proc.poll() is None:
+                    os.killpg(pgid, signal.SIGKILL)
+            except Exception:
+                proc.terminate()
+                time.sleep(0.2)
+                if proc.poll() is None:
+                    proc.kill()
+    except Exception:
+        pass
+
+def mark_executable(p):
+    if sys.platform != "win32" and os.path.exists(p):
+        try:
+            os.chmod(p, 0o755)
+            if sys.platform == "darwin":
+                subprocess.run(["xattr", "-d", "com.apple.quarantine", p], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+
 def check_tools_installed():
     ytdl_p = find_ytdlp()
     ff_p = find_ffmpeg()
@@ -139,7 +190,8 @@ def check_tools_installed():
         "ffmpeg_path": ff_p or "",
         "ffmpeg_version": get_binary_version(ff_p, "-version") if ff_p else "",
         "ffprobe": bool(probe_p),
-        "ffprobe_path": probe_p or ""
+        "ffprobe_path": probe_p or "",
+        "has_custom_cookies": os.path.isfile(USER_COOKIE_FILE) and os.path.getsize(USER_COOKIE_FILE) > 0
     }
 
 def run_tools_installer():
@@ -153,16 +205,19 @@ def run_tools_installer():
         TOOLS_INSTALL_STATE["status"] = "installing"
         TOOLS_INSTALL_STATE["message"] = "Начало загрузки компонентов..."
 
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-
     def download_file(url, target_path, label):
         with tools_lock:
             TOOLS_INSTALL_STATE["message"] = f"Загрузка {label}..."
         req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-        with urllib.request.urlopen(req, context=ctx, timeout=90) as resp, open(target_path, 'wb') as out_f:
-            out_f.write(resp.read())
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp, open(target_path, 'wb') as out_f:
+                shutil.copyfileobj(resp, out_f, length=64 * 1024)
+        except Exception:
+            insecure_ctx = ssl.create_default_context()
+            insecure_ctx.check_hostname = False
+            insecure_ctx.verify_mode = ssl.CERT_NONE
+            with urllib.request.urlopen(req, context=insecure_ctx, timeout=120) as resp, open(target_path, 'wb') as out_f:
+                shutil.copyfileobj(resp, out_f, length=64 * 1024)
 
     try:
         is_win = (sys.platform == "win32")
@@ -172,8 +227,7 @@ def run_tools_installer():
         if not os.path.exists(ytdl_bin_path):
             ytdl_url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" if is_win else "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos"
             download_file(ytdl_url, ytdl_bin_path, "yt-dlp")
-            if not is_win:
-                os.chmod(ytdl_bin_path, 0o755)
+            mark_executable(ytdl_bin_path)
 
         if is_win:
             ffmpeg_exe = os.path.join(TOOLS_DIR, "ffmpeg.exe")
@@ -198,8 +252,7 @@ def run_tools_installer():
                     z.extractall(TOOLS_DIR)
                 if os.path.exists(probe_zip):
                     os.remove(probe_zip)
-                if os.path.exists(ffprobe_bin_path):
-                    os.chmod(ffprobe_bin_path, 0o755)
+                mark_executable(ffprobe_bin_path)
 
             ffmpeg_bin_path = os.path.join(TOOLS_DIR, "ffmpeg")
             if not os.path.exists(ffmpeg_bin_path):
@@ -209,8 +262,7 @@ def run_tools_installer():
                     z.extractall(TOOLS_DIR)
                 if os.path.exists(ffmpeg_zip):
                     os.remove(ffmpeg_zip)
-                if os.path.exists(ffmpeg_bin_path):
-                    os.chmod(ffmpeg_bin_path, 0o755)
+                mark_executable(ffmpeg_bin_path)
 
         global FFPROBE_BIN, YTDL_BIN
         FFPROBE_BIN = find_ffprobe()
@@ -285,7 +337,10 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
     is_pure_playlist = ("/playlist?list=" in url) or ("list=" in url and "v=" not in url)
     is_playlist_job = (mode == "playlist") or (mode == "auto" and is_pure_playlist)
 
-    dest_folder = os.path.join(LIBRARY_DIR, target_folder) if target_folder else os.path.join(LIBRARY_DIR, "_INCOMING")
+    target_clean = (target_folder or '').strip().lstrip('/\\')
+    dest_folder = os.path.abspath(os.path.join(LIBRARY_DIR, target_clean)) if target_clean else os.path.join(LIBRARY_DIR, "_INCOMING")
+    if not is_safe_library_path(dest_folder):
+        dest_folder = os.path.join(LIBRARY_DIR, "_INCOMING")
     os.makedirs(dest_folder, exist_ok=True)
 
     if is_playlist_job:
@@ -344,13 +399,16 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
     last_error_line = ""
     proc = None
     try:
+        popen_kwargs = dict(SUBPROCESS_KWARGS)
+        if sys.platform != "win32":
+            popen_kwargs["start_new_session"] = True
         proc = subprocess.Popen(
             cmd,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
-            **SUBPROCESS_KWARGS
+            **popen_kwargs
         )
 
         with tasks_lock:
@@ -371,11 +429,13 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
 
             with tasks_lock:
                 if DOWNLOAD_TASKS.get(task_id, {}).get("status") == "cancelled":
+                    kill_process_tree(proc)
                     break
 
             with tasks_lock:
                 task = DOWNLOAD_TASKS.get(task_id)
                 if not task or task.get("status") == "cancelled":
+                    kill_process_tree(proc)
                     break
 
                 pl_match = re.search(r"\[download\]\s+Downloading item\s+(\d+)\s+of\s+(\d+)", line)
@@ -452,32 +512,36 @@ def norm(text):
     return unicodedata.normalize("NFC", text).strip().lower() if text else ""
 
 def load_config():
-    if os.path.exists(CONFIG_FILE):
-        try:
-            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            pass
-    return {
-        "order": [],
-        "folder_decks": {},
-        "decks": {
-            "A": {"volume": 0.7},
-            "B": {"volume": 0.7},
-            "C": {"volume": 0.7},
-            "D": {"volume": 0.7}
-        },
-        "deck_folders": {"A": [], "B": [], "C": [], "D": []},
-        "durations": {},
-        "favorites": []
-    }
+    with config_lock:
+        if os.path.exists(CONFIG_FILE):
+            try:
+                with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+                    return json.load(f)
+            except Exception:
+                pass
+        return {
+            "order": [],
+            "folder_decks": {},
+            "decks": {
+                "A": {"volume": 0.7},
+                "B": {"volume": 0.7},
+                "C": {"volume": 0.7},
+                "D": {"volume": 0.7}
+            },
+            "deck_folders": {"A": [], "B": [], "C": [], "D": []},
+            "durations": {},
+            "favorites": []
+        }
 
 def save_config(cfg):
-    try:
-        with open(CONFIG_FILE, "w", encoding="utf-8") as f:
-            json.dump(cfg, f, ensure_ascii=False, indent=2)
-    except Exception as e:
-        pass
+    with config_lock:
+        try:
+            tmp_file = f"{CONFIG_FILE}.tmp"
+            with open(tmp_file, "w", encoding="utf-8") as f:
+                json.dump(cfg, f, ensure_ascii=False, indent=2)
+            os.replace(tmp_file, CONFIG_FILE)
+        except Exception:
+            pass
 
 def probe_file_duration(filepath):
     probe_bin = find_ffprobe()
@@ -558,8 +622,9 @@ def run_duration_scanner(force=False):
         with ThreadPoolExecutor(max_workers=4) as executor:
             list(executor.map(process_one, tasks))
 
-        cfg["durations"] = durations
-        save_config(cfg)
+        fresh_cfg = load_config()
+        fresh_cfg.setdefault("durations", {}).update(durations)
+        save_config(fresh_cfg)
     finally:
         SCAN_STATE["active"] = False
         SCAN_STATE["current_file"] = ""
@@ -742,13 +807,24 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             return os.path.join(BASE_DIR, "index.html")
         if clean_path.startswith("/library/"):
             sub_path = clean_path[len("/library/"):].lstrip("/")
-            return os.path.join(LIBRARY_DIR, sub_path)
+            resolved = os.path.abspath(os.path.join(LIBRARY_DIR, sub_path))
+            if is_safe_library_path(resolved):
+                return resolved
+            return os.path.join(LIBRARY_DIR, "__access_denied__")
         return super().translate_path(path)
 
     def send_file_with_range(self, file_path, content_type):
         try:
             file_size = os.path.getsize(file_path)
             range_header = self.headers.get('Range')
+
+            if file_size == 0:
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", "0")
+                self.send_header("Accept-Ranges", "bytes")
+                self.end_headers()
+                return
 
             if not range_header:
                 self.send_response(200)
@@ -757,16 +833,24 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 self.send_header("Accept-Ranges", "bytes")
                 self.end_headers()
                 with open(file_path, 'rb') as f:
-                    shutil.copyfileobj(f, self.wfile)
+                    shutil.copyfileobj(f, self.wfile, length=64 * 1024)
                 return
 
+            start = None
+            end = None
             range_match = re.match(r"bytes=(\d+)-(\d*)", range_header)
-            if not range_match:
+            suffix_match = re.match(r"bytes=-(\d+)", range_header)
+
+            if range_match:
+                start = int(range_match.group(1))
+                end = int(range_match.group(2)) if range_match.group(2) else file_size - 1
+            elif suffix_match:
+                suffix_len = int(suffix_match.group(1))
+                start = max(0, file_size - suffix_len)
+                end = file_size - 1
+            else:
                 self.send_error(416, "Requested Range Not Satisfiable")
                 return
-
-            start = int(range_match.group(1))
-            end = int(range_match.group(2)) if range_match.group(2) else file_size - 1
 
             if start >= file_size or end >= file_size or start > end:
                 self.send_response(416)
@@ -792,7 +876,7 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                         break
                     self.wfile.write(chunk)
                     bytes_to_send -= len(chunk)
-        except (BrokenPipeError, ConnectionResetError):
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass
         except Exception as e:
             try:
@@ -822,7 +906,7 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
 
         if clean_path.startswith("/library"):
             file_path = self.translate_path(self.path)
-            if os.path.isfile(file_path):
+            if is_safe_library_path(file_path) and os.path.isfile(file_path):
                 ext = os.path.splitext(file_path)[1].lower()
                 mime_map = {
                     ".mp3": "audio/mpeg",
@@ -837,6 +921,9 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 }
                 ctype = mime_map.get(ext, "application/octet-stream")
                 self.send_file_with_range(file_path, ctype)
+                return
+            else:
+                self.send_error(404, "File not found")
                 return
 
         if clean_path == "/api/tools_status":
@@ -861,10 +948,35 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             self.wfile.write(payload)
             return
 
-        if clean_path == "/api/downloads":
+        if clean_path in ("/api/download_status", "/api/downloads"):
+            query = urllib.parse.urlparse(self.path).query
+            task_id = urllib.parse.parse_qs(query).get('task_id', [None])[0]
             with tasks_lock:
                 tasks_list = sorted(list(DOWNLOAD_TASKS.values()), key=lambda x: x.get("created_at", 0), reverse=True)
-            payload = json.dumps({"tasks": tasks_list}, ensure_ascii=False).encode("utf-8")
+                task = None
+                if task_id and task_id in DOWNLOAD_TASKS:
+                    task = DOWNLOAD_TASKS[task_id]
+                elif tasks_list:
+                    active_tasks = [t for t in tasks_list if t.get("status") in ("queued", "downloading", "processing")]
+                    task = active_tasks[0] if active_tasks else tasks_list[0]
+
+            if clean_path == "/api/download_status":
+                if task:
+                    is_active = task.get("status") in ("queued", "downloading", "processing")
+                    st = {
+                        "active": is_active,
+                        "status": task.get("status", "idle"),
+                        "message": task.get("message", ""),
+                        "percent": task.get("percent", 0),
+                        "speed": task.get("speed", ""),
+                        "task_id": task.get("id", "")
+                    }
+                else:
+                    st = {"active": False, "status": "idle", "message": "", "percent": 0, "task_id": ""}
+                payload = json.dumps(st, ensure_ascii=False).encode("utf-8")
+            else:
+                payload = json.dumps({"tasks": tasks_list}, ensure_ascii=False).encode("utf-8")
+
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Access-Control-Allow-Origin", "*")
@@ -884,7 +996,7 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
         if clean_path == "/api/cover":
             query = urllib.parse.urlparse(self.path).query
             file_path = urllib.parse.parse_qs(query).get('path', [None])[0]
-            if file_path and os.path.exists(file_path):
+            if file_path and is_safe_library_path(file_path) and os.path.isfile(file_path):
                 img_data, mime = get_embedded_cover(file_path)
                 if img_data:
                     self.send_response(200)
@@ -920,6 +1032,12 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
         if clean_path == "/api/upload_cookies":
             try:
                 content_length = int(self.headers.get('Content-Length', 0))
+                if content_length <= 0 or content_length > 5 * 1024 * 1024:
+                    self.send_response(400)
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.end_headers()
+                    self.wfile.write(b'{"status":"error","message":"Invalid file size (max 5MB)"}')
+                    return
                 body = self.rfile.read(content_length)
                 if not body or len(body) < 10:
                     self.send_response(400)
@@ -965,9 +1083,9 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 body = self.rfile.read(content_length)
                 req = json.loads(body.decode('utf-8'))
                 url = (req.get('url') or '').strip()
-                folder = (req.get('folder') or '').strip()
-                browser = (req.get('browser') or '').strip().lower()
-                mode = (req.get('mode') or 'single').strip().lower()
+                folder = (req.get('folder') or '').strip().lstrip('/\\')
+                browser = (req.get('browser') or req.get('cookies_from') or '').strip().lower()
+                mode = (req.get('mode') or 'auto').strip().lower()
 
                 if not url:
                     self.send_response(400)
@@ -993,6 +1111,10 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
 
                 with tasks_lock:
                     DOWNLOAD_TASKS[task_id] = task_data
+                    if len(DOWNLOAD_TASKS) > 30:
+                        finished_ids = [tid for tid, t in DOWNLOAD_TASKS.items() if t.get("status") in ("finished", "error", "cancelled")]
+                        for fid in finished_ids[:len(DOWNLOAD_TASKS) - 30]:
+                            DOWNLOAD_TASKS.pop(fid, None)
 
                 download_pool.submit(execute_download_task, task_id, url, folder, browser, mode)
 
@@ -1022,13 +1144,7 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                     proc = DOWNLOAD_PROCESSES.pop(task_id, None)
 
                 if proc:
-                    try:
-                        proc.terminate()
-                        time.sleep(0.3)
-                        if proc.poll() is None:
-                            proc.kill()
-                    except Exception:
-                        pass
+                    kill_process_tree(proc)
 
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -1058,11 +1174,18 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 content_length = int(self.headers.get('Content-Length', 0))
                 body = self.rfile.read(content_length)
                 req = json.loads(body.decode('utf-8'))
-                folder = req.get('folder', '').strip()
+                folder = req.get('folder', '').strip().lstrip('/\\')
                 filename = req.get('file', '').strip()
 
                 target_file = os.path.abspath(os.path.join(LIBRARY_DIR, folder, filename))
-                if target_file.startswith(os.path.abspath(LIBRARY_DIR)) and os.path.exists(target_file):
+                if not is_safe_library_path(target_file):
+                    self.send_response(403)
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.end_headers()
+                    self.wfile.write(b'{"status":"error","message":"Access denied"}')
+                    return
+
+                if os.path.exists(target_file):
                     os.remove(target_file)
 
                     base_name, _ = os.path.splitext(target_file)
@@ -1121,15 +1244,16 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
 
                 src_path = os.path.abspath(os.path.join(LIBRARY_DIR, src_folder, filename))
                 dst_dir = os.path.abspath(os.path.join(LIBRARY_DIR, dst_folder))
-                os.makedirs(dst_dir, exist_ok=True)
                 dst_path = os.path.join(dst_dir, filename)
 
-                if not src_path.startswith(os.path.abspath(LIBRARY_DIR)):
+                if not is_safe_library_path(src_path) or not is_safe_library_path(dst_dir) or not is_safe_library_path(dst_path):
                     self.send_response(403)
                     self.send_header("Content-Type", "application/json; charset=utf-8")
                     self.end_headers()
                     self.wfile.write(b'{"status":"error","message":"Access denied"}')
                     return
+
+                os.makedirs(dst_dir, exist_ok=True)
 
                 if not os.path.exists(src_path):
                     norm_nfc = unicodedata.normalize('NFC', src_path)
@@ -1145,10 +1269,19 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                         self.wfile.write(json.dumps({"status": "error", "message": f"Файл не найден: {src_path}"}).encode('utf-8'))
                         return
 
+                target_filename = filename
+                if os.path.exists(dst_path) and os.path.abspath(src_path) != os.path.abspath(dst_path):
+                    base_name, ext = os.path.splitext(filename)
+                    counter = 1
+                    while os.path.exists(dst_path):
+                        target_filename = f"{base_name} ({counter}){ext}"
+                        dst_path = os.path.join(dst_dir, target_filename)
+                        counter += 1
+
                 shutil.move(src_path, dst_path)
 
                 base_src, _ = os.path.splitext(src_path)
-                base_dst = os.path.join(dst_dir, os.path.splitext(filename)[0])
+                base_dst = os.path.join(dst_dir, os.path.splitext(target_filename)[0])
                 for ext in ['.jpg', '.jpeg', '.png', '.webp']:
                     src_cover = base_src + ext
                     if not os.path.exists(src_cover):
@@ -1162,19 +1295,26 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 cfg = load_config()
                 durations = cfg.get("durations", {})
                 old_key = f"/library/{src_folder}/{filename}"
-                new_key = f"/library/{dst_folder}/{filename}"
+                new_key = f"/library/{dst_folder}/{target_filename}"
                 if old_key in durations:
                     durations[new_key] = durations.pop(old_key)
 
                 old_fav = f"{norm(src_folder)}/{norm(filename)}"
-                new_fav = f"{norm(dst_folder)}/{norm(filename)}"
+                new_fav = f"{norm(dst_folder)}/{norm(target_filename)}"
                 cfg["favorites"] = [new_fav if f == old_fav else f for f in cfg.get("favorites", [])]
+
+                if "order" in cfg and isinstance(cfg["order"], dict):
+                    if src_folder in cfg["order"] and filename in cfg["order"][src_folder]:
+                        cfg["order"][src_folder].remove(filename)
+                    if dst_folder in cfg["order"] and target_filename not in cfg["order"][dst_folder]:
+                        cfg["order"][dst_folder].append(target_filename)
+
                 save_config(cfg)
 
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.end_headers()
-                self.wfile.write(b'{"status":"ok"}')
+                self.wfile.write(json.dumps({"status": "ok", "new_file": target_filename}).encode('utf-8'))
                 return
             except Exception as e:
                 self.send_response(500)
@@ -1188,14 +1328,20 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 content_length = int(self.headers.get('Content-Length', 0))
                 body = self.rfile.read(content_length)
                 data = json.loads(body.decode('utf-8'))
-                folder_name = (data.get('name') or '').strip()
+                folder_name = (data.get('name') or '').strip().lstrip('/\\')
                 if not folder_name:
                     self.send_response(400)
                     self.send_header("Content-Type", "application/json; charset=utf-8")
                     self.end_headers()
                     self.wfile.write(b'{"status":"error","message":"Empty folder name"}')
                     return
-                target_p = os.path.join(LIBRARY_DIR, folder_name)
+                target_p = os.path.abspath(os.path.join(LIBRARY_DIR, folder_name))
+                if not is_safe_library_path(target_p):
+                    self.send_response(403)
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.end_headers()
+                    self.wfile.write(b'{"status":"error","message":"Access denied"}')
+                    return
                 os.makedirs(target_p, exist_ok=True)
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -1213,8 +1359,9 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             try:
                 query = urllib.parse.urlparse(self.path).query
                 params = urllib.parse.parse_qs(query)
-                folder = params.get('folder', [''])[0]
-                filename = params.get('filename', [''])[0]
+                folder = params.get('folder', [''])[0].strip().lstrip('/\\')
+                filename = params.get('filename', [''])[0].strip()
+                filename = os.path.basename(filename)
 
                 if not folder or not filename:
                     self.send_response(400)
@@ -1223,9 +1370,16 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                     self.wfile.write(b'{"status":"error","message":"No folder or filename"}')
                     return
 
-                target_dir = os.path.join(LIBRARY_DIR, folder)
+                target_dir = os.path.abspath(os.path.join(LIBRARY_DIR, folder))
+                target_file = os.path.abspath(os.path.join(target_dir, filename))
+                if not is_safe_library_path(target_dir) or not is_safe_library_path(target_file):
+                    self.send_response(403)
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.end_headers()
+                    self.wfile.write(b'{"status":"error","message":"Access denied"}')
+                    return
+
                 os.makedirs(target_dir, exist_ok=True)
-                target_file = os.path.join(target_dir, filename)
                 content_length = int(self.headers.get('Content-Length', 0))
 
                 with open(target_file, 'wb') as f:
@@ -1274,9 +1428,10 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 content_length = int(self.headers.get('Content-Length', 0))
                 body = self.rfile.read(content_length)
                 new_cfg = json.loads(body.decode('utf-8'))
-                cur_cfg = load_config()
-                cur_cfg.update(new_cfg)
-                save_config(cur_cfg)
+                with config_lock:
+                    cur_cfg = load_config()
+                    cur_cfg.update(new_cfg)
+                    save_config(cur_cfg)
                 resp = json.dumps({"status": "ok"}).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -1302,11 +1457,6 @@ def run_server():
     class ReuseThreadingServer(ThreadingHTTPServer):
         def server_bind(self):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            if hasattr(socket, 'SO_REUSEPORT'):
-                try:
-                    self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
-                except OSError:
-                    pass
             super().server_bind()
 
     server = None

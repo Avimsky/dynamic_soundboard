@@ -428,7 +428,7 @@
         .card-cue-badge {
             position: absolute;
             top: 6px;
-            right: 6px;
+            right: 38px;
             background: var(--cue-gold);
             color: #000;
             font-size: 10px;
@@ -439,6 +439,55 @@
             box-shadow: 0 2px 8px rgba(0,0,0,0.8);
             letter-spacing: 0.5px;
             animation: pulse-cue 1.4s infinite ease-in-out;
+        }
+
+        .card-move-select {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            background: rgba(0, 0, 0, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #cbd5e1;
+            font-size: 13px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            text-align-last: center;
+            transition: all 0.15s;
+            z-index: 25;
+            outline: none;
+            padding: 0;
+            -webkit-appearance: none;
+            appearance: none;
+        }
+        .card-move-select:hover {
+            transform: scale(1.15);
+            background: rgba(0, 0, 0, 0.9);
+            border-color: rgba(255, 255, 255, 0.5);
+            color: #fff;
+        }
+        .card-move-select option, .card-move-select optgroup {
+            background: #181926;
+            color: #f1f5f9;
+            font-size: 13px;
+            text-align: left;
+        }
+        .card-move-select optgroup {
+            color: #94a3b8;
+            font-weight: 600;
+            background: #12131d;
+        }
+
+        .tab-btn.tab-drag-over {
+            border-color: #3b82f6 !important;
+            background: #1e293b !important;
+            color: #fff !important;
+            transform: scale(1.05);
         }
 
         .deck-action-overlay {
@@ -1009,6 +1058,22 @@
         const FADE = 1.5;
         const CROSSFADE_TIME = 2.0;
 
+        function createEqualPowerCurves(numPoints = 64) {
+            const fadeIn = new Float32Array(numPoints);
+            const fadeOut = new Float32Array(numPoints);
+            for (let i = 0; i < numPoints; i++) {
+                const x = i / (numPoints - 1);
+                fadeIn[i] = Math.sin(x * 0.5 * Math.PI);
+                fadeOut[i] = Math.cos(x * 0.5 * Math.PI);
+            }
+            fadeIn[0] = 0.0001;
+            fadeIn[numPoints - 1] = 1.0;
+            fadeOut[0] = 1.0;
+            fadeOut[numPoints - 1] = 0.0001;
+            return { fadeIn, fadeOut };
+        }
+        const { fadeIn: EQUAL_POWER_IN, fadeOut: EQUAL_POWER_OUT } = createEqualPowerCurves(64);
+
         function initAudio() {
             if (!audioCtx) {
                 audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -1045,6 +1110,44 @@
                 return favs.includes(`${normStr(item.folder)}/[PL]:${normStr(item.title)}`);
             }
             return favs.includes(`${normStr(item.folder)}/${normStr(item.file)}`);
+        }
+
+        async function moveTrackToFolder(sourceFolder, targetFolder, filename) {
+            try {
+                const res = await fetch('/api/move_track', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        source_folder: sourceFolder,
+                        target_folder: targetFolder,
+                        file: filename
+                    })
+                });
+
+                const data = await res.json();
+                if (data.status !== 'ok') {
+                    alert('Ошибка при перемещении: ' + (data.message || 'Неизвестная ошибка'));
+                    return false;
+                }
+
+                const newFile = data.new_file || filename;
+
+                // 1. Sync currently playing deck if this track was playing
+                ALL_DECKS.forEach(deckKey => {
+                    if (decks[deckKey].folder === sourceFolder && decks[deckKey].file === filename) {
+                        decks[deckKey].folder = targetFolder;
+                        decks[deckKey].file = newFile;
+                    }
+                });
+
+                // 2. Refresh library data
+                await fetchLibrary();
+                return true;
+            } catch (err) {
+                console.error('Ошибка при перемещении трека:', err);
+                alert('Ошибка при перемещении трека: ' + err.message);
+                return false;
+            }
         }
 
         async function fetchLibrary() {
@@ -1140,8 +1243,8 @@
             tabBox.innerHTML = '';
             selectBox.innerHTML = '';
 
-            const folders = Object.keys(libraryData.folders);
-            if (!activeTab && folders.length > 0) activeTab = folders[0];
+            const folders = Object.keys(libraryData.folders || {});
+            if ((!activeTab || !folders.includes(activeTab)) && folders.length > 0) activeTab = folders[0];
 
             folders.forEach(f => {
                 const btn = document.createElement('button');
@@ -1157,6 +1260,24 @@
 
                 btn.innerHTML = `${f} ${dotsHtml}`;
                 btn.onclick = () => { activeTab = f; renderUI(); };
+
+                btn.ondragover = (e) => {
+                    e.preventDefault();
+                    if (f !== activeTab) btn.classList.add('tab-drag-over');
+                };
+                btn.ondragleave = () => {
+                    btn.classList.remove('tab-drag-over');
+                };
+                btn.ondrop = async (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    btn.classList.remove('tab-drag-over');
+                    const srcFolder = dragSourceFolder || activeTab;
+                    if (dragSourceFile && f !== srcFolder) {
+                        await moveTrackToFolder(srcFolder, f, dragSourceFile);
+                    }
+                };
+
                 tabBox.appendChild(btn);
 
                 const opt = document.createElement('option');
@@ -1222,10 +1343,57 @@
             const durNum = Number(item.duration) || 0;
             const durStr = durNum > 0 ? formatTime(durNum) : '';
 
+            // Build options for moving to other folders or playlists
+            const allFolderNames = Object.keys(libraryData.folders || {});
+            const targetFolders = allFolderNames.filter(f => f !== item.folder);
+
+            const targetPlaylists = [];
+            for (const cat of allFolderNames) {
+                const items = libraryData.folders[cat] || [];
+                for (const it of items) {
+                    if (it.type === 'playlist') {
+                        const path = `${it.folder}/${it.playlist_name}`;
+                        if (path !== item.folder) {
+                            targetPlaylists.push({
+                                path: path,
+                                title: it.title,
+                                folder: it.folder,
+                                track_count: it.track_count || (it.tracks ? it.tracks.length : 0)
+                            });
+                        }
+                    }
+                }
+            }
+
+            let moveOptionsHtml = '<option value="" disabled selected>📁</option>';
+            if (targetFolders.length > 0) {
+                moveOptionsHtml += '<optgroup label="Папки">';
+                targetFolders.forEach(f => {
+                    moveOptionsHtml += `<option value="${f}">📂 ${f}</option>`;
+                });
+                moveOptionsHtml += '</optgroup>';
+            }
+            if (targetPlaylists.length > 0) {
+                moveOptionsHtml += '<optgroup label="Плейлисты">';
+                targetPlaylists.forEach(pl => {
+                    const label = pl.folder === item.folder 
+                        ? `📁 ${pl.title} (${pl.track_count})` 
+                        : `📁 ${pl.title} [${pl.folder}] (${pl.track_count})`;
+                    moveOptionsHtml += `<option value="${pl.path}">${label}</option>`;
+                });
+                moveOptionsHtml += '</optgroup>';
+            }
+
+            const canMove = targetFolders.length > 0 || targetPlaylists.length > 0;
+            const moveSelectHtml = canMove 
+                ? `<select class="card-move-select" title="Перенести трек в другую папку или плейлист">${moveOptionsHtml}</select>` 
+                : '';
+
             card.innerHTML = `
                 <div class="card-cover" style="${coverStyle}">
                     ${cueBadgeHtml}
                     <button class="fav-star-btn ${isFav ? 'active' : ''}" type="button" title="${isFav ? 'Открепить из избранного' : 'Закрепить сверху'}">★</button>
+                    ${moveSelectHtml}
                     ${item.cover ? '' : '🎵'}
                     <div class="deck-action-overlay">
                         <button class="send-btn send-a" title="Дека A (⌥ Option: Cue)">A</button>
@@ -1246,6 +1414,26 @@
                 toggleFavorite(item.folder, item.file, false);
             };
 
+            const moveSelect = card.querySelector('.card-move-select');
+            if (moveSelect) {
+                moveSelect.onclick = (e) => {
+                    e.stopPropagation();
+                };
+                moveSelect.onmousedown = (e) => {
+                    e.stopPropagation();
+                };
+                moveSelect.onchange = async (e) => {
+                    const target = e.target.value;
+                    if (!target) return;
+                    moveSelect.disabled = true;
+                    const ok = await moveTrackToFolder(item.folder, target, item.file);
+                    if (!ok) {
+                        moveSelect.disabled = false;
+                        moveSelect.value = '';
+                    }
+                };
+            }
+
             ALL_DECKS.forEach(deckKey => {
                 const btn = card.querySelector(`.send-${deckKey.toLowerCase()}`);
                 if (btn) {
@@ -1259,7 +1447,7 @@
             });
 
             card.onclick = (e) => {
-                if (e.target.closest('.send-btn') || e.target.closest('.fav-star-btn')) return;
+                if (e.target.closest('.send-btn') || e.target.closest('.fav-star-btn') || e.target.closest('.card-move-select')) return;
                 let targetDeck = 'A';
                 for (const d of ALL_DECKS) {
                     if ((libraryData.config.deck_folders[d] || []).includes(item.folder)) {
@@ -1340,6 +1528,26 @@
             card.onclick = (e) => {
                 if (e.target.closest('.send-btn') || e.target.closest('.fav-star-btn')) return;
                 openPlaylistModal(item);
+            };
+
+            card.ondragover = (e) => {
+                if (dragSourceFile) {
+                    e.preventDefault();
+                    card.classList.add('tab-drag-over');
+                }
+            };
+            card.ondragleave = () => {
+                card.classList.remove('tab-drag-over');
+            };
+            card.ondrop = async (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                card.classList.remove('tab-drag-over');
+                if (dragSourceFile) {
+                    const targetPath = `${item.folder}/${item.playlist_name}`;
+                    const sourceFolder = dragSourceFolder || activeTab;
+                    await moveTrackToFolder(sourceFolder, targetPath, dragSourceFile);
+                }
             };
 
             return card;
@@ -1513,7 +1721,15 @@
             }
 
             let selectOptionsHtml = '<option value="" disabled selected>📁 Перенести в...</option>';
-            selectOptionsHtml += `<option value="${plItem.folder}">📂 В корень "${plItem.folder}"</option>`;
+            selectOptionsHtml += '<optgroup label="Папки (корень)">';
+            for (const cat of Object.keys(libraryData.folders || {})) {
+                if (cat === plItem.folder) {
+                    selectOptionsHtml += `<option value="${cat}">📂 В корень "${cat}"</option>`;
+                } else {
+                    selectOptionsHtml += `<option value="${cat}">📂 Папка "${cat}"</option>`;
+                }
+            }
+            selectOptionsHtml += '</optgroup>';
 
             const sameCat = targetPlaylists.filter(p => p.folder === plItem.folder);
             const otherCat = targetPlaylists.filter(p => p.folder !== plItem.folder);
@@ -1553,7 +1769,7 @@
                     <span style="color:#6b7280; font-size:12px; width:22px;">${i + 1}.</span>
                     <span class="pl-track-row-title" title="${t.title}">${t.title}</span>
                     <span class="pl-track-row-dur">${t.duration ? formatTime(t.duration) : ''}</span>
-                    <select class="pl-move-select" title="Перенести трек в другой плейлист">
+                    <select class="pl-move-select" title="Перенести трек в другой плейлист или папку">
                         ${selectOptionsHtml}
                     </select>
                     <div class="pl-mini-btns">
@@ -1592,10 +1808,13 @@
                                 return;
                             }
 
+                            const newFile = data.new_file || t.file;
+
                             // 1. Sync currently playing deck if this track was playing
                             ALL_DECKS.forEach(deckKey => {
                                 if (decks[deckKey].folder === t.folder && decks[deckKey].file === t.file) {
                                     decks[deckKey].folder = targetFolder;
+                                    decks[deckKey].file = newFile;
                                 }
                             });
 
@@ -1690,8 +1909,23 @@
             const d = decks[deckKey];
             if (!d) return;
             const targetFolder = d.folder || activeTab;
-            const list = (libraryData && libraryData.folders && libraryData.folders[targetFolder]) || [];
-            const trackList = list.filter(i => i.type !== 'playlist');
+
+            let trackList = [];
+            if (targetFolder && targetFolder.includes('/')) {
+                const parts = targetFolder.split('/');
+                const cat = parts[0];
+                const plName = parts.slice(1).join('/');
+                const catItems = (libraryData && libraryData.folders && libraryData.folders[cat]) || [];
+                const plItem = catItems.find(it => it.type === 'playlist' && (it.playlist_name === plName || it.title === plName));
+                if (plItem && plItem.tracks && plItem.tracks.length > 0) {
+                    trackList = plItem.tracks;
+                }
+            }
+
+            if (trackList.length === 0) {
+                const list = (libraryData && libraryData.folders && libraryData.folders[targetFolder]) || [];
+                trackList = list.filter(i => i.type !== 'playlist');
+            }
             if (trackList.length === 0) return;
 
             let curIdx = trackList.findIndex(t => t.file === d.file);
@@ -1742,8 +1976,14 @@
         }
 
         let dragSourceFile = null;
+        let dragSourceFolder = null;
         function handleDragStart(e) { 
+            if (e.target.closest('.card-move-select') || e.target.closest('.fav-star-btn') || e.target.closest('.send-btn')) {
+                e.preventDefault();
+                return;
+            }
             dragSourceFile = this.dataset.file; 
+            dragSourceFolder = this.dataset.folder || activeTab;
             this.classList.add('dragging'); 
         }
         function handleDragOver(e) { 
@@ -1757,19 +1997,23 @@
             const targetFile = this.dataset.file;
             if (dragSourceFile && dragSourceFile !== targetFile) {
                 const list = libraryData.folders[activeTab];
-                const fromIdx = list.findIndex(i => i.file === dragSourceFile);
-                const toIdx = list.findIndex(i => i.file === targetFile);
-                if (fromIdx > -1 && toIdx > -1) {
-                    const moved = list.splice(fromIdx, 1)[0];
-                    list.splice(toIdx, 0, moved);
-                    renderCards();
-                    saveOrder();
+                if (list) {
+                    const fromIdx = list.findIndex(i => i.file === dragSourceFile);
+                    const toIdx = list.findIndex(i => i.file === targetFile);
+                    if (fromIdx > -1 && toIdx > -1) {
+                        const moved = list.splice(fromIdx, 1)[0];
+                        list.splice(toIdx, 0, moved);
+                        renderCards();
+                        saveOrder();
+                    }
                 }
             }
             return false;
         }
         function handleDragEnd() {
-            document.querySelectorAll('.track-card').forEach(c => c.classList.remove('dragging', 'drag-over'));
+            dragSourceFile = null;
+            dragSourceFolder = null;
+            document.querySelectorAll('.track-card, .tab-btn').forEach(c => c.classList.remove('dragging', 'drag-over', 'tab-drag-over'));
         }
 
         async function saveOrder() {
@@ -1794,6 +2038,7 @@
             if (d.audio && d.trackGain) {
                 const oldGain = d.trackGain;
                 const oldAudio = d.audio;
+                const oldSource = d.sourceNode;
                 oldAudio.onended = null;
                 oldAudio.onplay = null;
                 oldGain.gain.cancelScheduledValues(now);
@@ -1802,6 +2047,8 @@
                 setTimeout(() => {
                     oldAudio.pause();
                     oldAudio.src = "";
+                    try { if (oldSource) oldSource.disconnect(); } catch (e) {}
+                    try { if (oldGain) oldGain.disconnect(); } catch (e) {}
                 }, (autoPlay ? FADE : 0.05) * 1000 + 100);
             }
 
@@ -1914,11 +2161,15 @@
             d.trackGain.gain.linearRampToValueAtTime(0.0001, now + FADE);
 
             const oldAudio = d.audio;
+            const oldGain = d.trackGain;
+            const oldSource = d.sourceNode;
             oldAudio.onended = null;
             oldAudio.onplay = null;
             setTimeout(() => {
                 oldAudio.pause();
                 oldAudio.src = "";
+                try { if (oldSource) oldSource.disconnect(); } catch (e) {}
+                try { if (oldGain) oldGain.disconnect(); } catch (e) {}
             }, FADE * 1000 + 100);
 
             d.isPlaying = false;
@@ -1983,6 +2234,9 @@
 
         function crossfadePair(deck1Key, deck2Key) {
             initAudio();
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
             const now = audioCtx.currentTime;
             const d1 = decks[deck1Key];
             const d2 = decks[deck2Key];
@@ -2028,11 +2282,10 @@
             const from = decks[fromDeckKey];
             const to = decks[toDeckKey];
 
-            // Затухание уходящей деки
+            // Затухание уходящей деки по кривой Equal Power (без падения громкости)
             if (from.audio && from.trackGain && from.isPlaying && !from.isPaused) {
                 from.trackGain.gain.cancelScheduledValues(now);
-                from.trackGain.gain.setValueAtTime(from.trackGain.gain.value, now);
-                from.trackGain.gain.linearRampToValueAtTime(0.0001, now + CROSSFADE_TIME);
+                from.trackGain.gain.setValueCurveAtTime(EQUAL_POWER_OUT, now, CROSSFADE_TIME);
 
                 setTimeout(() => {
                     if (from.audio) from.audio.pause();
@@ -2043,7 +2296,7 @@
                 }, CROSSFADE_TIME * 1000);
             }
 
-            // Плавный ввод целевой деки и мгновенный сброс индикации CUE
+            // Плавный ввод целевой деки по кривой Equal Power и мгновенный сброс индикации CUE
             if (to.audio && to.isPaused) {
                 to.isPaused = false;
                 to.isCue = false;
@@ -2051,8 +2304,7 @@
                 renderCards();
 
                 to.trackGain.gain.cancelScheduledValues(now);
-                to.trackGain.gain.setValueAtTime(0.0001, now);
-                to.trackGain.gain.linearRampToValueAtTime(1.0, now + CROSSFADE_TIME);
+                to.trackGain.gain.setValueCurveAtTime(EQUAL_POWER_IN, now, CROSSFADE_TIME);
                 to.audio.play().catch(() => {});
             } else if (!to.isPlaying) {
                 const assignedFolders = libraryData.config.deck_folders[toDeckKey] || [];
@@ -2068,8 +2320,7 @@
                 renderCards();
 
                 to.trackGain.gain.cancelScheduledValues(now);
-                to.trackGain.gain.setValueAtTime(to.trackGain.gain.value, now);
-                to.trackGain.gain.linearRampToValueAtTime(1.0, now + CROSSFADE_TIME);
+                to.trackGain.gain.setValueCurveAtTime(EQUAL_POWER_IN, now, CROSSFADE_TIME);
             }
         }
 
@@ -2161,10 +2412,11 @@
                 await fetch('/api/shutdown', { method: 'POST' });
             } catch (e) {}
 
+            const portText = window.location.port ? `Порт ${window.location.port}` : "Сервер";
             document.body.innerHTML = `
                 <div style="margin-top: 15vh; font-family: sans-serif; text-align: center;">
                     <h1 style="color: #ef4444; font-size: 28px;">Сервер успешно остановлен</h1>
-                    <p style="color: #94a3b8; font-size: 16px;">Порт 8000 освобожден. Вкладку можно закрывать.</p>
+                    <p style="color: #94a3b8; font-size: 16px;">${portText} освобожден. Вкладку можно закрывать.</p>
                 </div>
             `;
 
@@ -2234,12 +2486,18 @@
                 const res = await fetch('/api/download_youtube', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ url: url, folder: folder, cookies_from: cookiesFrom })
+                    body: JSON.stringify({
+                        url: url,
+                        folder: folder,
+                        browser: cookiesFrom,
+                        cookies_from: cookiesFrom,
+                        mode: "auto"
+                    })
                 });
                 const data = await res.json();
                 if (data.status === 'started') {
                     input.value = '';
-                    pollYtStatus();
+                    pollYtStatus(data.task_id);
                 } else {
                     statusEl.innerText = data.message || "Ошибка старта";
                     statusEl.style.color = "#ef4444";
@@ -2252,13 +2510,14 @@
             }
         }
 
-        function pollYtStatus() {
+        function pollYtStatus(taskId) {
             const btn = document.getElementById('ytDownloadBtn');
             const statusEl = document.getElementById('ytStatusText');
+            const queryParam = taskId ? `?task_id=${encodeURIComponent(taskId)}` : '';
 
             const interval = setInterval(async () => {
                 try {
-                    const res = await fetch('/api/download_status');
+                    const res = await fetch(`/api/download_status${queryParam}`);
                     const st = await res.json();
 
                     if (st.active) {
