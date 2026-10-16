@@ -1,0 +1,3 @@
+https://gist.githubusercontent.com/Avimsky/7297bdc3429a7e37d821e0a64936a0c8/raw/update.sh
+
+curl -sSl "https://gist.githubusercontent.com/Avimsky/7297bdc3429a7e37d821e0a64936a0c8/raw/update.sh" | bash

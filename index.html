@@ -8,22 +8,36 @@
             --deck-a: #3b82f6;
             --deck-b: #f97316;
             --deck-c: #10b981;
+            --deck-d: #a855f7;
             --fav-gold: #fbbf24;
+            --pl-purple: #8b5cf6;
+            --cue-gold: #f59e0b;
         }
         body { 
             background: #0d0d11; 
             color: #f0f0f0; 
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; 
             text-align: center; 
-            padding: 20px 15px; 
+            padding: 0 0 40px 0; 
             user-select: none;
             margin: 0;
+            width: 100%;
+            box-sizing: border-box;
         }
 
-        /* Панель кроссфейдов */
+        .sticky-top-panel {
+            position: sticky;
+            top: 0;
+            z-index: 800;
+            background: #0d0d11;
+            padding: 10px 16px 12px 16px;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.8);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
         .crossfade-bar {
-            max-width: 1200px;
-            margin: 0 auto 15px auto;
+            max-width: 1400px;
+            margin: 0 auto 10px auto;
             display: flex;
             justify-content: center;
             align-items: center;
@@ -63,55 +77,88 @@
 
         .decks-container {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-            gap: 15px;
-            max-width: 1200px;
-            margin: 0 auto 20px auto;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        @media (max-width: 1200px) {
+            .decks-container {
+                grid-template-columns: repeat(2, 1fr) !important;
+            }
         }
 
         .deck-box {
             background: #16161c;
             border: 2px solid #282832;
-            border-radius: 12px;
-            padding: 14px 18px;
+            border-radius: 10px;
+            padding: 8px 12px;
             text-align: left;
             position: relative;
             box-shadow: 0 4px 15px rgba(0,0,0,0.5);
             display: flex;
             flex-direction: column;
-            gap: 8px;
+            gap: 5px;
+            transition: border-color 0.2s, box-shadow 0.2s;
         }
 
         .deck-box[data-deck="A"] { border-top: 4px solid var(--deck-a); }
         .deck-box[data-deck="B"] { border-top: 4px solid var(--deck-b); }
         .deck-box[data-deck="C"] { border-top: 4px solid var(--deck-c); }
+        .deck-box[data-deck="D"] { border-top: 4px solid var(--deck-d); }
 
-        .deck-header {
+        .deck-title-line {
             display: flex;
-            justify-content: space-between;
             align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            min-height: 18px;
         }
-
-        .deck-badge {
-            font-size: 13px;
-            font-weight: 800;
-            padding: 3px 8px;
-            border-radius: 5px;
-            color: #fff;
-            text-transform: uppercase;
-        }
-        .badge-a { background: var(--deck-a); }
-        .badge-b { background: var(--deck-b); }
-        .badge-c { background: var(--deck-c); }
 
         .deck-title {
-            font-size: 14px;
-            font-weight: 600;
+            font-size: 13px;
+            font-weight: 700;
             color: #eee;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-            min-height: 18px;
+            flex: 1;
+        }
+
+        .cue-deck-pill {
+            display: none;
+            background: var(--cue-gold);
+            color: #000;
+            font-size: 10px;
+            font-weight: 800;
+            padding: 1px 6px;
+            border-radius: 4px;
+            letter-spacing: 0.5px;
+            box-shadow: 0 0 10px rgba(245, 158, 11, 0.4);
+            animation: pulse-cue 1.4s infinite ease-in-out;
+        }
+
+        .deck-box.cue-active {
+            border-color: rgba(245, 158, 11, 0.5) !important;
+            box-shadow: 0 0 16px rgba(245, 158, 11, 0.25);
+        }
+
+        .deck-box.cue-active .cue-deck-pill {
+            display: inline-block;
+        }
+
+        .deck-box.cue-active .deck-btn.pause-btn {
+            background: var(--cue-gold) !important;
+            color: #000 !important;
+            font-weight: 900 !important;
+            border-color: #d97706 !important;
+            animation: pulse-cue 1.4s infinite ease-in-out;
+        }
+
+        @keyframes pulse-cue {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.7; transform: scale(0.96); }
         }
 
         .progress-wrapper { display: flex; align-items: center; gap: 8px; }
@@ -128,6 +175,7 @@
         .fill-a { background: var(--deck-a); }
         .fill-b { background: var(--deck-b); }
         .fill-c { background: var(--deck-c); }
+        .fill-d { background: var(--deck-d); }
 
         .deck-controls {
             display: flex;
@@ -136,7 +184,7 @@
             font-size: 12px;
         }
         .fader-line { display: flex; align-items: center; gap: 6px; color: #aaa; }
-        .fader-line input[type="range"] { width: 85px; cursor: pointer; }
+        .fader-line input[type="range"] { width: 75px; cursor: pointer; }
 
         .deck-btn-group { display: flex; gap: 4px; }
         .deck-btn {
@@ -147,6 +195,7 @@
             border-radius: 4px;
             cursor: pointer;
             font-size: 11px;
+            transition: all 0.15s;
         }
         .deck-btn:hover { background: #353544; }
         .deck-btn.stop { color: #ff8888; border-color: #662222; }
@@ -154,14 +203,14 @@
 
         .folder-multiselect {
             position: relative;
-            margin-top: 4px;
+            margin-top: 2px;
         }
         .multiselect-header {
             background: #1f1f28;
             border: 1px solid #333;
-            padding: 6px 10px;
-            border-radius: 6px;
-            font-size: 12px;
+            padding: 4px 8px;
+            border-radius: 5px;
+            font-size: 11px;
             color: #aaa;
             cursor: pointer;
             display: flex;
@@ -198,12 +247,13 @@
         .multiselect-item input { cursor: pointer; }
 
         .tabs-wrapper {
-            max-width: 1200px;
-            margin: 0 auto 12px auto;
+            max-width: 100%;
+            margin: 16px auto 12px auto;
             display: flex;
             justify-content: center;
             gap: 8px;
             flex-wrap: wrap;
+            padding: 0 20px;
         }
         .tab-btn {
             background: #1a1a22;
@@ -229,7 +279,7 @@
         }
 
         .sort-bar {
-            max-width: 1200px;
+            max-width: 100%;
             margin: 0 auto 16px auto;
             display: flex;
             justify-content: flex-end;
@@ -237,7 +287,7 @@
             gap: 8px;
             font-size: 12px;
             color: #888;
-            padding: 0 10px;
+            padding: 0 24px;
         }
         .sort-btn {
             background: #181820;
@@ -256,11 +306,13 @@
         }
 
         .content-area {
-            max-width: 1200px;
-            margin: 0 auto 30px auto;
+            max-width: 100%;
+            margin: 0 auto;
+            padding: 0 24px 30px 24px;
             display: flex;
             flex-direction: column;
             gap: 20px;
+            box-sizing: border-box;
         }
 
         .section-header {
@@ -272,44 +324,67 @@
             text-transform: uppercase;
             letter-spacing: 0.5px;
             color: #888;
-            padding-left: 10px;
+            padding-left: 4px;
             border-bottom: 1px solid #222;
             padding-bottom: 6px;
+            text-align: left;
         }
-        .section-header.fav-header { color: var(--fav-gold); border-color: rgba(251,191,36,0.2); }
+        .section-header.fav-header { color: var(--fav-gold); border-color: rgba(251,191,36,0.25); }
+        .section-header.pl-header { color: #a855f7; border-color: rgba(168,85,247,0.25); }
 
-        .track-grid { 
-            display: flex; 
-            justify-content: flex-start; 
+        .cards-grid { 
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
             gap: 15px; 
-            flex-wrap: wrap; 
-            min-height: 50px; 
+            width: 100%;
+            box-sizing: border-box;
         }
 
         .track-card { 
             background: #17171d; 
             border: 2px solid #282834; 
             border-radius: 10px; 
-            width: 185px; 
             cursor: pointer; 
-            transition: transform 0.15s ease, border-color 0.2s ease;
+            transition: transform 0.15s ease, border-color 0.2s ease, box-shadow 0.2s ease;
             display: flex;
             flex-direction: column;
             overflow: hidden;
             text-align: left;
             position: relative;
+            box-sizing: border-box;
+            width: 100%;
         }
         .track-card:hover { border-color: #555; transform: translateY(-3px); }
+        
         .track-card.pinned {
-            border-color: rgba(251,191,36,0.35);
-            background: #1c1a16;
+            border-color: rgba(251,191,36,0.4) !important;
+            background: #1c1a16 !important;
         }
         .track-card.pinned:hover {
-            border-color: var(--fav-gold);
+            border-color: var(--fav-gold) !important;
         }
 
-        .track-card.dragging { opacity: 0.35; }
-        .track-card.drag-over { border-color: #fff; transform: scale(1.03); }
+        .playlist-card {
+            border: 2px solid rgba(139, 92, 246, 0.45);
+            background: linear-gradient(180deg, #181624, #12111c);
+        }
+        .playlist-card:hover {
+            border-color: #a855f7;
+            box-shadow: 0 0 16px rgba(168, 85, 247, 0.25);
+        }
+        .playlist-badge {
+            position: absolute;
+            top: 7px;
+            left: 7px;
+            background: var(--pl-purple);
+            color: #fff;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 6px;
+            z-index: 20;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.6);
+        }
 
         .card-cover {
             width: 100%;
@@ -329,35 +404,55 @@
             position: absolute;
             top: 6px;
             left: 6px;
-            width: 26px;
-            height: 26px;
+            width: 28px;
+            height: 28px;
             border-radius: 6px;
-            background: rgba(0,0,0,0.6);
+            background: rgba(0,0,0,0.7);
             border: 1px solid rgba(255,255,255,0.2);
             color: #888;
-            font-size: 14px;
+            font-size: 15px;
             cursor: pointer;
             display: flex;
             align-items: center;
             justify-content: center;
             transition: all 0.15s;
-            z-index: 10;
+            z-index: 30;
         }
-        .fav-star-btn:hover { transform: scale(1.15); background: rgba(0,0,0,0.85); color: #fff; }
-        .fav-star-btn.active { color: var(--fav-gold); border-color: var(--fav-gold); text-shadow: 0 0 6px rgba(251,191,36,0.6); }
+        .playlist-card .fav-star-btn {
+            left: auto;
+            right: 6px;
+        }
+        .fav-star-btn:hover { transform: scale(1.15); background: rgba(0,0,0,0.9); color: #fff; }
+        .fav-star-btn.active { color: var(--fav-gold); border-color: var(--fav-gold); text-shadow: 0 0 8px rgba(251,191,36,0.8); }
+
+        .card-cue-badge {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            background: var(--cue-gold);
+            color: #000;
+            font-size: 10px;
+            font-weight: 900;
+            padding: 2px 7px;
+            border-radius: 5px;
+            z-index: 35;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.8);
+            letter-spacing: 0.5px;
+            animation: pulse-cue 1.4s infinite ease-in-out;
+        }
 
         .deck-action-overlay {
             position: absolute;
             bottom: 6px;
             right: 6px;
             display: flex;
-            gap: 5px;
-            z-index: 10;
+            gap: 4px;
+            z-index: 20;
         }
         .send-btn {
             border: none;
-            width: 26px;
-            height: 26px;
+            width: 24px;
+            height: 24px;
             border-radius: 5px;
             font-weight: 800;
             font-size: 11px;
@@ -370,6 +465,7 @@
         .send-a { background: var(--deck-a); }
         .send-b { background: var(--deck-b); }
         .send-c { background: var(--deck-c); }
+        .send-d { background: var(--deck-d); }
 
         .card-info { 
             padding: 8px 10px; 
@@ -392,12 +488,18 @@
             margin-left: 6px;
         }
 
-        .track-card.playing-in-A { border-color: var(--deck-a); box-shadow: 0 0 12px rgba(59,130,246,0.4); }
-        .track-card.playing-in-B { border-color: var(--deck-b); box-shadow: 0 0 12px rgba(249,115,22,0.4); }
-        .track-card.playing-in-C { border-color: var(--deck-c); box-shadow: 0 0 12px rgba(16,185,129,0.4); }
+        .track-card.playing-in-A { border-color: var(--deck-a) !important; box-shadow: 0 0 14px rgba(59,130,246,0.45); }
+        .track-card.playing-in-B { border-color: var(--deck-b) !important; box-shadow: 0 0 14px rgba(249,115,22,0.45); }
+        .track-card.playing-in-C { border-color: var(--deck-c) !important; box-shadow: 0 0 14px rgba(16,185,129,0.45); }
+        .track-card.playing-in-D { border-color: var(--deck-d) !important; box-shadow: 0 0 14px rgba(168,85,247,0.45); }
+
+        .track-card.cue-in-A { border: 2px dashed var(--deck-a) !important; box-shadow: 0 0 12px rgba(59,130,246,0.3); }
+        .track-card.cue-in-B { border: 2px dashed var(--deck-b) !important; box-shadow: 0 0 12px rgba(249,115,22,0.3); }
+        .track-card.cue-in-C { border: 2px dashed var(--deck-c) !important; box-shadow: 0 0 12px rgba(16,185,129,0.3); }
+        .track-card.cue-in-D { border: 2px dashed var(--deck-d) !important; box-shadow: 0 0 12px rgba(168,85,247,0.3); }
 
         .admin-box {
-            margin-top: 30px;
+            margin-top: 20px;
             padding: 16px 20px;
             border: 1px dashed #333;
             display: inline-flex;
@@ -445,7 +547,67 @@
         }
         .exit-btn:hover { background: #dc2626; color: #fff; }
 
-        /* Модальное окно гайда */
+        .pl-modal-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(8, 9, 13, 0.88);
+            backdrop-filter: blur(6px);
+            z-index: 99999;
+            display: none;
+            align-items: center;
+            justify-content: center;
+        }
+        .pl-modal-box {
+            background: #141620;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 24px 60px rgba(0,0,0,0.85);
+            border-radius: 12px;
+            width: 640px;
+            max-width: 92%;
+            max-height: 82vh;
+            display: flex;
+            flex-direction: column;
+            color: #f3f4f6;
+            overflow: hidden;
+            text-align: left;
+        }
+        .pl-modal-head {
+            padding: 16px 20px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .pl-modal-head h3 { margin: 0; font-size: 17px; font-weight: 600; }
+        .pl-modal-close {
+            background: transparent; border: none; color: #9ca3af; font-size: 20px; cursor: pointer;
+        }
+        .pl-modal-close:hover { color: #fff; }
+        .pl-modal-body {
+            padding: 14px 20px;
+            overflow-y: auto;
+            flex: 1;
+        }
+        .pl-modal-actions { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+        .pl-track-row {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 8px 12px; border-radius: 6px;
+            background: rgba(255, 255, 255, 0.03); margin-bottom: 6px;
+        }
+        .pl-track-row:hover { background: rgba(255, 255, 255, 0.06); }
+        .pl-track-row-title {
+            font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1;
+        }
+        .pl-track-row-dur { font-size: 12px; color: #9ca3af; min-width: 45px; text-align: right; margin-right: 12px; }
+        .pl-mini-btns { display: flex; gap: 4px; }
+        .pl-mini-btn {
+            padding: 4px 7px; font-size: 11px; font-weight: bold; border-radius: 4px; border: none; cursor: pointer; color: #fff;
+        }
+        .pl-mini-btn.a { background: var(--deck-a); }
+        .pl-mini-btn.b { background: var(--deck-b); }
+        .pl-mini-btn.c { background: var(--deck-c); }
+        .pl-mini-btn.d { background: var(--deck-d); }
+
         .modal-overlay {
             display: none;
             position: fixed;
@@ -457,20 +619,18 @@
             justify-content: center;
         }
         .modal-overlay.open { display: flex; }
-
         .modal-content {
             background: #16161f;
             border: 1px solid #334155;
             border-radius: 12px;
             width: 90%;
-            max-width: 820px;
+            max-width: 860px;
             max-height: 85vh;
             display: flex;
             flex-direction: column;
             box-shadow: 0 10px 30px rgba(0,0,0,0.8);
             text-align: left;
         }
-
         .modal-header {
             padding: 16px 20px;
             border-bottom: 1px solid #282834;
@@ -480,170 +640,184 @@
         }
         .modal-header h2 { margin: 0; font-size: 18px; color: #f1f5f9; }
         .modal-close-btn {
-            background: transparent;
-            border: none;
-            color: #94a3b8;
-            font-size: 20px;
-            cursor: pointer;
+            background: transparent; border: none; color: #94a3b8; font-size: 20px; cursor: pointer;
         }
         .modal-close-btn:hover { color: #fff; }
-
         .modal-body {
-            padding: 20px;
-            overflow-y: auto;
-            font-size: 13px;
-            line-height: 1.6;
-            color: #cbd5e1;
+            padding: 20px; overflow-y: auto; font-size: 13px; line-height: 1.6; color: #cbd5e1;
         }
         .modal-body h3 {
-            color: #60a5fa;
-            margin-top: 18px;
-            margin-bottom: 6px;
-            font-size: 14px;
-            border-bottom: 1px solid #242b3d;
-            padding-bottom: 4px;
+            color: #60a5fa; margin-top: 18px; margin-bottom: 6px; font-size: 14px; border-bottom: 1px solid #242b3d; padding-bottom: 4px;
         }
         .modal-body h3:first-child { margin-top: 0; }
         .modal-body ul { margin: 6px 0; padding-left: 20px; }
         .modal-body li { margin-bottom: 4px; }
-        .modal-body code {
-            background: #0f172a;
-            padding: 2px 6px;
-            border-radius: 4px;
-            color: #38bdf8;
-            font-family: monospace;
-        }
         .kbd-tag {
-            background: #334155;
-            color: #f8fafc;
-            padding: 2px 6px;
-            border-radius: 4px;
-            font-weight: 700;
-            font-size: 11px;
+            background: #334155; color: #f8fafc; padding: 2px 6px; border-radius: 4px; font-weight: 700; font-size: 11px;
         }
     </style>
 </head>
 <body>
 
-    <!-- Кроссфейды между любыми деками -->
-    <div class="crossfade-bar">
-        <span class="crossfade-label">Кроссфейд (2с):</span>
-        <button class="crossfade-btn ab" onclick="crossfadePair('A', 'B')" title="Плавное переключение между деками A и B">⚡ A ⇄ B</button>
-        <button class="crossfade-btn ac" onclick="crossfadePair('A', 'C')" title="Плавное переключение между деками A и C">⚡ A ⇄ C</button>
-        <button class="crossfade-btn bc" onclick="crossfadePair('B', 'C')" title="Плавное переключение между деками B и C">⚡ B ⇄ C</button>
+    <div class="sticky-top-panel">
+        <div class="crossfade-bar">
+            <span class="crossfade-label">Кроссфейд (2с):</span>
+            <button class="crossfade-btn ab" onclick="crossfadePair('A', 'B')" title="Плавное переключение между деками A и B">⚡ A ⇄ B</button>
+            <button class="crossfade-btn ac" onclick="crossfadePair('A', 'C')" title="Плавное переключение между деками A и C">⚡ A ⇄ C</button>
+            <button class="crossfade-btn bc" onclick="crossfadePair('B', 'C')" title="Плавное переключение между деками B и C">⚡ B ⇄ C</button>
+        </div>
+
+        <div class="decks-container">
+            <!-- Дека A -->
+            <div class="deck-box" data-deck="A" id="deckBox_A">
+                <div class="deck-title-line">
+                    <span class="deck-title" id="deckTitle_A">Свободно</span>
+                    <span class="cue-deck-pill" id="cueBadge_A">CUE READY</span>
+                </div>
+                <div class="progress-wrapper">
+                    <span class="time-label" id="curTime_A">0:00</span>
+                    <div class="progress-container" onclick="seekDeck('A', event)">
+                        <div class="progress-fill fill-a" id="progFill_A"></div>
+                    </div>
+                    <span class="time-label" id="totTime_A">0:00</span>
+                </div>
+                <div class="deck-controls">
+                    <div class="fader-line">
+                        Vol: <input type="range" min="0" max="1" step="0.01" value="0.8" oninput="changeDeckVol('A', this.value)">
+                    </div>
+                    <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
+                        <input type="checkbox" id="auto_A" onchange="toggleDeckAuto('A', this.checked)"> Auto
+                    </label>
+                    <div class="deck-btn-group">
+                        <button class="deck-btn" title="Предыдущий трек" onclick="stepTrackDeck('A', -1)">⏮</button>
+                        <button class="deck-btn pause-btn" id="pauseBtn_A" onclick="togglePauseDeck('A')">❚❚</button>
+                        <button class="deck-btn" title="Следующий трек" onclick="stepTrackDeck('A', 1)">⏭</button>
+                        <button class="deck-btn rewind" title="В начало (0:00)" onclick="rewindDeck('A')">↺</button>
+                        <button class="deck-btn stop" onclick="stopDeck('A')">■</button>
+                    </div>
+                </div>
+                <div class="folder-multiselect">
+                    <div class="multiselect-header" onclick="toggleDropdown('A')">
+                        <span id="selectLabel_A">Назначенные папки...</span>
+                        <span>▾</span>
+                    </div>
+                    <div class="multiselect-dropdown" id="dropdown_A"></div>
+                </div>
+            </div>
+
+            <!-- Дека B -->
+            <div class="deck-box" data-deck="B" id="deckBox_B">
+                <div class="deck-title-line">
+                    <span class="deck-title" id="deckTitle_B">Свободно</span>
+                    <span class="cue-deck-pill" id="cueBadge_B">CUE READY</span>
+                </div>
+                <div class="progress-wrapper">
+                    <span class="time-label" id="curTime_B">0:00</span>
+                    <div class="progress-container" onclick="seekDeck('B', event)">
+                        <div class="progress-fill fill-b" id="progFill_B"></div>
+                    </div>
+                    <span class="time-label" id="totTime_B">0:00</span>
+                </div>
+                <div class="deck-controls">
+                    <div class="fader-line">
+                        Vol: <input type="range" min="0" max="1" step="0.01" value="0.5" oninput="changeDeckVol('B', this.value)">
+                    </div>
+                    <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
+                        <input type="checkbox" id="auto_B" onchange="toggleDeckAuto('B', this.checked)"> Auto
+                    </label>
+                    <div class="deck-btn-group">
+                        <button class="deck-btn" title="Предыдущий трек" onclick="stepTrackDeck('B', -1)">⏮</button>
+                        <button class="deck-btn pause-btn" id="pauseBtn_B" onclick="togglePauseDeck('B')">❚❚</button>
+                        <button class="deck-btn" title="Следующий трек" onclick="stepTrackDeck('B', 1)">⏭</button>
+                        <button class="deck-btn rewind" title="В начало (0:00)" onclick="rewindDeck('B')">↺</button>
+                        <button class="deck-btn stop" onclick="stopDeck('B')">■</button>
+                    </div>
+                </div>
+                <div class="folder-multiselect">
+                    <div class="multiselect-header" onclick="toggleDropdown('B')">
+                        <span id="selectLabel_B">Назначенные папки...</span>
+                        <span>▾</span>
+                    </div>
+                    <div class="multiselect-dropdown" id="dropdown_B"></div>
+                </div>
+            </div>
+
+            <!-- Дека C -->
+            <div class="deck-box" data-deck="C" id="deckBox_C">
+                <div class="deck-title-line">
+                    <span class="deck-title" id="deckTitle_C">Свободно</span>
+                    <span class="cue-deck-pill" id="cueBadge_C">CUE READY</span>
+                </div>
+                <div class="progress-wrapper">
+                    <span class="time-label" id="curTime_C">0:00</span>
+                    <div class="progress-container" onclick="seekDeck('C', event)">
+                        <div class="progress-fill fill-c" id="progFill_C"></div>
+                    </div>
+                    <span class="time-label" id="totTime_C">0:00</span>
+                </div>
+                <div class="deck-controls">
+                    <div class="fader-line">
+                        Vol: <input type="range" min="0" max="1" step="0.01" value="0.4" oninput="changeDeckVol('C', this.value)">
+                    </div>
+                    <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
+                        <input type="checkbox" id="auto_C" onchange="toggleDeckAuto('C', this.checked)"> Auto
+                    </label>
+                    <div class="deck-btn-group">
+                        <button class="deck-btn" title="Предыдущий трек" onclick="stepTrackDeck('C', -1)">⏮</button>
+                        <button class="deck-btn pause-btn" id="pauseBtn_C" onclick="togglePauseDeck('C')">❚❚</button>
+                        <button class="deck-btn" title="Следующий трек" onclick="stepTrackDeck('C', 1)">⏭</button>
+                        <button class="deck-btn rewind" title="В начало (0:00)" onclick="rewindDeck('C')">↺</button>
+                        <button class="deck-btn stop" onclick="stopDeck('C')">■</button>
+                    </div>
+                </div>
+                <div class="folder-multiselect">
+                    <div class="multiselect-header" onclick="toggleDropdown('C')">
+                        <span id="selectLabel_C">Назначенные папки...</span>
+                        <span>▾</span>
+                    </div>
+                    <div class="multiselect-dropdown" id="dropdown_C"></div>
+                </div>
+            </div>
+
+            <!-- Дека D -->
+            <div class="deck-box" data-deck="D" id="deckBox_D">
+                <div class="deck-title-line">
+                    <span class="deck-title" id="deckTitle_D">Свободно</span>
+                    <span class="cue-deck-pill" id="cueBadge_D">CUE READY</span>
+                </div>
+                <div class="progress-wrapper">
+                    <span class="time-label" id="curTime_D">0:00</span>
+                    <div class="progress-container" onclick="seekDeck('D', event)">
+                        <div class="progress-fill fill-d" id="progFill_D"></div>
+                    </div>
+                    <span class="time-label" id="totTime_D">0:00</span>
+                </div>
+                <div class="deck-controls">
+                    <div class="fader-line">
+                        Vol: <input type="range" min="0" max="1" step="0.01" value="0.7" oninput="changeDeckVol('D', this.value)">
+                    </div>
+                    <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
+                        <input type="checkbox" id="auto_D" onchange="toggleDeckAuto('D', this.checked)"> Auto
+                    </label>
+                    <div class="deck-btn-group">
+                        <button class="deck-btn" title="Предыдущий трек" onclick="stepTrackDeck('D', -1)">⏮</button>
+                        <button class="deck-btn pause-btn" id="pauseBtn_D" onclick="togglePauseDeck('D')">❚❚</button>
+                        <button class="deck-btn" title="Следующий трек" onclick="stepTrackDeck('D', 1)">⏭</button>
+                        <button class="deck-btn rewind" title="В начало (0:00)" onclick="rewindDeck('D')">↺</button>
+                        <button class="deck-btn stop" onclick="stopDeck('D')">■</button>
+                    </div>
+                </div>
+                <div class="folder-multiselect">
+                    <div class="multiselect-header" onclick="toggleDropdown('D')">
+                        <span id="selectLabel_D">Назначенные папки...</span>
+                        <span>▾</span>
+                    </div>
+                    <div class="multiselect-dropdown" id="dropdown_D"></div>
+                </div>
+            </div>
+        </div>
     </div>
 
-    <div class="decks-container">
-        <!-- Дека A -->
-        <div class="deck-box" data-deck="A" id="deckBox_A">
-            <div class="deck-header">
-                <span class="deck-badge badge-a">Дека A</span>
-                <span style="font-size:11px; color:#888;">Канал 1</span>
-            </div>
-            <div class="deck-title" id="deckTitle_A">Свободно</div>
-            <div class="progress-wrapper">
-                <span class="time-label" id="curTime_A">0:00</span>
-                <div class="progress-container" onclick="seekDeck('A', event)">
-                    <div class="progress-fill fill-a" id="progFill_A"></div>
-                </div>
-                <span class="time-label" id="totTime_A">0:00</span>
-            </div>
-            <div class="deck-controls">
-                <div class="fader-line">
-                    Vol: <input type="range" min="0" max="1" step="0.01" value="0.8" oninput="changeDeckVol('A', this.value)">
-                </div>
-                <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
-                    <input type="checkbox" id="auto_A" onchange="toggleDeckAuto('A', this.checked)"> Auto
-                </label>
-                <div class="deck-btn-group">
-                    <button class="deck-btn rewind" title="Сбросить в начало (0:00)" onclick="rewindDeck('A')">⏮</button>
-                    <button class="deck-btn" id="pauseBtn_A" onclick="togglePauseDeck('A')">❚❚</button>
-                    <button class="deck-btn stop" onclick="stopDeck('A')">■</button>
-                </div>
-            </div>
-            <div class="folder-multiselect">
-                <div class="multiselect-header" onclick="toggleDropdown('A')">
-                    <span id="selectLabel_A">Назначенные папки...</span>
-                    <span>▾</span>
-                </div>
-                <div class="multiselect-dropdown" id="dropdown_A"></div>
-            </div>
-        </div>
-
-        <!-- Дека B -->
-        <div class="deck-box" data-deck="B" id="deckBox_B">
-            <div class="deck-header">
-                <span class="deck-badge badge-b">Дека B</span>
-                <span style="font-size:11px; color:#888;">Канал 2</span>
-            </div>
-            <div class="deck-title" id="deckTitle_B">Свободно</div>
-            <div class="progress-wrapper">
-                <span class="time-label" id="curTime_B">0:00</span>
-                <div class="progress-container" onclick="seekDeck('B', event)">
-                    <div class="progress-fill fill-b" id="progFill_B"></div>
-                </div>
-                <span class="time-label" id="totTime_B">0:00</span>
-            </div>
-            <div class="deck-controls">
-                <div class="fader-line">
-                    Vol: <input type="range" min="0" max="1" step="0.01" value="0.5" oninput="changeDeckVol('B', this.value)">
-                </div>
-                <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
-                    <input type="checkbox" id="auto_B" onchange="toggleDeckAuto('B', this.checked)"> Auto
-                </label>
-                <div class="deck-btn-group">
-                    <button class="deck-btn rewind" title="Сбросить в начало (0:00)" onclick="rewindDeck('B')">⏮</button>
-                    <button class="deck-btn" id="pauseBtn_B" onclick="togglePauseDeck('B')">❚❚</button>
-                    <button class="deck-btn stop" onclick="stopDeck('B')">■</button>
-                </div>
-            </div>
-            <div class="folder-multiselect">
-                <div class="multiselect-header" onclick="toggleDropdown('B')">
-                    <span id="selectLabel_B">Назначенные папки...</span>
-                    <span>▾</span>
-                </div>
-                <div class="multiselect-dropdown" id="dropdown_B"></div>
-            </div>
-        </div>
-
-        <!-- Дека C -->
-        <div class="deck-box" data-deck="C" id="deckBox_C">
-            <div class="deck-header">
-                <span class="deck-badge badge-c">Дека C</span>
-                <span style="font-size:11px; color:#888;">Канал 3</span>
-            </div>
-            <div class="deck-title" id="deckTitle_C">Свободно</div>
-            <div class="progress-wrapper">
-                <span class="time-label" id="curTime_C">0:00</span>
-                <div class="progress-container" onclick="seekDeck('C', event)">
-                    <div class="progress-fill fill-c" id="progFill_C"></div>
-                </div>
-                <span class="time-label" id="totTime_C">0:00</span>
-            </div>
-            <div class="deck-controls">
-                <div class="fader-line">
-                    Vol: <input type="range" min="0" max="1" step="0.01" value="0.4" oninput="changeDeckVol('C', this.value)">
-                </div>
-                <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
-                    <input type="checkbox" id="auto_C" onchange="toggleDeckAuto('C', this.checked)"> Auto
-                </label>
-                <div class="deck-btn-group">
-                    <button class="deck-btn rewind" title="Сбросить в начало (0:00)" onclick="rewindDeck('C')">⏮</button>
-                    <button class="deck-btn" id="pauseBtn_C" onclick="togglePauseDeck('C')">❚❚</button>
-                    <button class="deck-btn stop" onclick="stopDeck('C')">■</button>
-                </div>
-            </div>
-            <div class="folder-multiselect">
-                <div class="multiselect-header" onclick="toggleDropdown('C')">
-                    <span id="selectLabel_C">Назначенные папки...</span>
-                    <span>▾</span>
-                </div>
-                <div class="multiselect-dropdown" id="dropdown_C"></div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Вкладки папок -->
     <div class="tabs-wrapper" id="tabContainer"></div>
 
     <div class="sort-bar">
@@ -654,7 +828,6 @@
         <button class="sort-btn" onclick="applySort('dur-desc')">⏱ Длинные</button>
     </div>
 
-    <!-- Область карточек (Закрепленные сверху, остальные ниже) -->
     <div class="content-area" id="contentArea"></div>
 
     <div class="admin-box">
@@ -673,6 +846,29 @@
                 <button class="action-btn" onclick="uploadMedia()">Загрузить</button>
             </div>
         </div>
+        
+        <div class="admin-section">
+            <label>YouTube / Плейлист (Куки + Ссылка)</label>
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <select id="ytCookieSelect" title="Источник куки для обхода блокировки YouTube" onchange="onCookieSelectChange()">
+                    <option value="none">🚫 Без куки</option>
+                    <option value="safari">🧭 Safari (Mac)</option>
+                    <option value="chrome">🌐 Chrome</option>
+                    <option value="firefox">🦊 Firefox</option>
+                    <option value="edge">🌊 Edge</option>
+                    <option value="brave">🦁 Brave</option>
+                    <option value="opera">🔴 Opera</option>
+                    <option value="file">📄 Свой cookies.txt</option>
+                </select>
+                <input type="file" id="cookieFileInput" accept=".txt" style="display:none;" onchange="uploadCookieFile()">
+                <button class="action-btn" id="uploadCookieBtn" onclick="document.getElementById('cookieFileInput').click()" style="display:none; background:#0f766e;" title="Загрузить свой файл cookies.txt">📂 Загрузить .txt</button>
+                <input type="text" id="ytUrlInput" placeholder="Ссылка на трек или плейлист..." style="width: 195px;">
+                <button class="action-btn" id="installToolsBtn" onclick="installRequiredTools()" style="background:#0284c7; display:none;" title="Скачать автономные бинарники yt-dlp и ffmpeg">⚙️ Установить софт</button>
+                <button class="action-btn" id="ytDownloadBtn" onclick="downloadFromYoutube()" style="background:#4338ca;">⬇️ Скачать</button>
+            </div>
+            <div id="ytStatusText" style="font-size: 11px; color: #a5b4fc; margin-top: 3px; max-width: 480px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></div>
+        </div>
+
         <div class="admin-section">
             <label>Действия</label>
             <div style="display:flex; gap:6px;">
@@ -684,46 +880,67 @@
         </div>
     </div>
 
-    <!-- Модальное окно встроенного руководства -->
+    <div id="playlistModalOverlay" class="pl-modal-overlay" onclick="closePlaylistModal(event)">
+        <div class="pl-modal-box" onclick="event.stopPropagation()">
+            <div class="pl-modal-head">
+                <h3 id="plModalTitle">📁 Плейлист</h3>
+                <button class="pl-modal-close" onclick="closePlaylistModal()">✕</button>
+            </div>
+            <div class="pl-modal-body">
+                <div class="pl-modal-actions">
+                    <button class="action-btn" style="background:var(--deck-a);" onclick="startCurrentModalPlaylist('A')">🎲 Запустить в A</button>
+                    <button class="action-btn" style="background:var(--deck-b);" onclick="startCurrentModalPlaylist('B')">🎲 Запустить в B</button>
+                    <button class="action-btn" style="background:var(--deck-c);" onclick="startCurrentModalPlaylist('C')">🎲 Запустить в C</button>
+                    <button class="action-btn" style="background:var(--deck-d);" onclick="startCurrentModalPlaylist('D')">🎲 Запустить в D</button>
+                </div>
+                <div id="plTracksList"></div>
+            </div>
+        </div>
+    </div>
+
     <div class="modal-overlay" id="guideModal" onclick="if(event.target === this) closeGuideModal()">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>📖 Dynamic Soundboard — Руководство пользователя</h2>
+                <h2>📖 Dynamic Soundboard — Пошаговое руководство</h2>
                 <button class="modal-close-btn" onclick="closeGuideModal()">✕</button>
             </div>
             <div class="modal-body">
-                <h3>1. Управление тремя деками (A, B, C)</h3>
+                <h3>1. Установка и запуск (macOS и Windows)</h3>
                 <ul>
-                    <li><span class="kbd-tag">A</span>, <span class="kbd-tag">B</span>, <span class="kbd-tag">C</span> на карточке — отправляет трек строго в выбранный канал независимо от привязки темы.</li>
-                    <li><b>Клик по карточке:</b> отправляет трек в деку, закрепленную за этой темой, либо по умолчанию в Деку A.</li>
-                    <li><b>Громкость:</b> настраивается ползунками независимо для каждого канала и сохраняется.</li>
-                    <li><b>Auto (Автоплей):</b> при включенном флажке следующий трек подхватывается плавно за 1.5 сек до конца. Если выключен — трек зациклен.</li>
-                    <li><span class="kbd-tag">⏮</span> — мгновенный возврат дорожки на нулевую позицию (<code>0:00</code>).</li>
+                    <li><b>macOS:</b> Смонтируйте <b>DynamicSoundboard.dmg</b> и перетащите в <b>Applications</b>. При первом запуске откройте через <b>Правый клик → Открыть (Open)</b>.</li>
+                    <li><b>Windows:</b> Распакуйте архив <b>.zip</b> целиком в любую папку и запустите <b>Dynamic Soundboard.exe</b>.</li>
+                    <li>Вся медиатека, бинарники и настройки хранятся в вашей папке <code>Музыка/DynamicSoundboard/</code>.</li>
                 </ul>
 
-                <h3>2. Кроссфейды (A ⇄ B, A ⇄ C, B ⇄ C)</h3>
+                <h3>2. Управление четырьмя деками (A, B, C, D)</h3>
                 <ul>
-                    <li>Кнопки верхней панели плавно за 2 секунды глушат звучащую деку и плавно выводят парную (например, из эмбиента в боевую музыку).</li>
-                    <li>Если целевая дека была на паузе — она плавно возобновляется. Если была пустой — стартует первый трек привязанной папки.</li>
+                    <li>Кнопки <span class="kbd-tag">A</span> <span class="kbd-tag">B</span> <span class="kbd-tag">C</span> <span class="kbd-tag">D</span> отправляют трек в выбранный канал.</li>
+                    <li><b>Дека D (Канал 4):</b> независимый управляемый канал для спецэффектов, амбиента или диалогов.</li>
+                    <li><b>Кроссфейды вверху (2с):</b> переключают пары <span class="kbd-tag">⚡ A ⇄ B</span>, <span class="kbd-tag">⚡ A ⇄ C</span>, <span class="kbd-tag">⚡ B ⇄ C</span>.</li>
+                    <li><span class="kbd-tag">⏮</span> и <span class="kbd-tag">⏭</span> — листают треки вперед и назад.</li>
+                    <li><span class="kbd-tag">↺</span> — мгновенный сброс звучащего трека на начало (<code>0:00</code>).</li>
                 </ul>
 
-                <h3>3. Избранные и закрепленные треки</h3>
+                <h3>3. Режим предзагрузки (Cue / Preload через ⌥ Option / Alt)</h3>
                 <ul>
-                    <li>Нажмите звёздочку <span style="color:#fbbf24;">★</span> в левом верхнем углу обложки, чтобы закрепить трек в самом верху текущей папки.</li>
-                    <li>Закрепленные треки выделены золотой рамкой и сохраняют свое верхнее положение даже при сортировке.</li>
+                    <li><b>Обычный клик</b> по букве деки сразу запускает трек с плавным стартом.</li>
+                    <li><b>⌥ Option + Клик</b> (на Mac) или <b>Alt + Клик</b> (на Win) по кнопкам <span class="kbd-tag">A</span> <span class="kbd-tag">B</span> <span class="kbd-tag">C</span> <span class="kbd-tag">D</span> — <b>предзагружает трек на деку без звука</b> на позицию <code>0:00</code>.</li>
+                    <li>На деке загорается индикатор <b>CUE READY</b>, кнопка Play пульсирует янтарным цветом, а на карточке трека появляется пунктирная рамка и бейдж <b>CUE [Дека]</b>.</li>
+                    <li>При нажатии на <span class="kbd-tag">▶</span> или на кнопку кроссфейда (<span class="kbd-tag">⚡ A ⇄ B</span>) трек вступает в игру, а индикация Cue сразу снимается.</li>
                 </ul>
 
-                <h3>4. Назначение папок и организация</h3>
+                <h3>4. Загрузка с YouTube и обход блокировки (Cookies)</h3>
                 <ul>
-                    <li>В меню деки (<b>«Назначенные папки...»</b>) отметьте папки: на вкладках появятся индикаторные точки каналов.</li>
-                    <li><b>Сортировка:</b> карточки можно свободно менять местами перетаскиванием мыши (Drag-and-Drop) или упорядочить кнопками по алфавиту / длительности.</li>
-                    <li><b>Обложки:</b> файл картинки с тем же именем, что и трек (например, <code>Boss.jpg</code>), либо общий файл <code>cover.jpg</code> внутри папки темы.</li>
+                    <li>Если при первом запуске горит кнопка <b>⚙️ Установить софт</b> — нажмите её, приложение само скачает <code>yt-dlp</code> и <code>ffmpeg</code>.</li>
+                    <li><b>🚫 Без куки:</b> стандартное скачивание напрямую.</li>
+                    <li><b>🌐 Браузер (Safari / Chrome / Firefox / Edge):</b> берёт авторизацию из вашего браузера, если YouTube просит подтвердить, что вы не бот.</li>
+                    <li><b>📄 Свой cookies.txt:</b> позволяет загрузить собственный файл куки через кнопку <b>📂 Загрузить .txt</b>.</li>
                 </ul>
 
-                <h3>5. Диагностика и завершение</h3>
+                <h3>5. Плейлисты и Избранное</h3>
                 <ul>
-                    <li><b>Если пропал звук:</b> нажмите оранжевую кнопку <code>🔄 Ресет</code> внизу. Она мгновенно пересоздаст звуковой контекст.</li>
-                    <li><b>Выключение:</b> кнопка <code>⏻ Закрыть</code> корректно останавливает бэкенд и освобождает порт 8000.</li>
+                    <li>Любая вложенная подпапка внутри темы отображается как фиолетовая карточка плейлиста.</li>
+                    <li>Звёздочка <span style="color:#fbbf24;">★</span> закрепляет важные треки и плейлисты в самом верху вкладки.</li>
                 </ul>
             </div>
         </div>
@@ -733,14 +950,25 @@
         let audioCtx;
         let masterGain;
         let activeTab = null;
-        let libraryData = { folders: {}, config: { favorites: [], deck_folders: { A:[], B:[], C:[] }, decks: {} } };
+        let libraryData = { folders: {}, config: { favorites: [], deck_folders: { A:[], B:[], C:[], D:[] }, decks: {} } };
+
+        const ALL_DECKS = ['A', 'B', 'C', 'D'];
 
         const decks = {
-            A: { audio: null, sourceNode: null, trackGain: null, deckGain: null, folder: null, file: null, isPlaying: false, isPaused: false, transitioning: false },
-            B: { audio: null, sourceNode: null, trackGain: null, deckGain: null, folder: null, file: null, isPlaying: false, isPaused: false, transitioning: false },
-            C: { audio: null, sourceNode: null, trackGain: null, deckGain: null, folder: null, file: null, isPlaying: false, isPaused: false, transitioning: false }
+            A: { audio: null, sourceNode: null, trackGain: null, deckGain: null, folder: null, file: null, isPlaying: false, isPaused: false, isCue: false, transitioning: false },
+            B: { audio: null, sourceNode: null, trackGain: null, deckGain: null, folder: null, file: null, isPlaying: false, isPaused: false, isCue: false, transitioning: false },
+            C: { audio: null, sourceNode: null, trackGain: null, deckGain: null, folder: null, file: null, isPlaying: false, isPaused: false, isCue: false, transitioning: false },
+            D: { audio: null, sourceNode: null, trackGain: null, deckGain: null, folder: null, file: null, isPlaying: false, isPaused: false, isCue: false, transitioning: false }
         };
 
+        const deckPlaylists = {
+            A: { active: false, title: '', tracks: [], index: 0 },
+            B: { active: false, title: '', tracks: [], index: 0 },
+            C: { active: false, title: '', tracks: [], index: 0 },
+            D: { active: false, title: '', tracks: [], index: 0 }
+        };
+
+        let activeModalPlaylist = null;
         const FADE = 1.5;
         const CROSSFADE_TIME = 2.0;
 
@@ -750,7 +978,7 @@
                 masterGain = audioCtx.createGain();
                 masterGain.connect(audioCtx.destination);
 
-                ['A', 'B', 'C'].forEach(d => {
+                ALL_DECKS.forEach(d => {
                     decks[d].deckGain = audioCtx.createGain();
                     const initVol = libraryData.config.decks[d]?.volume ?? 0.7;
                     decks[d].deckGain.gain.setValueAtTime(initVol, audioCtx.currentTime);
@@ -770,21 +998,38 @@
             return `${m}:${s < 10 ? '0' : ''}${s}`;
         }
 
+        function normStr(s) {
+            return (s || '').normalize('NFC').trim();
+        }
+
+        function isItemFavorite(item) {
+            const favs = ((libraryData.config && libraryData.config.favorites) || []).map(normStr);
+            if (item.type === 'playlist') {
+                return favs.includes(`${normStr(item.folder)}/[PL]:${normStr(item.title)}`);
+            }
+            return favs.includes(`${normStr(item.folder)}/${normStr(item.file)}`);
+        }
+
         async function fetchLibrary() {
-            const res = await fetch('/api/library');
-            libraryData = await res.json();
-            if (!libraryData.config.favorites) libraryData.config.favorites = [];
+            try {
+                const res = await fetch('/api/library');
+                libraryData = await res.json();
+                if (!libraryData.config.favorites) libraryData.config.favorites = [];
+                if (!libraryData.config.deck_folders) libraryData.config.deck_folders = { A:[], B:[], C:[], D:[] };
 
-            ['A', 'B', 'C'].forEach(d => {
-                const cfg = libraryData.config.decks[d] || {};
-                const check = document.getElementById(`auto_${d}`);
-                if (check && cfg.autoplay !== undefined) check.checked = cfg.autoplay;
-                const fader = document.querySelector(`#deckBox_${d} input[type="range"]`);
-                if (fader && cfg.volume !== undefined) fader.value = cfg.volume;
-            });
+                ALL_DECKS.forEach(d => {
+                    const cfg = libraryData.config.decks[d] || {};
+                    const check = document.getElementById(`auto_${d}`);
+                    if (check && cfg.autoplay !== undefined) check.checked = cfg.autoplay;
+                    const fader = document.querySelector(`#deckBox_${d} input[type="range"]`);
+                    if (fader && cfg.volume !== undefined) fader.value = cfg.volume;
+                });
 
-            renderDropdowns();
-            renderUI();
+                renderDropdowns();
+                renderUI();
+            } catch (e) {
+                console.error("Ошибка загрузки библиотеки:", e);
+            }
         }
 
         function toggleDropdown(deckKey) {
@@ -803,7 +1048,7 @@
         function renderDropdowns() {
             const folders = Object.keys(libraryData.folders);
 
-            ['A', 'B', 'C'].forEach(d => {
+            ALL_DECKS.forEach(d => {
                 const container = document.getElementById(`dropdown_${d}`);
                 const label = document.getElementById(`selectLabel_${d}`);
                 container.innerHTML = '';
@@ -866,8 +1111,8 @@
                 btn.className = `tab-btn ${f === activeTab ? 'active' : ''}`;
                 
                 let dotsHtml = '';
-                const deckColors = { A: 'var(--deck-a)', B: 'var(--deck-b)', C: 'var(--deck-c)' };
-                ['A', 'B', 'C'].forEach(d => {
+                const deckColors = { A: 'var(--deck-a)', B: 'var(--deck-b)', C: 'var(--deck-c)', D: 'var(--deck-d)' };
+                ALL_DECKS.forEach(d => {
                     if ((libraryData.config.deck_folders[d] || []).includes(f)) {
                         dotsHtml += `<span class="tab-dot-badge" style="background:${deckColors[d]};" title="Назначено на деку ${d}"></span>`;
                     }
@@ -886,22 +1131,55 @@
             renderCards();
         }
 
+        function shuffleArray(arr) {
+            const a = [...arr];
+            for (let i = a.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [a[i], a[j]] = [a[j], a[i]];
+            }
+            return a;
+        }
+
+        function updateDeckVisuals(deckKey) {
+            const d = decks[deckKey];
+            const box = document.getElementById(`deckBox_${deckKey}`);
+            const pauseBtn = document.getElementById(`pauseBtn_${deckKey}`);
+            if (!box) return;
+
+            if (d.isPlaying && d.isCue) {
+                box.classList.add('cue-active');
+                if (pauseBtn) pauseBtn.innerText = "▶";
+            } else {
+                box.classList.remove('cue-active');
+                if (pauseBtn) {
+                    pauseBtn.innerText = (d.isPlaying && !d.isPaused) ? "❚❚" : "▶";
+                }
+            }
+        }
+
         function createCardElement(item, isPinned) {
             const card = document.createElement('div');
             card.draggable = true;
             card.dataset.file = item.file;
             card.dataset.folder = item.folder;
 
-            const isFav = isPinned;
+            const isFav = isPinned || isItemFavorite(item);
 
             let playClass = '';
-            ['A', 'B', 'C'].forEach(d => {
+            let cueBadgeHtml = '';
+
+            ALL_DECKS.forEach(d => {
                 if (decks[d].folder === item.folder && decks[d].file === item.file && decks[d].isPlaying) {
-                    playClass = `playing-in-${d}`;
+                    if (decks[d].isCue) {
+                        playClass = `cue-in-${d}`;
+                        cueBadgeHtml = `<div class="card-cue-badge">CUE [${d}]</div>`;
+                    } else {
+                        playClass = `playing-in-${d}`;
+                    }
                 }
             });
 
-            card.className = `track-card ${isPinned ? 'pinned' : ''} ${playClass}`;
+            card.className = `track-card ${isFav ? 'pinned' : ''} ${playClass}`;
 
             const coverStyle = item.cover ? `background-image: url('${item.cover}');` : '';
             const durNum = Number(item.duration) || 0;
@@ -909,12 +1187,14 @@
 
             card.innerHTML = `
                 <div class="card-cover" style="${coverStyle}">
-                    <button class="fav-star-btn ${isFav ? 'active' : ''}" title="${isFav ? 'Открепить из избранного' : 'Закрепить сверху'}" onclick="event.stopPropagation(); event.preventDefault(); toggleFavorite('${item.folder}', '${item.file}')">★</button>
+                    ${cueBadgeHtml}
+                    <button class="fav-star-btn ${isFav ? 'active' : ''}" type="button" title="${isFav ? 'Открепить из избранного' : 'Закрепить сверху'}">★</button>
                     ${item.cover ? '' : '🎵'}
                     <div class="deck-action-overlay">
-                        <button class="send-btn send-a" title="Запустить в Деку A" onclick="event.stopPropagation(); event.preventDefault(); routeToDeck('A', '${item.folder}', '${item.file}')">A</button>
-                        <button class="send-btn send-b" title="Запустить в Деку B" onclick="event.stopPropagation(); event.preventDefault(); routeToDeck('B', '${item.folder}', '${item.file}')">B</button>
-                        <button class="send-btn send-c" title="Запустить в Деку C" onclick="event.stopPropagation(); event.preventDefault(); routeToDeck('C', '${item.folder}', '${item.file}')">C</button>
+                        <button class="send-btn send-a" title="Дека A (⌥ Option: Cue)">A</button>
+                        <button class="send-btn send-b" title="Дека B (⌥ Option: Cue)">B</button>
+                        <button class="send-btn send-c" title="Дека C (⌥ Option: Cue)">C</button>
+                        <button class="send-btn send-d" title="Дека D (⌥ Option: Cue)">D</button>
                     </div>
                 </div>
                 <div class="card-info">
@@ -923,17 +1203,35 @@
                 </div>
             `;
 
+            card.querySelector('.fav-star-btn').onclick = (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                toggleFavorite(item.folder, item.file, false);
+            };
+
+            ALL_DECKS.forEach(deckKey => {
+                const btn = card.querySelector(`.send-${deckKey.toLowerCase()}`);
+                if (btn) {
+                    btn.onclick = (e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        const autoPlay = !e.altKey;
+                        routeToDeck(deckKey, item.folder, item.file, autoPlay);
+                    };
+                }
+            });
+
             card.onclick = (e) => {
                 if (e.target.closest('.send-btn') || e.target.closest('.fav-star-btn')) return;
-
                 let targetDeck = 'A';
-                for (const d of ['A', 'B', 'C']) {
+                for (const d of ALL_DECKS) {
                     if ((libraryData.config.deck_folders[d] || []).includes(item.folder)) {
                         targetDeck = d;
                         break;
                     }
                 }
-                routeToDeck(targetDeck, item.folder, item.file);
+                const autoPlay = !e.altKey;
+                routeToDeck(targetDeck, item.folder, item.file, autoPlay);
             };
 
             card.addEventListener('dragstart', handleDragStart);
@@ -945,72 +1243,270 @@
             return card;
         }
 
+        function createPlaylistCardElement(item, isPinned) {
+            const card = document.createElement('div');
+            const isFav = isPinned || isItemFavorite(item);
+
+            let playClass = '';
+            let cueBadgeHtml = '';
+            ALL_DECKS.forEach(d => {
+                if (deckPlaylists[d].active && deckPlaylists[d].title === item.title) {
+                    if (decks[d].isCue) {
+                        playClass = `cue-in-${d}`;
+                        cueBadgeHtml = `<div class="card-cue-badge">CUE [${d}]</div>`;
+                    } else {
+                        playClass = `playing-in-${d}`;
+                    }
+                }
+            });
+
+            card.className = `track-card playlist-card ${isFav ? 'pinned' : ''} ${playClass}`;
+            const coverStyle = item.cover ? `background-image: url('${item.cover}');` : '';
+
+            card.innerHTML = `
+                <div class="playlist-badge">📁 ${item.track_count} треков</div>
+                <div class="card-cover" style="${coverStyle}">
+                    ${cueBadgeHtml}
+                    <button class="fav-star-btn ${isFav ? 'active' : ''}" type="button" title="${isFav ? 'Открепить плейлист' : 'Закрепить плейлист сверху'}">★</button>
+                    <div class="deck-action-overlay">
+                        <button class="send-btn send-a" title="Запустить микс в Деку A (⌥ Option: Cue)">A</button>
+                        <button class="send-btn send-b" title="Запустить микс в Деку B (⌥ Option: Cue)">B</button>
+                        <button class="send-btn send-c" title="Запустить микс в Деку C (⌥ Option: Cue)">C</button>
+                        <button class="send-btn send-d" title="Запустить микс в Деку D (⌥ Option: Cue)">D</button>
+                    </div>
+                </div>
+                <div class="card-info">
+                    <div class="card-title" title="${item.title}">${item.title}</div>
+                    <span class="card-duration" style="color:#a855f7;">Плейлист</span>
+                </div>
+            `;
+
+            card.querySelector('.fav-star-btn').onclick = (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                toggleFavorite(item.folder, item.title, true);
+            };
+
+            ALL_DECKS.forEach(deckKey => {
+                const btn = card.querySelector(`.send-${deckKey.toLowerCase()}`);
+                if (btn) {
+                    btn.onclick = (e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        const autoPlay = !e.altKey;
+                        startPlaylistInDeck(deckKey, item, autoPlay);
+                    };
+                }
+            });
+
+            card.onclick = (e) => {
+                if (e.target.closest('.send-btn') || e.target.closest('.fav-star-btn')) return;
+                openPlaylistModal(item);
+            };
+
+            return card;
+        }
+
         function renderCards() {
             const contentArea = document.getElementById('contentArea');
+            if (!contentArea) return;
             contentArea.innerHTML = '';
 
-            const allTracks = libraryData.folders[activeTab] || [];
-            if (allTracks.length === 0) {
+            const allItems = (libraryData && libraryData.folders && libraryData.folders[activeTab]) || [];
+            if (allItems.length === 0) {
                 contentArea.innerHTML = '<div style="color:#666; margin-top: 30px;">В этой папке пока нет треков</div>';
                 return;
             }
 
-            const favList = libraryData.config.favorites || [];
-            const pinnedTracks = allTracks.filter(item => favList.includes(`${item.folder}/${item.file}`));
-            const regularTracks = allTracks.filter(item => !favList.includes(`${item.folder}/${item.file}`));
+            const playlists = allItems.filter(item => item.type === 'playlist');
+            const tracks = allItems.filter(item => item.type !== 'playlist');
 
-            // 1. Секция Закрепленных треков
-            if (pinnedTracks.length > 0) {
+            const pinnedPlaylists = playlists.filter(pl => isItemFavorite(pl));
+            const pinnedTracks = tracks.filter(t => isItemFavorite(t));
+
+            const regularPlaylists = playlists.filter(pl => !isItemFavorite(pl));
+            const regularTracks = tracks.filter(t => !isItemFavorite(t));
+
+            const totalPinned = pinnedPlaylists.length + pinnedTracks.length;
+            if (totalPinned > 0) {
                 const pinHeader = document.createElement('div');
                 pinHeader.className = 'section-header fav-header';
-                pinHeader.innerHTML = `<span>★ Закрепленные треки (${pinnedTracks.length})</span>`;
+                pinHeader.innerHTML = `<span>★ Закрепленные (${totalPinned})</span>`;
                 contentArea.appendChild(pinHeader);
 
                 const pinGrid = document.createElement('div');
-                pinGrid.className = 'track-grid';
-                pinnedTracks.forEach(item => {
-                    pinGrid.appendChild(createCardElement(item, true));
-                });
+                pinGrid.className = 'cards-grid';
+                pinnedPlaylists.forEach(pl => pinGrid.appendChild(createPlaylistCardElement(pl, true)));
+                pinnedTracks.forEach(t => pinGrid.appendChild(createCardElement(t, true)));
                 contentArea.appendChild(pinGrid);
             }
 
-            // 2. Секция Основных треков
+            if (regularPlaylists.length > 0) {
+                const plHeader = document.createElement('div');
+                plHeader.className = 'section-header pl-header';
+                plHeader.innerHTML = `<span>📁 Плейлисты (${regularPlaylists.length})</span>`;
+                contentArea.appendChild(plHeader);
+
+                const plGrid = document.createElement('div');
+                plGrid.className = 'cards-grid';
+                regularPlaylists.forEach(pl => plGrid.appendChild(createPlaylistCardElement(pl, false)));
+                contentArea.appendChild(plGrid);
+            }
+
             if (regularTracks.length > 0) {
-                if (pinnedTracks.length > 0) {
+                if (totalPinned > 0 || regularPlaylists.length > 0) {
                     const regHeader = document.createElement('div');
                     regHeader.className = 'section-header';
-                    regHeader.innerHTML = `<span>Все треки папки (${regularTracks.length})</span>`;
+                    regHeader.innerHTML = `<span>🎵 Все треки (${regularTracks.length})</span>`;
                     contentArea.appendChild(regHeader);
                 }
 
                 const regGrid = document.createElement('div');
-                regGrid.className = 'track-grid';
-                regularTracks.forEach(item => {
-                    regGrid.appendChild(createCardElement(item, false));
-                });
+                regGrid.className = 'cards-grid';
+                regularTracks.forEach(t => regGrid.appendChild(createCardElement(t, false)));
                 contentArea.appendChild(regGrid);
             }
         }
 
-        async function toggleFavorite(folder, filename) {
-            const key = `${folder}/${filename}`;
-            if (!libraryData.config.favorites) libraryData.config.favorites = [];
-            const favs = libraryData.config.favorites;
+        async function toggleFavorite(folder, identifier, isPlaylist = false) {
+            if (!libraryData.config) libraryData.config = {};
+            if (!Array.isArray(libraryData.config.favorites)) libraryData.config.favorites = [];
 
+            const key = isPlaylist ? `${normStr(folder)}/[PL]:${normStr(identifier)}` : `${normStr(folder)}/${normStr(identifier)}`;
+            const favs = libraryData.config.favorites.map(normStr);
             const idx = favs.indexOf(key);
+
             if (idx > -1) {
                 favs.splice(idx, 1);
             } else {
                 favs.push(key);
             }
 
-            await fetch('/api/save_config', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ favorites: favs })
+            libraryData.config.favorites = favs;
+            renderCards();
+
+            try {
+                await fetch('/api/save_config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ favorites: favs })
+                });
+            } catch (e) {
+                console.error("Ошибка сохранения favorites:", e);
+            }
+        }
+
+        function startPlaylistInDeck(deckKey, plItem, autoPlay = true) {
+            if (!plItem || !plItem.tracks || plItem.tracks.length === 0) return;
+            const shuffled = shuffleArray(plItem.tracks);
+            deckPlaylists[deckKey] = {
+                active: true,
+                title: plItem.title,
+                tracks: shuffled,
+                index: 0
+            };
+
+            const autoBox = document.getElementById('auto_' + deckKey);
+            if (autoBox) autoBox.checked = true;
+
+            playCurrentPlaylistTrack(deckKey, autoPlay);
+        }
+
+        function playCurrentPlaylistTrack(deckKey, autoPlay = true) {
+            const pl = deckPlaylists[deckKey];
+            if (!pl || !pl.active || pl.tracks.length === 0) return;
+            const track = pl.tracks[pl.index];
+
+            playInDeck(deckKey, track.folder, track.file, autoPlay);
+
+            setTimeout(() => {
+                const titleElem = document.getElementById(`deckTitle_${deckKey}`);
+                if (titleElem) {
+                    titleElem.innerText = `📁 ${pl.title}: ${track.title} (${pl.index + 1}/${pl.tracks.length})`;
+                    titleElem.title = track.title;
+                }
+            }, 80);
+        }
+
+        function openPlaylistModal(plItem) {
+            activeModalPlaylist = plItem;
+            const overlay = document.getElementById('playlistModalOverlay');
+            const title = document.getElementById('plModalTitle');
+            const list = document.getElementById('plTracksList');
+
+            title.innerText = `📁 ${plItem.title} (${plItem.track_count} треков)`;
+            list.innerHTML = '';
+
+            plItem.tracks.forEach((t, i) => {
+                const row = document.createElement('div');
+                row.className = 'pl-track-row';
+                row.innerHTML = `
+                    <span style="color:#6b7280; font-size:12px; width:22px;">${i + 1}.</span>
+                    <span class="pl-track-row-title" title="${t.title}">${t.title}</span>
+                    <span class="pl-track-row-dur">${t.duration ? formatTime(t.duration) : ''}</span>
+                    <div class="pl-mini-btns">
+                        <button class="pl-mini-btn a" title="В деку A (⌥ Option: Cue)">A</button>
+                        <button class="pl-mini-btn b" title="В деку B (⌥ Option: Cue)">B</button>
+                        <button class="pl-mini-btn c" title="В деку C (⌥ Option: Cue)">C</button>
+                        <button class="pl-mini-btn d" title="В деку D (⌥ Option: Cue)">D</button>
+                    </div>
+                `;
+
+                ALL_DECKS.forEach(deckKey => {
+                    const btn = row.querySelector(`.${deckKey.toLowerCase()}`);
+                    if (btn) {
+                        btn.onclick = (e) => {
+                            if (deckPlaylists[deckKey]) deckPlaylists[deckKey].active = false;
+                            const autoPlay = !e.altKey;
+                            playInDeck(deckKey, t.folder, t.file, autoPlay);
+                        };
+                    }
+                });
+
+                list.appendChild(row);
             });
 
-            renderCards();
+            overlay.style.display = 'flex';
+        }
+
+        function closePlaylistModal(e) {
+            if (e && e.target !== e.currentTarget && !e.target.classList.contains('pl-modal-close')) return;
+            document.getElementById('playlistModalOverlay').style.display = 'none';
+            activeModalPlaylist = null;
+        }
+
+        function startCurrentModalPlaylist(deckKey) {
+            if (activeModalPlaylist) {
+                startPlaylistInDeck(deckKey, activeModalPlaylist, true);
+                document.getElementById('playlistModalOverlay').style.display = 'none';
+            }
+        }
+
+        function stepTrackDeck(deckKey, step) {
+            const pl = deckPlaylists[deckKey];
+            if (pl && pl.active && pl.tracks.length > 0) {
+                pl.index = (pl.index + step + pl.tracks.length) % pl.tracks.length;
+                playCurrentPlaylistTrack(deckKey, true);
+                return;
+            }
+
+            const d = decks[deckKey];
+            if (!d) return;
+            const targetFolder = d.folder || activeTab;
+            const list = (libraryData && libraryData.folders && libraryData.folders[targetFolder]) || [];
+            const trackList = list.filter(i => i.type !== 'playlist');
+            if (trackList.length === 0) return;
+
+            let curIdx = trackList.findIndex(t => t.file === d.file);
+            if (curIdx === -1) {
+                curIdx = 0;
+            } else {
+                curIdx = (curIdx + step + trackList.length) % trackList.length;
+            }
+            const nextTrack = trackList[curIdx];
+            if (nextTrack) {
+                routeToDeck(deckKey, nextTrack.folder, nextTrack.file, true);
+            }
         }
 
         function applySort(type) {
@@ -1018,29 +1514,33 @@
             if (!list || list.length <= 1) return;
 
             const sortFn = (a, b) => {
-                if (type === 'alpha-asc') return a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' });
-                if (type === 'alpha-desc') return b.title.localeCompare(a.title, undefined, { numeric: true, sensitivity: 'base' });
+                if (type === 'alpha-asc') return (a.title || '').localeCompare(b.title || '', undefined, { numeric: true, sensitivity: 'base' });
+                if (type === 'alpha-desc') return (b.title || '').localeCompare(a.title || '', undefined, { numeric: true, sensitivity: 'base' });
                 if (type === 'dur-asc') return (Number(a.duration) || 0) - (Number(b.duration) || 0);
                 if (type === 'dur-desc') return (Number(b.duration) || 0) - (Number(a.duration) || 0);
                 return 0;
             };
 
-            const favList = libraryData.config.favorites || [];
-            const pinned = list.filter(item => favList.includes(`${item.folder}/${item.file}`)).sort(sortFn);
-            const regular = list.filter(item => !favList.includes(`${item.folder}/${item.file}`)).sort(sortFn);
+            const playlists = list.filter(i => i.type === 'playlist').sort(sortFn);
+            const tracks = list.filter(i => i.type !== 'playlist').sort(sortFn);
 
-            libraryData.folders[activeTab] = [...pinned, ...regular];
+            libraryData.folders[activeTab] = [...playlists, ...tracks];
 
             renderCards();
             saveOrder();
         }
 
-        function routeToDeck(deckKey, folder, filename) {
+        function routeToDeck(deckKey, folder, filename, autoPlay = true) {
+            if (deckPlaylists[deckKey]) deckPlaylists[deckKey].active = false;
             const d = decks[deckKey];
             if (d.folder === folder && d.file === filename && d.isPaused) {
-                togglePauseDeck(deckKey);
+                if (autoPlay) {
+                    togglePauseDeck(deckKey);
+                } else {
+                    rewindDeck(deckKey);
+                }
             } else {
-                playInDeck(deckKey, folder, filename);
+                playInDeck(deckKey, folder, filename, autoPlay);
             }
         }
 
@@ -1078,7 +1578,7 @@
         async function saveOrder() {
             const orderMap = {};
             for (const f of Object.keys(libraryData.folders)) {
-                orderMap[f] = libraryData.folders[f].map(i => i.file);
+                orderMap[f] = libraryData.folders[f].map(i => i.file || `[PL]:${i.title}`);
             }
             await fetch('/api/save_config', {
                 method: 'POST',
@@ -1087,7 +1587,7 @@
             });
         }
 
-        async function playInDeck(deckKey, folder, filename) {
+        async function playInDeck(deckKey, folder, filename, autoPlay = true) {
             initAudio();
             if (audioCtx.state === 'suspended') await audioCtx.resume();
 
@@ -1097,18 +1597,37 @@
             if (d.audio && d.trackGain) {
                 const oldGain = d.trackGain;
                 const oldAudio = d.audio;
+                oldAudio.onended = null;
+                oldAudio.onplay = null;
                 oldGain.gain.cancelScheduledValues(now);
                 oldGain.gain.setValueAtTime(oldGain.gain.value, now);
-                oldGain.gain.linearRampToValueAtTime(0.0001, now + FADE);
+                oldGain.gain.linearRampToValueAtTime(0.0001, now + (autoPlay ? FADE : 0.05));
                 setTimeout(() => {
                     oldAudio.pause();
                     oldAudio.src = "";
-                }, FADE * 1000 + 100);
+                }, (autoPlay ? FADE : 0.05) * 1000 + 100);
             }
 
             const audio = new Audio(`/library/${encodeURIComponent(folder)}/${encodeURIComponent(filename)}`);
             audio.preload = "auto";
-            audio.loop = !document.getElementById(`auto_${deckKey}`).checked;
+            audio.loop = false;
+
+            audio.onended = () => {
+                const isAuto = document.getElementById(`auto_${deckKey}`).checked;
+                if (isAuto) {
+                    stepTrackDeck(deckKey, 1);
+                } else {
+                    audio.currentTime = 0;
+                    audio.play().catch(() => {});
+                }
+            };
+
+            audio.onplay = () => {
+                d.isPaused = false;
+                d.isCue = false;
+                updateDeckVisuals(deckKey);
+                renderCards();
+            };
 
             const sourceNode = audioCtx.createMediaElementSource(audio);
             const trackGain = audioCtx.createGain();
@@ -1116,27 +1635,36 @@
             sourceNode.connect(trackGain);
             trackGain.connect(d.deckGain);
 
-            trackGain.gain.setValueAtTime(0.0001, now);
-            trackGain.gain.linearRampToValueAtTime(1.0, now + FADE);
-
-            audio.play().catch(() => {});
+            if (autoPlay) {
+                trackGain.gain.setValueAtTime(0.0001, now);
+                trackGain.gain.linearRampToValueAtTime(1.0, now + FADE);
+                audio.play().catch(() => {});
+                d.isPlaying = true;
+                d.isPaused = false;
+                d.isCue = false;
+            } else {
+                trackGain.gain.setValueAtTime(1.0, now);
+                d.isPlaying = true;
+                d.isPaused = true;
+                d.isCue = true;
+            }
 
             d.audio = audio;
             d.sourceNode = sourceNode;
             d.trackGain = trackGain;
             d.folder = folder;
             d.file = filename;
-            d.isPlaying = true;
-            d.isPaused = false;
             d.transitioning = false;
 
-            document.getElementById(`pauseBtn_${deckKey}`).innerText = "❚❚";
             document.getElementById(`deckTitle_${deckKey}`).innerText = filename;
+            document.getElementById(`curTime_${deckKey}`).innerText = "0:00";
+            document.getElementById(`progFill_${deckKey}`).style.width = "0%";
 
             audio.onloadedmetadata = () => {
                 document.getElementById(`totTime_${deckKey}`).innerText = formatTime(audio.duration);
             };
 
+            updateDeckVisuals(deckKey);
             renderCards();
         }
 
@@ -1154,7 +1682,6 @@
             if (!d.isPlaying || !d.audio) return;
 
             const now = audioCtx.currentTime;
-            const btn = document.getElementById(`pauseBtn_${deckKey}`);
 
             if (!d.isPaused) {
                 d.trackGain.gain.cancelScheduledValues(now);
@@ -1166,16 +1693,18 @@
                 }, 300);
 
                 d.isPaused = true;
-                btn.innerText = "▶";
+                d.isCue = false;
             } else {
-                d.audio.play();
+                d.isPaused = false;
+                d.isCue = false;
                 d.trackGain.gain.cancelScheduledValues(now);
                 d.trackGain.gain.setValueAtTime(0.0001, now);
                 d.trackGain.gain.linearRampToValueAtTime(1.0, now + 0.3);
-
-                d.isPaused = false;
-                btn.innerText = "❚❚";
+                d.audio.play().catch(() => {});
             }
+
+            updateDeckVisuals(deckKey);
+            renderCards();
         }
 
         function stopDeck(deckKey) {
@@ -1188,6 +1717,8 @@
             d.trackGain.gain.linearRampToValueAtTime(0.0001, now + FADE);
 
             const oldAudio = d.audio;
+            oldAudio.onended = null;
+            oldAudio.onplay = null;
             setTimeout(() => {
                 oldAudio.pause();
                 oldAudio.src = "";
@@ -1195,17 +1726,21 @@
 
             d.isPlaying = false;
             d.isPaused = false;
+            d.isCue = false;
             d.audio = null;
             d.sourceNode = null;
             d.trackGain = null;
             d.folder = null;
             d.file = null;
 
+            if (deckPlaylists[deckKey]) deckPlaylists[deckKey].active = false;
+
             document.getElementById(`deckTitle_${deckKey}`).innerText = "Свободно";
             document.getElementById(`progFill_${deckKey}`).style.width = "0%";
             document.getElementById(`curTime_${deckKey}`).innerText = "0:00";
             document.getElementById(`totTime_${deckKey}`).innerText = "0:00";
-            document.getElementById(`pauseBtn_${deckKey}`).innerText = "❚❚";
+
+            updateDeckVisuals(deckKey);
             renderCards();
         }
 
@@ -1225,9 +1760,6 @@
         }
 
         function toggleDeckAuto(deckKey, checked) {
-            const d = decks[deckKey];
-            if (d.audio) d.audio.loop = !checked;
-
             if (!libraryData.config.decks[deckKey]) libraryData.config.decks[deckKey] = {};
             libraryData.config.decks[deckKey].autoplay = checked;
 
@@ -1240,37 +1772,67 @@
 
         function seekDeck(deckKey, event) {
             const d = decks[deckKey];
-            if (!d.isPlaying || !d.audio || !d.audio.duration) return;
+            if (!d.isPlaying || !d.audio || !Number.isFinite(d.audio.duration)) return;
 
-            const rect = event.currentTarget.getBoundingClientRect();
-            const clickPos = (event.clientX - rect.left) / rect.width;
-            d.audio.currentTime = clickPos * d.audio.duration;
+            const container = event.currentTarget;
+            const rect = container.getBoundingClientRect();
+            const clickX = Math.max(0, Math.min(event.clientX - rect.left, rect.width));
+            const targetRatio = clickX / rect.width;
+
+            d.audio.currentTime = targetRatio * d.audio.duration;
+            document.getElementById(`progFill_${deckKey}`).style.width = `${targetRatio * 100}%`;
+            document.getElementById(`curTime_${deckKey}`).innerText = formatTime(d.audio.currentTime);
         }
 
         function crossfadePair(deck1Key, deck2Key) {
             initAudio();
             const now = audioCtx.currentTime;
-            const d1IsPlaying = decks[deck1Key].isPlaying && !decks[deck1Key].isPaused;
-            const d2IsPlaying = decks[deck2Key].isPlaying && !decks[deck2Key].isPaused;
+            const d1 = decks[deck1Key];
+            const d2 = decks[deck2Key];
+
+            const d1IsActive = d1.isPlaying && !d1.isPaused;
+            const d2IsActive = d2.isPlaying && !d2.isPaused;
 
             let fromDeckKey = null;
             let toDeckKey = null;
 
-            if (d1IsPlaying && !d2IsPlaying) {
+            if (d1IsActive && !d2IsActive) {
                 fromDeckKey = deck1Key;
                 toDeckKey = deck2Key;
-            } else if (d2IsPlaying && !d1IsPlaying) {
+            } else if (d2IsActive && !d1IsActive) {
                 fromDeckKey = deck2Key;
                 toDeckKey = deck1Key;
+            } else if (!d1IsActive && !d2IsActive) {
+                // Если обе деки молчат, запускаем ту, которая стоит в Cue или на паузе
+                if (d1.isCue && !d2.isCue) {
+                    fromDeckKey = deck2Key;
+                    toDeckKey = deck1Key;
+                } else if (d2.isCue && !d1.isCue) {
+                    fromDeckKey = deck1Key;
+                    toDeckKey = deck2Key;
+                } else if (d1.isPaused && !d2.isPaused) {
+                    fromDeckKey = deck2Key;
+                    toDeckKey = deck1Key;
+                } else {
+                    fromDeckKey = deck1Key;
+                    toDeckKey = deck2Key;
+                }
             } else {
-                fromDeckKey = deck1Key;
-                toDeckKey = deck2Key;
+                // Если звучат обе — приоритет перехода в деку с Cue
+                if (d1.isCue && !d2.isCue) {
+                    fromDeckKey = deck2Key;
+                    toDeckKey = deck1Key;
+                } else {
+                    fromDeckKey = deck1Key;
+                    toDeckKey = deck2Key;
+                }
             }
 
             const from = decks[fromDeckKey];
             const to = decks[toDeckKey];
 
-            if (from.audio && from.trackGain) {
+            // Затухание уходящей деки
+            if (from.audio && from.trackGain && from.isPlaying && !from.isPaused) {
                 from.trackGain.gain.cancelScheduledValues(now);
                 from.trackGain.gain.setValueAtTime(from.trackGain.gain.value, now);
                 from.trackGain.gain.linearRampToValueAtTime(0.0001, now + CROSSFADE_TIME);
@@ -1278,27 +1840,36 @@
                 setTimeout(() => {
                     if (from.audio) from.audio.pause();
                     from.isPaused = true;
-                    document.getElementById(`pauseBtn_${fromDeckKey}`).innerText = "▶";
+                    from.isCue = false;
+                    updateDeckVisuals(fromDeckKey);
                     renderCards();
                 }, CROSSFADE_TIME * 1000);
             }
 
+            // Плавный ввод целевой деки и мгновенный сброс индикации CUE
             if (to.audio && to.isPaused) {
-                to.audio.play();
+                to.isPaused = false;
+                to.isCue = false;
+                updateDeckVisuals(toDeckKey);
+                renderCards();
+
                 to.trackGain.gain.cancelScheduledValues(now);
                 to.trackGain.gain.setValueAtTime(0.0001, now);
                 to.trackGain.gain.linearRampToValueAtTime(1.0, now + CROSSFADE_TIME);
-                to.isPaused = false;
-                document.getElementById(`pauseBtn_${toDeckKey}`).innerText = "❚❚";
-                renderCards();
+                to.audio.play().catch(() => {});
             } else if (!to.isPlaying) {
                 const assignedFolders = libraryData.config.deck_folders[toDeckKey] || [];
                 let targetFolder = assignedFolders.length > 0 ? assignedFolders[0] : activeTab;
-                const tracks = libraryData.folders[targetFolder] || [];
+                const tracks = (libraryData.folders[targetFolder] || []).filter(i => i.type !== 'playlist');
                 if (tracks.length > 0) {
-                    playInDeck(toDeckKey, targetFolder, tracks[0].file);
+                    playInDeck(toDeckKey, targetFolder, tracks[0].file, true);
                 }
             } else if (to.audio) {
+                to.isPaused = false;
+                to.isCue = false;
+                updateDeckVisuals(toDeckKey);
+                renderCards();
+
                 to.trackGain.gain.cancelScheduledValues(now);
                 to.trackGain.gain.setValueAtTime(to.trackGain.gain.value, now);
                 to.trackGain.gain.linearRampToValueAtTime(1.0, now + CROSSFADE_TIME);
@@ -1306,7 +1877,7 @@
         }
 
         function resetApp() {
-            ['A', 'B', 'C'].forEach(d => stopDeck(d));
+            ALL_DECKS.forEach(d => stopDeck(d));
             if (audioCtx) {
                 audioCtx.close().catch(() => {});
                 audioCtx = null;
@@ -1323,28 +1894,19 @@
         }
 
         window.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') closeGuideModal();
+            if (e.key === 'Escape') {
+                closeGuideModal();
+                closePlaylistModal();
+            }
         });
 
         setInterval(() => {
-            ['A', 'B', 'C'].forEach(deckKey => {
+            ALL_DECKS.forEach(deckKey => {
                 const d = decks[deckKey];
                 if (!d.isPlaying || !d.audio || d.isPaused || !d.audio.duration) return;
 
                 const cur = d.audio.currentTime;
                 const dur = d.audio.duration;
-                const isAuto = document.getElementById(`auto_${deckKey}`).checked;
-
-                if (isAuto && cur >= (dur - FADE) && !d.transitioning) {
-                    d.transitioning = true;
-                    const list = libraryData.folders[d.folder] || [];
-                    if (list.length > 0) {
-                        const curIdx = list.findIndex(i => i.file === d.file);
-                        const nextIdx = (curIdx + 1) % list.length;
-                        playInDeck(deckKey, d.folder, list[nextIdx].file);
-                    }
-                    return;
-                }
 
                 const pct = (cur / dur) * 100;
                 document.getElementById(`progFill_${deckKey}`).style.width = `${pct}%`;
@@ -1385,30 +1947,18 @@
             fetchLibrary();
         }
 
-        async function chooseLibraryFolder() {
-  const btn = document.querySelector(".choose-folder-btn");
-  if (btn) { btn.disabled = true; btn.innerText = "⏳ Выбор..."; }
-  try {
-    const res = await fetch("/api/choose_folder", { method: "POST" });
-    const data = await res.json();
-    if (data.status === "ok") {
-      await fetchLibrary();
-    }
-  } catch (err) {
-    alert("Ошибка выбора папки: " + err);
-  } finally {
-    if (btn) { btn.disabled = false; btn.innerText = "📂 Выбрать папку"; }
-  }
-}
-
-async function openLibraryFolder() {
-            await fetch('/api/open_folder', { method: 'POST' });
+        async function openLibraryFolder() {
+            try {
+                await fetch('/api/open_folder', { method: 'POST' });
+            } catch (err) {
+                console.error("Ошибка открытия папки:", err);
+            }
         }
 
         async function shutdownApp() {
             if (!confirm("Завершить работу сервера и закрыть Soundboard?")) return;
 
-            ['A', 'B', 'C'].forEach(d => stopDeck(d));
+            ALL_DECKS.forEach(d => stopDeck(d));
 
             try {
                 await fetch('/api/shutdown', { method: 'POST' });
@@ -1426,6 +1976,215 @@ async function openLibraryFolder() {
             }, 600);
         }
 
+        function onCookieSelectChange() {
+            const val = document.getElementById('ytCookieSelect').value;
+            localStorage.setItem('ds_cookie_source', val);
+            const uploadBtn = document.getElementById('uploadCookieBtn');
+            if (uploadBtn) {
+                uploadBtn.style.display = (val === 'file') ? 'inline-block' : 'none';
+            }
+        }
+
+        async function uploadCookieFile() {
+            const fileInput = document.getElementById('cookieFileInput');
+            const statusEl = document.getElementById('ytStatusText');
+            if (!fileInput.files || !fileInput.files[0]) return;
+
+            const file = fileInput.files[0];
+            statusEl.innerText = "⏳ Загрузка cookies.txt...";
+            statusEl.style.color = "#fbbf24";
+
+            try {
+                const res = await fetch('/api/upload_cookies', {
+                    method: 'POST',
+                    body: file
+                });
+                const data = await res.json();
+                if (data.status === 'ok') {
+                    statusEl.innerText = "✅ Файл cookies.txt сохранен и готов к работе!";
+                    statusEl.style.color = "#10b981";
+                    document.getElementById('uploadCookieBtn').innerText = "📂 Заменить .txt";
+                } else {
+                    statusEl.innerText = "⚠️ Ошибка сохранения файла куки";
+                    statusEl.style.color = "#ef4444";
+                }
+            } catch (err) {
+                statusEl.innerText = "⚠️ Ошибка: " + err;
+                statusEl.style.color = "#ef4444";
+            }
+            fileInput.value = "";
+        }
+
+        async function downloadFromYoutube() {
+            const input = document.getElementById('ytUrlInput');
+            const url = input.value.trim();
+            if (!url) return alert("Вставьте ссылку на YouTube (трек или плейлист)!");
+
+            const folderSelect = document.getElementById('targetFolderSelect');
+            const folder = folderSelect.value || activeTab;
+
+            const cookieSelect = document.getElementById('ytCookieSelect');
+            const cookiesFrom = cookieSelect ? cookieSelect.value : 'none';
+
+            const btn = document.getElementById('ytDownloadBtn');
+            const statusEl = document.getElementById('ytStatusText');
+
+            btn.disabled = true;
+            statusEl.innerText = "⏳ Запуск...";
+            statusEl.style.color = "#fbbf24";
+
+            try {
+                const res = await fetch('/api/download_youtube', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: url, folder: folder, cookies_from: cookiesFrom })
+                });
+                const data = await res.json();
+                if (data.status === 'started') {
+                    input.value = '';
+                    pollYtStatus();
+                } else {
+                    statusEl.innerText = data.message || "Ошибка старта";
+                    statusEl.style.color = "#ef4444";
+                    btn.disabled = false;
+                }
+            } catch (err) {
+                statusEl.innerText = "Ошибка: " + err;
+                statusEl.style.color = "#ef4444";
+                btn.disabled = false;
+            }
+        }
+
+        function pollYtStatus() {
+            const btn = document.getElementById('ytDownloadBtn');
+            const statusEl = document.getElementById('ytStatusText');
+
+            const interval = setInterval(async () => {
+                try {
+                    const res = await fetch('/api/download_status');
+                    const st = await res.json();
+
+                    if (st.active) {
+                        statusEl.innerText = st.message || "Скачивание...";
+                        statusEl.style.color = "#60a5fa";
+                    } else {
+                        clearInterval(interval);
+                        btn.disabled = false;
+                        if (st.status === 'finished') {
+                            statusEl.innerText = "✅ " + (st.message || "Готово!");
+                            statusEl.style.color = "#10b981";
+                            fetchLibrary();
+                            setTimeout(() => { statusEl.innerText = ''; }, 6000);
+                        } else if (st.status === 'error') {
+                            statusEl.innerText = "⚠️ " + (st.message || "Ошибка");
+                            statusEl.style.color = "#ef4444";
+                        } else {
+                            statusEl.innerText = '';
+                        }
+                    }
+                } catch (e) {
+                    clearInterval(interval);
+                    btn.disabled = false;
+                }
+            }, 1000);
+        }
+
+        async function checkExternalTools() {
+            const savedCookie = localStorage.getItem('ds_cookie_source');
+            const cookieSelect = document.getElementById('ytCookieSelect');
+            if (savedCookie && cookieSelect) {
+                cookieSelect.value = savedCookie;
+                onCookieSelectChange();
+            }
+
+            try {
+                const res = await fetch('/api/tools_status');
+                const data = await res.json();
+                const btn = document.getElementById('installToolsBtn');
+                const statusEl = document.getElementById('ytStatusText');
+
+                if (data.has_custom_cookies) {
+                    const upBtn = document.getElementById('uploadCookieBtn');
+                    if (upBtn) upBtn.innerText = "📂 Заменить .txt ✓";
+                }
+
+                if (!data.ready) {
+                    if (btn) btn.style.display = 'inline-block';
+                    if (statusEl && !data.active) {
+                        statusEl.innerText = "ℹ️ Для загрузки с YouTube требуется установить софт";
+                        statusEl.style.color = "#38bdf8";
+                    }
+                } else {
+                    if (btn) btn.style.display = 'none';
+                }
+
+                if (data.active) {
+                    pollToolsInstallStatus();
+                }
+            } catch (e) {}
+        }
+
+        async function installRequiredTools() {
+            const btn = document.getElementById('installToolsBtn');
+            const statusEl = document.getElementById('ytStatusText');
+
+            if (btn) btn.disabled = true;
+            if (statusEl) {
+                statusEl.innerText = "⏳ Запуск загрузки утилит...";
+                statusEl.style.color = "#fbbf24";
+            }
+
+            try {
+                await fetch('/api/install_tools', { method: 'POST' });
+                pollToolsInstallStatus();
+            } catch (err) {
+                if (statusEl) {
+                    statusEl.innerText = "Ошибка: " + err;
+                    statusEl.style.color = "#ef4444";
+                }
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        function pollToolsInstallStatus() {
+            const btn = document.getElementById('installToolsBtn');
+            const statusEl = document.getElementById('ytStatusText');
+
+            const timer = setInterval(async () => {
+                try {
+                    const res = await fetch('/api/tools_status');
+                    const data = await res.json();
+
+                    if (data.active) {
+                        if (statusEl) {
+                            statusEl.innerText = `⏳ ${data.message}`;
+                            statusEl.style.color = "#60a5fa";
+                        }
+                    } else {
+                        clearInterval(timer);
+                        if (btn) btn.disabled = false;
+                        if (data.status === 'success') {
+                            if (statusEl) {
+                                statusEl.innerText = "✅ " + data.message;
+                                statusEl.style.color = "#10b981";
+                            }
+                            if (btn) btn.style.display = 'none';
+                            setTimeout(() => { if (statusEl) statusEl.innerText = ''; }, 5000);
+                        } else if (data.status === 'error') {
+                            if (statusEl) {
+                                statusEl.innerText = "⚠️ " + data.message;
+                                statusEl.style.color = "#ef4444";
+                            }
+                        }
+                    }
+                } catch (e) {
+                    clearInterval(timer);
+                    if (btn) btn.disabled = false;
+                }
+            }, 1000);
+        }
+
+        setTimeout(checkExternalTools, 600);
         fetchLibrary();
     </script>
 </body>
