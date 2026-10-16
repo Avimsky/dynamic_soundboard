@@ -628,9 +628,6 @@ def scan_audio_subfolder(sub_path, cat_name, playlist_name, durations):
                 "duration": dur
             })
 
-    if not tracks:
-        return None
-
     if not cover_url and tracks:
         cover_url = tracks[0]["cover"]
 
@@ -639,7 +636,7 @@ def scan_audio_subfolder(sub_path, cat_name, playlist_name, durations):
         "title": playlist_name,
         "folder": cat_name,
         "playlist_name": playlist_name,
-        "cover": cover_url,
+        "cover": cover_url or "",
         "track_count": len(tracks),
         "tracks": tracks
     }
@@ -1099,38 +1096,80 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 content_length = int(self.headers.get('Content-Length', 0))
                 body = self.rfile.read(content_length)
                 req = json.loads(body.decode('utf-8'))
-                src_folder = req.get('source_folder', '').strip()
-                dst_folder = req.get('target_folder', '').strip()
+                src_folder = req.get('source_folder', '').strip().lstrip('/\\')
+                dst_folder = req.get('target_folder', '').strip().lstrip('/\\')
                 filename = req.get('file', '').strip()
+
+                if src_folder.startswith("library/"):
+                    src_folder = src_folder[8:]
+                if dst_folder.startswith("library/"):
+                    dst_folder = dst_folder[8:]
+
+                if not src_folder or not dst_folder or not filename:
+                    self.send_response(400)
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.end_headers()
+                    self.wfile.write(b'{"status":"error","message":"Missing parameters"}')
+                    return
+
+                if src_folder == dst_folder:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.end_headers()
+                    self.wfile.write(b'{"status":"ok"}')
+                    return
 
                 src_path = os.path.abspath(os.path.join(LIBRARY_DIR, src_folder, filename))
                 dst_dir = os.path.abspath(os.path.join(LIBRARY_DIR, dst_folder))
                 os.makedirs(dst_dir, exist_ok=True)
                 dst_path = os.path.join(dst_dir, filename)
 
-                if src_path.startswith(os.path.abspath(LIBRARY_DIR)) and os.path.exists(src_path):
-                    shutil.move(src_path, dst_path)
+                if not src_path.startswith(os.path.abspath(LIBRARY_DIR)):
+                    self.send_response(403)
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.end_headers()
+                    self.wfile.write(b'{"status":"error","message":"Access denied"}')
+                    return
 
-                    base_src, _ = os.path.splitext(src_path)
-                    base_dst = os.path.join(dst_dir, os.path.splitext(filename)[0])
-                    for ext in ['.jpg', '.jpeg', '.png', '.webp']:
-                        if os.path.exists(base_src + ext):
-                            try:
-                                shutil.move(base_src + ext, base_dst + ext)
-                            except Exception:
-                                pass
+                if not os.path.exists(src_path):
+                    norm_nfc = unicodedata.normalize('NFC', src_path)
+                    norm_nfd = unicodedata.normalize('NFD', src_path)
+                    if os.path.exists(norm_nfc):
+                        src_path = norm_nfc
+                    elif os.path.exists(norm_nfd):
+                        src_path = norm_nfd
+                    else:
+                        self.send_response(404)
+                        self.send_header("Content-Type", "application/json; charset=utf-8")
+                        self.end_headers()
+                        self.wfile.write(json.dumps({"status": "error", "message": f"Файл не найден: {src_path}"}).encode('utf-8'))
+                        return
 
-                    cfg = load_config()
-                    durations = cfg.get("durations", {})
-                    old_key = f"/library/{src_folder}/{filename}"
-                    new_key = f"/library/{dst_folder}/{filename}"
-                    if old_key in durations:
-                        durations[new_key] = durations.pop(old_key)
+                shutil.move(src_path, dst_path)
 
-                    old_fav = f"{norm(src_folder)}/{norm(filename)}"
-                    new_fav = f"{norm(dst_folder)}/{norm(filename)}"
-                    cfg["favorites"] = [new_fav if f == old_fav else f for f in cfg.get("favorites", [])]
-                    save_config(cfg)
+                base_src, _ = os.path.splitext(src_path)
+                base_dst = os.path.join(dst_dir, os.path.splitext(filename)[0])
+                for ext in ['.jpg', '.jpeg', '.png', '.webp']:
+                    src_cover = base_src + ext
+                    if not os.path.exists(src_cover):
+                        src_cover = unicodedata.normalize('NFD', src_cover)
+                    if os.path.exists(src_cover):
+                        try:
+                            shutil.move(src_cover, base_dst + ext)
+                        except Exception:
+                            pass
+
+                cfg = load_config()
+                durations = cfg.get("durations", {})
+                old_key = f"/library/{src_folder}/{filename}"
+                new_key = f"/library/{dst_folder}/{filename}"
+                if old_key in durations:
+                    durations[new_key] = durations.pop(old_key)
+
+                old_fav = f"{norm(src_folder)}/{norm(filename)}"
+                new_fav = f"{norm(dst_folder)}/{norm(filename)}"
+                cfg["favorites"] = [new_fav if f == old_fav else f for f in cfg.get("favorites", [])]
+                save_config(cfg)
 
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
