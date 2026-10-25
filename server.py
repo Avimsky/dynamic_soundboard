@@ -20,6 +20,13 @@ import time
 import shutil
 import threading
 import urllib.parse
+import urllib.request
+import hashlib
+import xml.etree.ElementTree as ET
+import ssl
+import zipfile
+import gzip
+import platform
 import unicodedata
 import re
 import uuid
@@ -27,7 +34,13 @@ import signal
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
+APP_VERSION = "1.0.3"
+__version__ = APP_VERSION
 PORT = 8000
+
+SERVER_BOOT_ID = str(uuid.uuid4())
+RUNTIME_PLAYBACK_STATE = {}
+playback_state_lock = threading.Lock()
 
 if getattr(sys, 'frozen', False):
     BASE_DIR = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(sys.executable)))
@@ -59,16 +72,19 @@ current_path = os.environ.get("PATH", "")
 path_sep = os.pathsep
 os.environ["PATH"] = path_sep.join(EXTRA_PATHS) + (f"{path_sep}{current_path}" if current_path else "")
 
-# Мягкая миграция из локальной папки при первом старте
+# Мягкая миграция из локальной папки при первом старте (без затирания пользовательских конфигов)
 local_lib = os.path.join(BASE_DIR, "library")
 if os.path.exists(local_lib) and os.path.abspath(local_lib) != os.path.abspath(LIBRARY_DIR):
     try:
-        shutil.copytree(local_lib, LIBRARY_DIR, dirs_exist_ok=True)
+        def _ignore_configs_and_tmp(d, contents):
+            return [c for c in contents if c.lower() in ("config.json", "config.backup.json") or c.endswith(".tmp") or c.startswith(".")]
+        shutil.copytree(local_lib, LIBRARY_DIR, dirs_exist_ok=True, ignore=_ignore_configs_and_tmp)
     except Exception:
         pass
 
 # Расположение конфигурации строго в DATA_DIR по спецификации AGENTS.md
 CONFIG_FILE = os.path.join(DATA_DIR, "config.json")
+BACKUP_CONFIG_FILE = os.path.join(DATA_DIR, "config.backup.json")
 OLD_CONFIG_FILE = os.path.join(LIBRARY_DIR, "config.json")
 if not os.path.exists(CONFIG_FILE) and os.path.exists(OLD_CONFIG_FILE):
     try:
@@ -87,21 +103,75 @@ def is_safe_library_path(target_path, base_dir=LIBRARY_DIR):
         return False
 
 
+def find_existing_file_variant(path):
+    if not path:
+        return None
+    if os.path.exists(path):
+        return path
+    norm_nfc = unicodedata.normalize('NFC', path)
+    if os.path.exists(norm_nfc):
+        return norm_nfc
+    norm_nfd = unicodedata.normalize('NFD', path)
+    if os.path.exists(norm_nfd):
+        return norm_nfd
+    # Check alternate quotes/apostrophes: ASCII ' vs typographic ’ vs ʼ
+    for q_from, q_to in [("'", "\u2019"), ("\u2019", "'"), ("'", "\u02bc"), ("\u02bc", "'")]:
+        if q_from in path:
+            alt = path.replace(q_from, q_to)
+            if os.path.exists(alt):
+                return alt
+            alt_nfc = unicodedata.normalize('NFC', alt)
+            if os.path.exists(alt_nfc):
+                return alt_nfc
+            alt_nfd = unicodedata.normalize('NFD', alt)
+            if os.path.exists(alt_nfd):
+                return alt_nfd
+    # Match within parent directory using normalized names
+    parent_dir = os.path.dirname(path)
+    base_target = os.path.basename(path)
+    if os.path.isdir(parent_dir):
+        norm_target = norm(base_target)
+        try:
+            for entry in os.listdir(parent_dir):
+                if norm(entry) == norm_target:
+                    return os.path.join(parent_dir, entry)
+        except Exception:
+            pass
+    return None
+
+def mark_executable(p):
+    if sys.platform != "win32" and os.path.exists(p):
+        try:
+            os.chmod(p, 0o755)
+            if sys.platform == "darwin":
+                subprocess.run(["xattr", "-d", "com.apple.quarantine", p], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                subprocess.run(["xattr", "-c", p], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+
 def resolve_binary(bin_name):
     target = os.path.join(TOOLS_DIR, f"{bin_name}.exe" if sys.platform == "win32" else bin_name)
-    if os.path.exists(target) and (sys.platform == "win32" or os.access(target, os.X_OK)):
-        return target
+    if os.path.exists(target):
+        if sys.platform != "win32":
+            mark_executable(target)
+        if sys.platform == "win32" or os.access(target, os.X_OK):
+            return target
     base_target = os.path.join(BASE_DIR, f"{bin_name}.exe" if sys.platform == "win32" else bin_name)
-    if os.path.exists(base_target) and (sys.platform == "win32" or os.access(base_target, os.X_OK)):
-        return base_target
+    if os.path.exists(base_target):
+        if sys.platform != "win32":
+            mark_executable(base_target)
+        if sys.platform == "win32" or os.access(base_target, os.X_OK):
+            return base_target
     found = shutil.which(bin_name)
     if found:
         return found
     if sys.platform != "win32":
         for p in ["/opt/homebrew/bin", "/usr/local/bin"]:
             candidate = os.path.join(p, bin_name)
-            if os.path.exists(candidate) and os.access(candidate, os.X_OK):
-                return candidate
+            if os.path.exists(candidate):
+                mark_executable(candidate)
+                if os.access(candidate, os.X_OK):
+                    return candidate
     return None
 
 def find_ffprobe():
@@ -116,15 +186,41 @@ def find_ffmpeg():
 FFPROBE_BIN = find_ffprobe()
 YTDL_BIN = find_ytdlp()
 
+_BINARY_VERSION_CACHE = {}
+
 def get_binary_version(binary_path, arg="--version"):
     if not binary_path:
         return ""
     try:
-        res = subprocess.run([binary_path, arg], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=4, **SUBPROCESS_KWARGS)
-        out = (res.stdout or res.stderr).strip().splitlines()
-        return out[0][:40] if out else ""
+        mtime = os.path.getmtime(binary_path) if os.path.exists(binary_path) else 0
+        cache_key = (binary_path, arg, mtime)
+        if cache_key in _BINARY_VERSION_CACHE:
+            return _BINARY_VERSION_CACHE[cache_key]
+
+        if sys.platform != "win32" and os.path.exists(binary_path):
+            mark_executable(binary_path)
+
+        res = subprocess.run([binary_path, arg], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=12, **SUBPROCESS_KWARGS)
+        raw_text = res.stdout.strip() if res.stdout else res.stderr.strip()
+        lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
+        ver = lines[0][:60] if lines else ""
+
+        if not ver and sys.platform != "win32" and os.path.exists(binary_path):
+            try:
+                res_py = subprocess.run([sys.executable, binary_path, arg], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=12, **SUBPROCESS_KWARGS)
+                raw_text_py = res_py.stdout.strip() if res_py.stdout else res_py.stderr.strip()
+                lines_py = [ln.strip() for ln in raw_text_py.splitlines() if ln.strip()]
+                if lines_py:
+                    ver = lines_py[0][:60]
+            except Exception:
+                pass
+
+        if ver:
+            _BINARY_VERSION_CACHE[cache_key] = ver
+        return ver
     except Exception:
         return ""
+
 
 def extract_single_track_url(raw_url):
     try:
@@ -168,14 +264,6 @@ def kill_process_tree(proc):
     except Exception:
         pass
 
-def mark_executable(p):
-    if sys.platform != "win32" and os.path.exists(p):
-        try:
-            os.chmod(p, 0o755)
-            if sys.platform == "darwin":
-                subprocess.run(["xattr", "-d", "com.apple.quarantine", p], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except Exception:
-            pass
 
 def check_tools_installed():
     ytdl_p = find_ytdlp()
@@ -191,82 +279,397 @@ def check_tools_installed():
         "ffmpeg_version": get_binary_version(ff_p, "-version") if ff_p else "",
         "ffprobe": bool(probe_p),
         "ffprobe_path": probe_p or "",
+        "ffprobe_version": get_binary_version(probe_p, "-version") if probe_p else "",
         "has_custom_cookies": os.path.isfile(USER_COOKIE_FILE) and os.path.getsize(USER_COOKIE_FILE) > 0
     }
 
-def run_tools_installer():
-    import ssl
-    import urllib.request
-    import zipfile
+def run_tools_health_check():
+    _BINARY_VERSION_CACHE.clear()
+    report = {
+        "ok": True,
+        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "ytdlp": {},
+        "ffmpeg": {},
+        "ffprobe": {},
+        "cookies": {},
+        "summary": ""
+    }
 
-    global TOOLS_INSTALL_STATE
+    # 1. yt-dlp check
+    ytdl_p = find_ytdlp()
+    if not ytdl_p or not os.path.exists(ytdl_p):
+        report["ok"] = False
+        report["ytdlp"] = {
+            "status": "missing",
+            "message": "Бинарник yt-dlp не найден",
+            "path": "",
+            "version": ""
+        }
+    else:
+        mark_executable(ytdl_p)
+        ver = get_binary_version(ytdl_p)
+        cmd = [ytdl_p, "--version"]
+        try:
+            t0 = time.time()
+            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10, **SUBPROCESS_KWARGS)
+            dt = round(time.time() - t0, 2)
+            out_ver = res.stdout.strip() or res.stderr.strip()
+            if res.returncode == 0 and out_ver:
+                clean_ver = out_ver.splitlines()[0][:40]
+                report["ytdlp"] = {
+                    "status": "ok",
+                    "version": clean_ver,
+                    "path": ytdl_p,
+                    "message": f"Готов к работе. Версия {clean_ver} подтверждена ({dt} сек)"
+                }
+            else:
+                res_py = subprocess.run([sys.executable, ytdl_p, "--version"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10, **SUBPROCESS_KWARGS)
+                out_ver_py = res_py.stdout.strip() or res_py.stderr.strip()
+                if res_py.returncode == 0 and out_ver_py:
+                    clean_ver = out_ver_py.splitlines()[0][:40]
+                    report["ytdlp"] = {
+                        "status": "ok",
+                        "version": clean_ver,
+                        "path": ytdl_p,
+                        "message": f"Готов к работе (через Python runtime). Версия {clean_ver}"
+                    }
+                else:
+                    err = (res.stderr.strip() or res.stdout.strip() or f"Код {res.returncode}")[:120]
+                    report["ok"] = False
+                    report["ytdlp"] = {
+                        "status": "error",
+                        "version": ver,
+                        "path": ytdl_p,
+                        "message": f"Ошибка выполнения: {err}"
+                    }
+        except Exception as e:
+            report["ok"] = False
+            report["ytdlp"] = {
+                "status": "error",
+                "version": ver,
+                "path": ytdl_p,
+                "message": f"Сбой при запуске: {e}"
+            }
+
+    # 2. ffmpeg check
+    ff_p = find_ffmpeg()
+    if not ff_p or not os.path.exists(ff_p):
+        report["ok"] = False
+        report["ffmpeg"] = {
+            "status": "missing",
+            "message": "Бинарник FFmpeg не найден",
+            "path": "",
+            "version": ""
+        }
+    else:
+        mark_executable(ff_p)
+        ver = get_binary_version(ff_p, "-version")
+        test_cmd = [ff_p, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", "0.1", "-f", "null", "-"]
+        try:
+            t0 = time.time()
+            res = subprocess.run(test_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10, **SUBPROCESS_KWARGS)
+            dt = round(time.time() - t0, 2)
+            if res.returncode == 0:
+                report["ffmpeg"] = {
+                    "status": "ok",
+                    "version": ver or "Готов",
+                    "path": ff_p,
+                    "message": f"Готов к работе. Тест синтеза звука lavfi пройден ({dt} сек)"
+                }
+            else:
+                err = (res.stderr.strip() or f"Код {res.returncode}")[:120]
+                report["ok"] = False
+                report["ffmpeg"] = {
+                    "status": "error",
+                    "version": ver,
+                    "path": ff_p,
+                    "message": f"Ошибка кодеков FFmpeg: {err}"
+                }
+        except Exception as e:
+            report["ok"] = False
+            report["ffmpeg"] = {
+                "status": "error",
+                "version": ver,
+                "path": ff_p,
+                "message": f"Сбой при запуске FFmpeg: {e}"
+            }
+
+    # 3. ffprobe check
+    probe_p = find_ffprobe()
+    if not probe_p or not os.path.exists(probe_p):
+        is_mac = (sys.platform == "darwin")
+        report["ffprobe"] = {
+            "status": "warning" if is_mac else "missing",
+            "message": "Не найден (на macOS используется нативный afinfo)" if is_mac else "Бинарник FFprobe не найден",
+            "path": "",
+            "version": ""
+        }
+    else:
+        mark_executable(probe_p)
+        ver = get_binary_version(probe_p, "-version")
+        report["ffprobe"] = {
+            "status": "ok",
+            "version": ver or "Готов",
+            "path": probe_p,
+            "message": "Готов к работе"
+        }
+
+    # 4. Cookies check
+    has_cookies = os.path.isfile(USER_COOKIE_FILE) and os.path.getsize(USER_COOKIE_FILE) > 0
+    report["cookies"] = {
+        "file_exists": has_cookies,
+        "path": USER_COOKIE_FILE if has_cookies else "",
+        "size_bytes": os.path.getsize(USER_COOKIE_FILE) if has_cookies else 0
+    }
+
+    if report["ok"]:
+        report["summary"] = "Все утилиты установлены, проверены и полностью готовы к работе!"
+    else:
+        issues = []
+        if report["ytdlp"].get("status") != "ok": issues.append("yt-dlp")
+        if report["ffmpeg"].get("status") != "ok": issues.append("FFmpeg")
+        report["summary"] = f"Обнаружены проблемы с: {', '.join(issues)}. Рекомендуется переустановить утилиты."
+
+    return report
+
+def check_tools_updates():
+    ytdl_p = find_ytdlp()
+    curr_ver = get_binary_version(ytdl_p) if ytdl_p else ""
+    latest_ytdl = ""
+    update_avail = False
+    err_msg = ""
+
+    try:
+        req = urllib.request.Request(
+            "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest",
+            headers={"User-Agent": "DynamicSoundboard", "Accept": "application/vnd.github.v3+json"}
+        )
+        ctx = ssl.create_default_context()
+        try:
+            with urllib.request.urlopen(req, context=ctx, timeout=6) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except Exception:
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+            with urllib.request.urlopen(req, context=ctx, timeout=6) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+
+        latest_ytdl = data.get("tag_name", "").strip()
+        if latest_ytdl and curr_ver:
+            clean_curr = curr_ver.replace("yt-dlp", "").strip()
+            if latest_ytdl != clean_curr and latest_ytdl > clean_curr:
+                update_avail = True
+    except Exception as e:
+        err_msg = str(e)
+
+    return {
+        "ytdlp": {
+            "current_version": curr_ver,
+            "latest_version": latest_ytdl,
+            "update_available": update_avail,
+            "error": err_msg
+        },
+        "ffmpeg": {
+            "current_version": get_binary_version(find_ffmpeg(), "-version"),
+            "path": find_ffmpeg() or ""
+        },
+        "ffprobe": {
+            "current_version": get_binary_version(find_ffprobe(), "-version"),
+            "path": find_ffprobe() or ""
+        }
+    }
+
+def run_tools_installer(force=False):
+    global TOOLS_INSTALL_STATE, FFPROBE_BIN, YTDL_BIN
     with tools_lock:
         TOOLS_INSTALL_STATE["active"] = True
         TOOLS_INSTALL_STATE["status"] = "installing"
-        TOOLS_INSTALL_STATE["message"] = "Начало загрузки компонентов..."
+        TOOLS_INSTALL_STATE["message"] = "Подготовка к загрузке компонентов..."
 
-    def download_file(url, target_path, label):
+    def download_file_to(url, target_path, label):
         with tools_lock:
             TOOLS_INSTALL_STATE["message"] = f"Загрузка {label}..."
-        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'})
+        ctx = ssl.create_default_context()
+        tmp_path = f"{target_path}.tmp"
         try:
-            with urllib.request.urlopen(req, timeout=120) as resp, open(target_path, 'wb') as out_f:
+            with urllib.request.urlopen(req, timeout=120) as resp, open(tmp_path, 'wb') as out_f:
                 shutil.copyfileobj(resp, out_f, length=64 * 1024)
+            os.replace(tmp_path, target_path)
         except Exception:
-            insecure_ctx = ssl.create_default_context()
-            insecure_ctx.check_hostname = False
-            insecure_ctx.verify_mode = ssl.CERT_NONE
-            with urllib.request.urlopen(req, context=insecure_ctx, timeout=120) as resp, open(target_path, 'wb') as out_f:
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+            with urllib.request.urlopen(req, context=ctx, timeout=120) as resp, open(tmp_path, 'wb') as out_f:
                 shutil.copyfileobj(resp, out_f, length=64 * 1024)
+            os.replace(tmp_path, target_path)
+
+    def extract_gz_or_zip(archive_path, target_bin, expected_member_name=None):
+        tmp_target = f"{target_bin}.extract.tmp"
+        if archive_path.endswith(".gz"):
+            with gzip.open(archive_path, 'rb') as gz_in, open(tmp_target, 'wb') as out_f:
+                shutil.copyfileobj(gz_in, out_f, length=64 * 1024)
+            os.replace(tmp_target, target_bin)
+        elif archive_path.endswith(".zip"):
+            with zipfile.ZipFile(archive_path, 'r') as z:
+                matched = None
+                for member in z.infolist():
+                    bname = os.path.basename(member.filename).lower()
+                    target_bname = (expected_member_name or os.path.basename(target_bin)).lower()
+                    if bname in (target_bname, f"{target_bname}.exe"):
+                        matched = member
+                        break
+                if matched:
+                    with z.open(matched) as src, open(tmp_target, 'wb') as dst:
+                        shutil.copyfileobj(src, dst, length=64 * 1024)
+                    os.replace(tmp_target, target_bin)
+                else:
+                    z.extractall(TOOLS_DIR)
+        mark_executable(target_bin)
+        if os.path.exists(archive_path):
+            try:
+                os.remove(archive_path)
+            except Exception:
+                pass
 
     try:
         is_win = (sys.platform == "win32")
         ytdl_exe = "yt-dlp.exe" if is_win else "yt-dlp"
+        ffmpeg_exe = "ffmpeg.exe" if is_win else "ffmpeg"
+        ffprobe_exe = "ffprobe.exe" if is_win else "ffprobe"
+
         ytdl_bin_path = os.path.join(TOOLS_DIR, ytdl_exe)
+        ffmpeg_bin_path = os.path.join(TOOLS_DIR, ffmpeg_exe)
+        ffprobe_bin_path = os.path.join(TOOLS_DIR, ffprobe_exe)
 
+        if force:
+            with tools_lock:
+                TOOLS_INSTALL_STATE["message"] = "Очистка предыдущих версий утилит..."
+            for p in (ytdl_bin_path, ffmpeg_bin_path, ffprobe_bin_path):
+                if os.path.exists(p):
+                    try:
+                        os.remove(p)
+                    except Exception:
+                        pass
+            _BINARY_VERSION_CACHE.clear()
+
+        # 1. yt-dlp
         if not os.path.exists(ytdl_bin_path):
-            ytdl_url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" if is_win else "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos"
-            download_file(ytdl_url, ytdl_bin_path, "yt-dlp")
-            mark_executable(ytdl_bin_path)
+            ytdl_urls = (
+                ["https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"]
+                if is_win else
+                [
+                    "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos",
+                    "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
+                ]
+            )
+            download_ok = False
+            last_err = None
+            for url in ytdl_urls:
+                try:
+                    download_file_to(url, ytdl_bin_path, "yt-dlp")
+                    mark_executable(ytdl_bin_path)
+                    download_ok = True
+                    break
+                except Exception as e:
+                    last_err = e
+                    if os.path.exists(ytdl_bin_path):
+                        try:
+                            os.remove(ytdl_bin_path)
+                        except Exception:
+                            pass
+            if not download_ok and not os.path.exists(ytdl_bin_path):
+                raise RuntimeError(f"Не удалось скачать yt-dlp: {last_err}")
 
+        # 2. ffmpeg & ffprobe
         if is_win:
-            ffmpeg_exe = os.path.join(TOOLS_DIR, "ffmpeg.exe")
-            ffprobe_exe = os.path.join(TOOLS_DIR, "ffprobe.exe")
-            if not os.path.exists(ffmpeg_exe) or not os.path.exists(ffprobe_exe):
+            if not os.path.exists(ffmpeg_bin_path) or not os.path.exists(ffprobe_bin_path):
                 zip_path = os.path.join(TOOLS_DIR, "ffmpeg_win.zip")
-                download_file("https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip", zip_path, "FFmpeg (Windows)")
-                with zipfile.ZipFile(zip_path, 'r') as z:
-                    for member in z.infolist():
-                        bname = os.path.basename(member.filename).lower()
-                        if bname in ("ffmpeg.exe", "ffprobe.exe"):
-                            with z.open(member) as src, open(os.path.join(TOOLS_DIR, bname), "wb") as dst:
-                                shutil.copyfileobj(src, dst)
-                if os.path.exists(zip_path):
-                    os.remove(zip_path)
+                win_sources = [
+                    "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
+                    "https://github.com/ffbinaries/ffbinaries-prebuilt/releases/download/v6.1/ffmpeg-6.1-win-64.zip"
+                ]
+                installed = False
+                for w_url in win_sources:
+                    try:
+                        download_file_to(w_url, zip_path, "FFmpeg (Windows)")
+                        with zipfile.ZipFile(zip_path, 'r') as z:
+                            for member in z.infolist():
+                                bname = os.path.basename(member.filename).lower()
+                                if bname == "ffmpeg.exe":
+                                    with z.open(member) as src, open(ffmpeg_bin_path, "wb") as dst:
+                                        shutil.copyfileobj(src, dst)
+                                elif bname == "ffprobe.exe":
+                                    with z.open(member) as src, open(ffprobe_bin_path, "wb") as dst:
+                                        shutil.copyfileobj(src, dst)
+                        if os.path.exists(zip_path):
+                            os.remove(zip_path)
+                        installed = os.path.exists(ffmpeg_bin_path) and os.path.exists(ffprobe_bin_path)
+                        if installed:
+                            break
+                    except Exception:
+                        if os.path.exists(zip_path):
+                            try:
+                                os.remove(zip_path)
+                            except Exception:
+                                pass
+                if not installed and (not os.path.exists(ffmpeg_bin_path) or not os.path.exists(ffprobe_bin_path)):
+                    probe_zip = os.path.join(TOOLS_DIR, "ffprobe_win.zip")
+                    try:
+                        download_file_to("https://github.com/ffbinaries/ffbinaries-prebuilt/releases/download/v6.1/ffprobe-6.1-win-64.zip", probe_zip, "FFprobe (Windows)")
+                        extract_gz_or_zip(probe_zip, ffprobe_bin_path, "ffprobe.exe")
+                    except Exception:
+                        pass
         else:
-            ffprobe_bin_path = os.path.join(TOOLS_DIR, "ffprobe")
+            mach = platform.machine().lower()
+            arch = "arm64" if mach in ("arm64", "aarch64") else "x64"
+
             if not os.path.exists(ffprobe_bin_path):
-                probe_zip = os.path.join(TOOLS_DIR, "ffprobe.zip")
-                download_file("https://evermeet.cx/ffmpeg/getrelease/ffprobe/zip", probe_zip, "ffprobe")
-                with zipfile.ZipFile(probe_zip, 'r') as z:
-                    z.extractall(TOOLS_DIR)
-                if os.path.exists(probe_zip):
-                    os.remove(probe_zip)
-                mark_executable(ffprobe_bin_path)
+                probe_sources = [
+                    ("gz", f"https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffprobe-darwin-{arch}.gz"),
+                    ("zip", "https://github.com/ffbinaries/ffbinaries-prebuilt/releases/download/v6.1/ffprobe-6.1-macos-64.zip")
+                ]
+                probe_ok = False
+                for kind, url in probe_sources:
+                    arc_path = os.path.join(TOOLS_DIR, f"ffprobe.{kind}")
+                    try:
+                        download_file_to(url, arc_path, "ffprobe")
+                        extract_gz_or_zip(arc_path, ffprobe_bin_path, "ffprobe")
+                        probe_ok = True
+                        break
+                    except Exception:
+                        if os.path.exists(arc_path):
+                            try:
+                                os.remove(arc_path)
+                            except Exception:
+                                pass
+                if not probe_ok:
+                    raise RuntimeError("Не удалось скачать ffprobe")
 
-            ffmpeg_bin_path = os.path.join(TOOLS_DIR, "ffmpeg")
             if not os.path.exists(ffmpeg_bin_path):
-                ffmpeg_zip = os.path.join(TOOLS_DIR, "ffmpeg.zip")
-                download_file("https://evermeet.cx/ffmpeg/getrelease/ffmpeg/zip", ffmpeg_zip, "ffmpeg")
-                with zipfile.ZipFile(ffmpeg_zip, 'r') as z:
-                    z.extractall(TOOLS_DIR)
-                if os.path.exists(ffmpeg_zip):
-                    os.remove(ffmpeg_zip)
-                mark_executable(ffmpeg_bin_path)
+                ffmpeg_sources = [
+                    ("gz", f"https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-darwin-{arch}.gz"),
+                    ("zip", "https://github.com/ffbinaries/ffbinaries-prebuilt/releases/download/v6.1/ffmpeg-6.1-macos-64.zip")
+                ]
+                ffmpeg_ok = False
+                for kind, url in ffmpeg_sources:
+                    arc_path = os.path.join(TOOLS_DIR, f"ffmpeg.{kind}")
+                    try:
+                        download_file_to(url, arc_path, "ffmpeg")
+                        extract_gz_or_zip(arc_path, ffmpeg_bin_path, "ffmpeg")
+                        ffmpeg_ok = True
+                        break
+                    except Exception:
+                        if os.path.exists(arc_path):
+                            try:
+                                os.remove(arc_path)
+                            except Exception:
+                                pass
+                if not ffmpeg_ok:
+                    raise RuntimeError("Не удалось скачать ffmpeg")
 
-        global FFPROBE_BIN, YTDL_BIN
         FFPROBE_BIN = find_ffprobe()
         YTDL_BIN = find_ytdlp()
+        _BINARY_VERSION_CACHE.clear()
 
         with tools_lock:
             TOOLS_INSTALL_STATE["status"] = "success"
@@ -280,7 +683,7 @@ def run_tools_installer():
             TOOLS_INSTALL_STATE["active"] = False
 
 def run_ytdlp_update():
-    global TOOLS_INSTALL_STATE
+    global TOOLS_INSTALL_STATE, YTDL_BIN
     binary = find_ytdlp()
     with tools_lock:
         TOOLS_INSTALL_STATE["active"] = True
@@ -289,13 +692,30 @@ def run_ytdlp_update():
 
     try:
         if binary:
-            res = subprocess.run([binary, "-U"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=40, **SUBPROCESS_KWARGS)
-            msg = res.stdout.strip() or res.stderr.strip()
-            with tools_lock:
-                TOOLS_INSTALL_STATE["status"] = "success"
-                TOOLS_INSTALL_STATE["message"] = msg.splitlines()[-1] if msg else "yt-dlp обновлен!"
+            mark_executable(binary)
+            res = subprocess.run([binary, "-U"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=90, **SUBPROCESS_KWARGS)
+            stdout_str = res.stdout.strip()
+            stderr_str = res.stderr.strip()
+            msg = stdout_str or stderr_str
+
+            if res.returncode == 0:
+                _BINARY_VERSION_CACHE.clear()
+                last_line = msg.splitlines()[-1] if msg else "yt-dlp обновлен!"
+                with tools_lock:
+                    TOOLS_INSTALL_STATE["status"] = "success"
+                    TOOLS_INSTALL_STATE["message"] = last_line
+            else:
+                err_line = stderr_str.splitlines()[-1] if stderr_str else (stdout_str.splitlines()[-1] if stdout_str else f"Код завершения {res.returncode}")
+                if any(w in err_line.lower() for w in ("not supported", "installed via", "read-only", "cannot update")):
+                    with tools_lock:
+                        TOOLS_INSTALL_STATE["message"] = "Прямое обновление -U недоступно, скачиваем свежий бинарник..."
+                    run_tools_installer(force=True)
+                else:
+                    with tools_lock:
+                        TOOLS_INSTALL_STATE["status"] = "error"
+                        TOOLS_INSTALL_STATE["message"] = f"Ошибка обновления: {err_line}"
         else:
-            run_tools_installer()
+            run_tools_installer(force=False)
     except Exception as e:
         with tools_lock:
             TOOLS_INSTALL_STATE["status"] = "error"
@@ -309,12 +729,44 @@ DOWNLOAD_PROCESSES = {}
 tasks_lock = threading.Lock()
 download_pool = ThreadPoolExecutor(max_workers=3)
 
+def find_yandex_browser_profile():
+    candidates = []
+    if sys.platform == "win32":
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        if local_app:
+            candidates.extend([
+                os.path.join(local_app, "Yandex", "YandexBrowser", "User Data", "Default"),
+                os.path.join(local_app, "Yandex", "YandexBrowser", "User Data"),
+            ])
+        app_data = os.environ.get("APPDATA", "")
+        if app_data:
+            candidates.extend([
+                os.path.join(app_data, "Yandex", "YandexBrowser", "User Data", "Default"),
+                os.path.join(app_data, "Yandex", "YandexBrowser", "User Data"),
+            ])
+    elif sys.platform == "darwin":
+        candidates.extend([
+            os.path.expanduser("~/Library/Application Support/Yandex/YandexBrowser/Default"),
+            os.path.expanduser("~/Library/Application Support/Yandex/YandexBrowser"),
+        ])
+    else:
+        candidates.extend([
+            os.path.expanduser("~/.config/yandex-browser/Default"),
+            os.path.expanduser("~/.config/yandex-browser"),
+        ])
+    for p in candidates:
+        if os.path.exists(p):
+            return p
+    return None
+
 def humanize_ytdl_error(raw_err):
     low = raw_err.lower()
     if "confirm you're not a bot" in low or "sign in to confirm" in low:
         return "YouTube запросил подтверждение бота. Выберите ваш браузер в списке куки или загрузите cookies.txt через интерфейс."
     if "could not copy chrome cookie database" in low or ("cookie" in low and "locked" in low):
         return "База куки заблокирована Chrome на Windows. Загрузите cookies.txt через кнопку в панели или выберите Edge/Firefox."
+    if ("yandex" in low or "yandexmusic" in low) and any(w in low for w in ("unauthorized", "403", "subscription", "preview", "not available", "login")):
+        return "Яндекс.Музыка требует авторизацию с подпиской Яндекс Плюс. Выберите Яндекс.Браузер в списке или загрузите cookies.txt."
     if "private video" in low:
         return "Видео приватное. Доступ ограничен автором."
     if "video unavailable" in low or "this video is unavailable" in low:
@@ -324,7 +776,454 @@ def humanize_ytdl_error(raw_err):
     clean = re.sub(r"^ERROR:\s*(\[.*?\]:\s*)?", "", raw_err).strip()
     return clean or raw_err
 
+def sanitize_filename(name):
+    s = re.sub(r'[\\/*?:"<>|]', '', name).strip()
+    return s or "track"
+
+_YANDEX_TOKEN_CACHE = {"token": "", "expires": 0}
+
+def parse_cookie_file_yandex(path):
+    if not path or not os.path.exists(path):
+        return ""
+    ESSENTIAL_KEYS = {'Session_id', 'sessionid2', 'yandex_login', 'yandexuid', 'yashr', 'spravka', 'i', 'L', '_yasc', 'ys', 'yp'}
+    cookies = {}
+    try:
+        with open(path, 'r', encoding='utf-8', errors='ignore') as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith('#'):
+                    continue
+                parts = line.split('\t')
+                if len(parts) >= 7:
+                    domain, name, val = parts[0], parts[5], parts[6]
+                    if (domain.endswith('.yandex.ru') or domain == 'yandex.ru' or domain.endswith('.yandex.net')) and not any(sub in domain for sub in ('market', 'dzen', 'kinopoisk', 'avito', 'disk', 'mail', 'gamespot')):
+                        if name in ESSENTIAL_KEYS:
+                            cookies[name] = val
+    except Exception:
+        pass
+    return "; ".join(f"{k}={v}" for k, v in cookies.items())
+
+def get_yandex_cookie_header(browser):
+    if browser == "file" and os.path.exists(USER_COOKIE_FILE):
+        return parse_cookie_file_yandex(USER_COOKIE_FILE)
+
+    ytdl = find_ytdlp()
+    if ytdl and browser in ("chrome", "yandex", "safari", "firefox", "edge", "brave", "opera"):
+        temp_dump = os.path.join(DATA_DIR, f".browser_cookies_{uuid.uuid4().hex[:6]}.txt")
+        try:
+            cmd = [ytdl, "--simulate", "--cookies", temp_dump]
+            if browser == "yandex":
+                prof = find_yandex_browser_profile()
+                cmd.extend(["--cookies-from-browser", f"chromium:{prof}" if prof else "yandex"])
+            else:
+                cmd.extend(["--cookies-from-browser", browser])
+            cmd.append("https://music.yandex.ru")
+            subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=12, **SUBPROCESS_KWARGS)
+            if os.path.exists(temp_dump):
+                c_str = parse_cookie_file_yandex(temp_dump)
+                try: os.remove(temp_dump)
+                except Exception: pass
+                if c_str:
+                    return c_str
+        except Exception:
+            pass
+
+    if os.path.exists(USER_COOKIE_FILE):
+        return parse_cookie_file_yandex(USER_COOKIE_FILE)
+
+    return ""
+
+def get_yandex_oauth_token(browser):
+    now = time.time()
+    if _YANDEX_TOKEN_CACHE["token"] and now < _YANDEX_TOKEN_CACHE["expires"]:
+        return _YANDEX_TOKEN_CACHE["token"]
+
+    cookie_str = get_yandex_cookie_header(browser)
+    if not cookie_str:
+        return ""
+
+    try:
+        url = 'https://mobileproxy.passport.yandex.net/1/bundle/oauth/token_by_sessionid'
+        data = urllib.parse.urlencode({
+            'client_id': '23cabbbdc6cd418abb4b39c32c41195d',
+            'client_secret': '53bc75238f0c4d08a118e51fe9203300'
+        }).encode('utf-8')
+        req = urllib.request.Request(url, data=data, headers={
+            'Ya-Client-Host': 'passport.yandex.ru',
+            'Ya-Client-Cookie': cookie_str
+        })
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            res = json.loads(resp.read().decode('utf-8'))
+            tok = res.get('access_token')
+            if tok:
+                _YANDEX_TOKEN_CACHE["token"] = tok
+                _YANDEX_TOKEN_CACHE["expires"] = now + 86400
+                return tok
+    except Exception:
+        pass
+    return ""
+
+def download_single_yandex_track(track_id, dest_dir, oauth_token=None, task_id=None, item_curr=1, item_total=1):
+    headers = {
+        'User-Agent': 'YandexMusic/2026.08',
+        'X-Yandex-Music-Client': 'YandexMusicWeb/1.0',
+        'Accept': 'application/json'
+    }
+    if oauth_token:
+        headers['Authorization'] = f'OAuth {oauth_token}'
+
+    meta_url = f"https://api.music.yandex.net/tracks/{track_id}"
+    req = urllib.request.Request(meta_url, headers=headers)
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        meta_json = json.loads(resp.read().decode('utf-8'))
+        results = meta_json.get('result', [])
+        if not results:
+            raise RuntimeError(f"Трек #{track_id} не найден в каталоге Яндекс.Музыки")
+        meta = results[0]
+
+    title = meta.get('title') or f"Track_{track_id}"
+    version = meta.get('version')
+    if version:
+        title = f"{title} ({version})"
+    artists_list = [a.get('name', '') for a in meta.get('artists', []) if a.get('name')]
+    artists = ', '.join(artists_list) or 'Unknown Artist'
+    albums = meta.get('albums', [])
+    album_title = albums[0].get('title', '') if albums else ''
+    album_year = str(albums[0].get('year', '')) if albums else ''
+    cover_uri = meta.get('coverUri', '')
+
+    display_name = f"{artists} - {title}"
+    if task_id:
+        with tasks_lock:
+            t = DOWNLOAD_TASKS.get(task_id)
+            if t:
+                t["title"] = display_name
+                t["message"] = f"Получение аудиопотока: {display_name}..."
+
+    dl_url = f"https://api.music.yandex.net/tracks/{track_id}/download-info"
+    dl_req = urllib.request.Request(dl_url, headers=headers)
+    with urllib.request.urlopen(dl_req, timeout=15) as resp:
+        dl_json = json.loads(resp.read().decode('utf-8'))
+        streams = dl_json.get('result', [])
+        if not streams:
+            raise RuntimeError(f"Не удалось получить аудиопоток для {display_name}")
+
+    mp3_streams = [s for s in streams if s.get('codec') == 'mp3'] or streams
+    best_stream = max(mp3_streams, key=lambda s: (not s.get('preview', False), s.get('bitrateInKbps', 0)))
+
+    is_preview = best_stream.get('preview', False)
+    dl_xml_url = best_stream.get('downloadInfoUrl')
+    if not dl_xml_url:
+        raise RuntimeError(f"Отсутствует адрес загрузки для {display_name}")
+
+    with urllib.request.urlopen(urllib.request.Request(dl_xml_url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=15) as resp:
+        xml_root = ET.fromstring(resp.read().decode('utf-8'))
+        host = xml_root.find('host').text
+        path = xml_root.find('path').text
+        ts = xml_root.find('ts').text
+        s = xml_root.find('s').text
+
+    secret = 'XGRlBW9FXlekgbPrRHuSiA'
+    sign = hashlib.md5(f'{secret}{path[1:]}{s}'.encode('utf-8')).hexdigest()
+    direct_url = f'https://{host}/get-mp3/{sign}/{ts}{path}'
+
+    temp_cover = None
+    if cover_uri:
+        cover_url = 'https://' + cover_uri.replace('%%', '600x600')
+        temp_cover = os.path.join(DATA_DIR, f".temp_cov_{track_id}_{uuid.uuid4().hex[:4]}.jpg")
+        try:
+            with urllib.request.urlopen(urllib.request.Request(cover_url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=10) as c_resp:
+                with open(temp_cover, 'wb') as cf:
+                    cf.write(c_resp.read())
+        except Exception:
+            temp_cover = None
+
+    temp_raw = os.path.join(DATA_DIR, f".temp_raw_{track_id}_{uuid.uuid4().hex[:4]}.mp3")
+    curr_url = direct_url
+    resp_obj = None
+    for _ in range(5):
+        try:
+            r = urllib.request.Request(curr_url, headers={'User-Agent': 'Mozilla/5.0'})
+            resp_obj = urllib.request.urlopen(r, timeout=15)
+            break
+        except urllib.error.HTTPError as e:
+            if e.code in (301, 302, 303, 307, 308) and 'Location' in e.headers:
+                curr_url = e.headers['Location']
+                continue
+            raise
+
+    if not resp_obj:
+        raise RuntimeError("Не удалось подключиться к аудиосерверу Яндекс.Музыки")
+
+    total_size = int(resp_obj.headers.get('Content-Length', 0))
+    downloaded = 0
+    start_t = time.time()
+
+    try:
+        with open(temp_raw, 'wb') as out_f:
+            while True:
+                if task_id:
+                    with tasks_lock:
+                        if DOWNLOAD_TASKS.get(task_id, {}).get("status") == "cancelled":
+                            return False, display_name, is_preview
+
+                chunk = resp_obj.read(65536)
+                if not chunk:
+                    break
+                out_f.write(chunk)
+                downloaded += len(chunk)
+
+                if task_id and total_size > 0:
+                    pct = round((downloaded / total_size) * 100)
+                    elapsed = time.time() - start_t
+                    speed = (downloaded / elapsed) if elapsed > 0 else 0
+                    speed_str = f"{speed / 1048576:.1f} MB/s" if speed > 1048576 else f"{speed / 1024:.0f} KB/s"
+                    with tasks_lock:
+                        t = DOWNLOAD_TASKS.get(task_id)
+                        if t and t.get("status") != "cancelled":
+                            t["track_percent"] = pct
+                            t["speed"] = speed_str
+                            quality_tag = " (30с превью)" if is_preview else ""
+                            if item_total > 1:
+                                t["item_curr"] = item_curr
+                                t["item_total"] = item_total
+                                overall = min(99, round(((item_curr - 1) + (pct / 100.0)) / item_total * 100))
+                                t["percent"] = overall
+                                t["message"] = f"Трек {item_curr}/{item_total} ({pct}%){quality_tag} • {speed_str}"
+                            else:
+                                t["percent"] = min(99, pct)
+                                t["message"] = f"Загрузка ({pct}%){quality_tag} • {speed_str}"
+    finally:
+        resp_obj.close()
+
+    clean_fname = sanitize_filename(f"{artists} - {title}") + ".mp3"
+    final_path = os.path.join(dest_dir, clean_fname)
+
+    ffmpeg_bin = find_ffmpeg()
+    if ffmpeg_bin:
+        cmd = [ffmpeg_bin, "-y", "-i", temp_raw]
+        if temp_cover and os.path.exists(temp_cover):
+            cmd.extend([
+                "-i", temp_cover,
+                "-map", "0:a", "-map", "1:v",
+                "-c:v", "mjpeg",
+                "-metadata:s:v", "title=Album cover",
+                "-metadata:s:v", "comment=Cover (front)"
+            ])
+        else:
+            cmd.extend(["-map", "0:a"])
+
+        cmd.extend([
+            "-c:a", "copy",
+            "-id3v2_version", "3",
+            "-metadata", f"title={title}",
+            "-metadata", f"artist={artists}",
+            "-metadata", f"album={album_title}",
+            "-metadata", f"date={album_year}",
+            final_path
+        ])
+        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **SUBPROCESS_KWARGS)
+        if res.returncode != 0 or not os.path.exists(final_path):
+            shutil.move(temp_raw, final_path)
+    else:
+        shutil.move(temp_raw, final_path)
+
+    if os.path.exists(temp_raw):
+        try: os.remove(temp_raw)
+        except Exception: pass
+    if temp_cover and os.path.exists(temp_cover):
+        try: os.remove(temp_cover)
+        except Exception: pass
+
+    return True, display_name, is_preview
+
+def execute_yandex_download_task(task_id, url, target_folder, browser, mode="single"):
+    target_clean = (target_folder or '').strip().lstrip('/\\')
+    dest_folder = os.path.abspath(os.path.join(LIBRARY_DIR, target_clean)) if target_clean else os.path.join(LIBRARY_DIR, "_INCOMING")
+    if not is_safe_library_path(dest_folder):
+        dest_folder = os.path.join(LIBRARY_DIR, "_INCOMING")
+    os.makedirs(dest_folder, exist_ok=True)
+
+    with tasks_lock:
+        DOWNLOAD_TASKS[task_id].update({
+            "status": "downloading",
+            "message": "Авторизация и получение данных Яндекс.Музыки...",
+            "percent": 0
+        })
+
+    oauth_token = get_yandex_oauth_token(browser)
+    headers = {
+        'User-Agent': 'YandexMusic/2026.08',
+        'X-Yandex-Music-Client': 'YandexMusicWeb/1.0',
+        'Accept': 'application/json'
+    }
+    if oauth_token:
+        headers['Authorization'] = f'OAuth {oauth_token}'
+
+    try:
+        track_match = re.search(r'/track/(\d+)', url)
+        album_match = re.search(r'/album/(\d+)', url)
+        playlist_match = re.search(r'(?:users/([^/]+)/)?playlists/(\d+)', url)
+
+        # 1. Single track
+        if track_match:
+            track_id = track_match.group(1)
+            ok, name, is_prev = download_single_yandex_track(track_id, dest_folder, oauth_token=oauth_token, task_id=task_id, item_curr=1, item_total=1)
+            if not ok:
+                return
+            with tasks_lock:
+                note = " (30с превью: добавьте куки с Яндекс Плюс)" if is_prev else ""
+                DOWNLOAD_TASKS[task_id].update({
+                    "status": "finished",
+                    "percent": 100,
+                    "track_percent": 100,
+                    "speed": "",
+                    "eta": "",
+                    "message": f"Готово! {name}{note}"
+                })
+            return
+
+        # 2. Album
+        if album_match and not track_match:
+            album_id = album_match.group(1)
+            with tasks_lock:
+                DOWNLOAD_TASKS[task_id]["message"] = f"Загрузка метаданных альбома #{album_id}..."
+
+            album_api_url = f"https://api.music.yandex.net/albums/{album_id}/with-tracks"
+            req = urllib.request.Request(album_api_url, headers=headers)
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                alb_data = json.loads(resp.read().decode('utf-8')).get('result', {})
+
+            alb_title = alb_data.get('title') or f"Album_{album_id}"
+            artists_list = [a.get('name', '') for a in alb_data.get('artists', []) if a.get('name')]
+            alb_artist = ', '.join(artists_list) or 'Unknown Artist'
+
+            album_folder_name = sanitize_filename(f"{alb_artist} - {alb_title}")
+            album_dest_dir = os.path.join(dest_folder, album_folder_name)
+            os.makedirs(album_dest_dir, exist_ok=True)
+
+            all_tracks = []
+            for vol in alb_data.get('volumes', []):
+                for trk in vol:
+                    t_id = trk.get('id')
+                    if t_id:
+                        all_tracks.append(str(t_id))
+
+            if not all_tracks:
+                raise RuntimeError("В альбоме не найдено треков для загрузки")
+
+            total = len(all_tracks)
+            with tasks_lock:
+                DOWNLOAD_TASKS[task_id].update({
+                    "title": f"{alb_artist} — {alb_title}",
+                    "item_total": total,
+                    "item_curr": 1
+                })
+
+            any_preview = False
+            for idx, trk_id in enumerate(all_tracks, 1):
+                with tasks_lock:
+                    if DOWNLOAD_TASKS.get(task_id, {}).get("status") == "cancelled":
+                        return
+                ok, trk_name, is_prev = download_single_yandex_track(trk_id, album_dest_dir, oauth_token=oauth_token, task_id=task_id, item_curr=idx, item_total=total)
+                if not ok:
+                    return
+                if is_prev:
+                    any_preview = True
+
+            with tasks_lock:
+                note = " (превью: добавьте куки с Яндекс Плюс)" if any_preview else ""
+                DOWNLOAD_TASKS[task_id].update({
+                    "status": "finished",
+                    "percent": 100,
+                    "track_percent": 100,
+                    "speed": "",
+                    "eta": "",
+                    "message": f"Альбом загружен ({total} треков)! Папка: {album_folder_name}{note}"
+                })
+            return
+
+        # 3. Playlist
+        if playlist_match:
+            user = playlist_match.group(1) or 'yamusic-daily'
+            kind = playlist_match.group(2)
+            with tasks_lock:
+                DOWNLOAD_TASKS[task_id]["message"] = f"Загрузка плейлиста #{kind}..."
+
+            pl_api_url = f"https://api.music.yandex.net/users/{user}/playlists/{kind}"
+            req = urllib.request.Request(pl_api_url, headers=headers)
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                pl_data = json.loads(resp.read().decode('utf-8')).get('result', {})
+
+            pl_title = pl_data.get('title') or f"Playlist_{kind}"
+            pl_folder_name = sanitize_filename(pl_title)
+            pl_dest_dir = os.path.join(dest_folder, pl_folder_name)
+            os.makedirs(pl_dest_dir, exist_ok=True)
+
+            tracks_raw = pl_data.get('tracks', [])
+            all_tracks = []
+            for item in tracks_raw:
+                t_obj = item.get('track', item)
+                t_id = t_obj.get('id') if isinstance(t_obj, dict) else None
+                if t_id:
+                    all_tracks.append(str(t_id))
+
+            if not all_tracks:
+                raise RuntimeError("В плейлисте не найдено треков для загрузки")
+
+            total = len(all_tracks)
+            with tasks_lock:
+                DOWNLOAD_TASKS[task_id].update({
+                    "title": pl_title,
+                    "item_total": total,
+                    "item_curr": 1
+                })
+
+            any_preview = False
+            for idx, trk_id in enumerate(all_tracks, 1):
+                with tasks_lock:
+                    if DOWNLOAD_TASKS.get(task_id, {}).get("status") == "cancelled":
+                        return
+                ok, trk_name, is_prev = download_single_yandex_track(trk_id, pl_dest_dir, oauth_token=oauth_token, task_id=task_id, item_curr=idx, item_total=total)
+                if not ok:
+                    return
+                if is_prev:
+                    any_preview = True
+
+            with tasks_lock:
+                note = " (превью: добавьте куки с Яндекс Плюс)" if any_preview else ""
+                DOWNLOAD_TASKS[task_id].update({
+                    "status": "finished",
+                    "percent": 100,
+                    "track_percent": 100,
+                    "speed": "",
+                    "eta": "",
+                    "message": f"Плейлист загружен ({total} треков)! Папка: {pl_folder_name}{note}"
+                })
+            return
+
+        raise RuntimeError("Не удалось распознать ссылку Яндекс.Музыки. Поддерживаются треки (/track/...), альбомы (/album/...) и плейлисты (/playlists/...)")
+
+    except Exception as e:
+        err_msg = str(e)
+        if "403" in err_msg or "unauthorized" in err_msg.lower():
+            err_msg = "Яндекс.Музыка отклонила запрос (403). Требуется активная подписка Яндекс Плюс в куки."
+        elif "404" in err_msg or "not found" in err_msg.lower():
+            err_msg = "Трек или альбом не найден в каталоге Яндекс.Музыки (возможно, удалён или недоступен в регионе)."
+        elif "413" in err_msg:
+            err_msg = "Слишком большой размер сессии (413). Загрузите чистый cookies.txt только с вкладки music.yandex.ru."
+        with tasks_lock:
+            DOWNLOAD_TASKS[task_id].update({
+                "status": "error",
+                "message": err_msg
+            })
+
 def execute_download_task(task_id, url, target_folder, browser, mode="single"):
+    is_yandex_url = ("music.yandex." in url) or ("yandex.ru/album/" in url) or ("yandex.ru/artist/" in url) or ("yandex.ru/track/" in url)
+    if is_yandex_url:
+        execute_yandex_download_task(task_id, url, target_folder, browser, mode)
+        return
+
     binary = find_ytdlp()
     if not binary:
         with tasks_lock:
@@ -334,7 +1233,14 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
             })
         return
 
-    is_pure_playlist = ("/playlist?list=" in url) or ("list=" in url and "v=" not in url)
+    is_yandex_url = ("music.yandex." in url) or ("yandex.ru/album/" in url) or ("yandex.ru/artist/" in url)
+    is_pure_playlist = (
+        ("/playlist?list=" in url) or 
+        ("list=" in url and "v=" not in url) or
+        ("/playlists/" in url) or
+        ("/album/" in url and "/track/" not in url) or
+        ("/artist/" in url)
+    )
     is_playlist_job = (mode == "playlist") or (mode == "auto" and is_pure_playlist)
 
     target_clean = (target_folder or '').strip().lstrip('/\\')
@@ -344,7 +1250,7 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
     os.makedirs(dest_folder, exist_ok=True)
 
     if is_playlist_job:
-        out_tmpl = os.path.join(dest_folder, "%(playlist_title,playlist)s", "%(title)s.%(ext)s")
+        out_tmpl = os.path.join(dest_folder, "%(playlist_title,album,playlist)s", "%(title)s.%(ext)s")
         clean_url = url.split('&t=')[0].split('?t=')[0]
         cmd = [
             binary,
@@ -374,7 +1280,20 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
             "-o", out_tmpl
         ]
 
-    # Разделение трёх независимых режимов:
+    # Проверка и настройка куки:
+    # Для Яндекс.Музыки куки обязательны (без них скачивается только 30s превью или ошибка 403)
+    if is_yandex_url and (not browser or browser == "none"):
+        if os.path.exists(USER_COOKIE_FILE):
+            browser = "file"
+        else:
+            with tasks_lock:
+                DOWNLOAD_TASKS[task_id].update({
+                    "status": "error",
+                    "message": "Для Яндекс.Музыки требуются куки с подпиской Яндекс Плюс! Выберите браузер или загрузите cookies.txt."
+                })
+            return
+
+    # Разделение независимых режимов куки:
     if browser == "file":
         if os.path.exists(USER_COOKIE_FILE):
             cmd.extend(["--cookies", USER_COOKIE_FILE])
@@ -385,6 +1304,12 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
                     "message": "Файл cookies.txt не загружен! Нажмите кнопку 📄 Cookies в панели управления."
                 })
             return
+    elif browser == "yandex":
+        yandex_prof = find_yandex_browser_profile()
+        if yandex_prof:
+            cmd.extend(["--cookies-from-browser", f"chromium:{yandex_prof}"])
+        else:
+            cmd.extend(["--cookies-from-browser", "yandex"])
     elif browser in ("safari", "chrome", "firefox", "opera", "edge", "brave"):
         cmd.extend(["--cookies-from-browser", browser])
 
@@ -438,6 +1363,21 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
                     kill_process_tree(proc)
                     break
 
+                if not task.get("title"):
+                    title_m = re.search(r"(?:Destination:\s+|\[download\]\s+Destination:\s+|\[ExtractAudio\]\s+Destination:\s+)(.+?\.(?:mp3|m4a|webm|opus|wav|ogg|part|mkv|flv))", line)
+                    if title_m:
+                        fpath = title_m.group(1).strip()
+                        fname = os.path.basename(fpath)
+                        base_t = os.path.splitext(fname)[0]
+                        if base_t.endswith('.part'):
+                            base_t = os.path.splitext(base_t)[0]
+                        if base_t:
+                            task["title"] = base_t
+                    else:
+                        pl_title_m = re.search(r"Downloading playlist:\s+(.+)$", line)
+                        if pl_title_m:
+                            task["title"] = pl_title_m.group(1).strip()
+
                 pl_match = re.search(r"\[download\]\s+Downloading item\s+(\d+)\s+of\s+(\d+)", line)
                 if pl_match:
                     task["item_curr"] = int(pl_match.group(1))
@@ -446,20 +1386,32 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
 
                 pct_match = re.search(r"\[download\]\s+([\d\.]+)%", line)
                 if pct_match:
-                    task["percent"] = min(99, round(float(pct_match.group(1))))
+                    raw_pct = float(pct_match.group(1))
                     speed_m = re.search(r"at\s+([\d\.]+[A-Za-z/]+)", line)
                     eta_m = re.search(r"ETA\s+([\d:]+)", line)
                     if speed_m:
                         task["speed"] = speed_m.group(1)
                     if eta_m:
                         task["eta"] = eta_m.group(1)
-                    if task.get("item_total"):
-                        task["message"] = f"Трек {task.get('item_curr', 1)}/{task['item_total']}: {task['percent']}% ({task.get('speed', '')})"
+
+                    if task.get("item_total") and task["item_total"] > 1:
+                        c = task.get("item_curr", 1)
+                        tot = task["item_total"]
+                        overall = min(99, round(((c - 1) + (raw_pct / 100.0)) / tot * 100))
+                        task["percent"] = overall
+                        task["track_percent"] = min(100, round(raw_pct))
+                        sp_str = f" • {task['speed']}" if task.get("speed") else ""
+                        eta_str = f" • ETA {task['eta']}" if task.get("eta") else ""
+                        task["message"] = f"Трек {c}/{tot} ({task['track_percent']}%){sp_str}{eta_str}"
                     else:
-                        task["message"] = f"Скачивание: {task['percent']}% ({task.get('speed', '')})"
-                elif "[ExtractAudio]" in line or "Destination" in line:
+                        task["percent"] = min(99, round(raw_pct))
+                        sp_str = f" • {task['speed']}" if task.get("speed") else ""
+                        eta_str = f" • ETA {task['eta']}" if task.get("eta") else ""
+                        task["message"] = f"Скачивание: {task['percent']}%{sp_str}{eta_str}"
+                elif "[ExtractAudio]" in line:
                     task["status"] = "processing"
-                    task["percent"] = 98
+                    if not task.get("item_total"):
+                        task["percent"] = 98
                     task["message"] = "Конвертация в MP3..."
                 elif "[Thumbnails]" in line or "[EmbedThumbnail]" in line:
                     task["message"] = "Вшивание обложки..."
@@ -511,39 +1463,120 @@ scan_lock = threading.Lock()
 def norm(text):
     return unicodedata.normalize("NFC", text).strip().lower() if text else ""
 
+def norm_fav(s):
+    return unicodedata.normalize("NFC", (s or "").replace("\\", "/").replace("\u2019", "'").replace("\u02bc", "'")).strip().lower()
+
 def load_config():
     with config_lock:
+        data = None
         if os.path.exists(CONFIG_FILE):
             try:
                 with open(CONFIG_FILE, "r", encoding="utf-8") as f:
-                    return json.load(f)
+                    data = json.load(f)
             except Exception:
-                pass
-        return {
-            "order": [],
+                data = None
+
+        backup_data = None
+        if os.path.exists(BACKUP_CONFIG_FILE):
+            try:
+                with open(BACKUP_CONFIG_FILE, "r", encoding="utf-8") as f:
+                    backup_data = json.load(f)
+            except Exception:
+                backup_data = None
+
+        legacy_data = None
+        if os.path.exists(OLD_CONFIG_FILE):
+            try:
+                with open(OLD_CONFIG_FILE, "r", encoding="utf-8") as f:
+                    legacy_data = json.load(f)
+            except Exception:
+                legacy_data = None
+
+        default_cfg = {
+            "order": {},
             "folder_decks": {},
             "decks": {
-                "A": {"volume": 0.7},
-                "B": {"volume": 0.7},
-                "C": {"volume": 0.7},
-                "D": {"volume": 0.7}
+                "1": {"volume": 0.7},
+                "2": {"volume": 0.7},
+                "3": {"volume": 0.7},
+                "4": {"volume": 0.7}
             },
-            "deck_folders": {"A": [], "B": [], "C": [], "D": []},
+            "deck_folders": {"1": [], "2": [], "3": [], "4": []},
             "durations": {},
+            "durations_mtime": {},
             "favorites": []
         }
 
+        cfg = data if isinstance(data, dict) else default_cfg.copy()
+        for k, v in default_cfg.items():
+            if k not in cfg:
+                cfg[k] = v
+
+        # Миграция старых буквенных дек A, B, C, D -> 1, 2, 3, 4
+        deck_map = {"A": "1", "B": "2", "C": "3", "D": "4"}
+        for sec in ("decks", "deck_folders"):
+            if sec in cfg and isinstance(cfg[sec], dict):
+                for old_k, new_k in deck_map.items():
+                    if old_k in cfg[sec]:
+                        if new_k not in cfg[sec] or not cfg[sec][new_k]:
+                            cfg[sec][new_k] = cfg[sec][old_k]
+                        cfg[sec].pop(old_k, None)
+
+        # Автоматическое восстановление избранного и настроек дек из бэкапа или старого пути
+        for fallback in (backup_data, legacy_data):
+            if fallback and isinstance(fallback, dict):
+                # Миграция в fallback
+                for sec in ("decks", "deck_folders"):
+                    if sec in fallback and isinstance(fallback[sec], dict):
+                        for old_k, new_k in deck_map.items():
+                            if old_k in fallback[sec]:
+                                if new_k not in fallback[sec] or not fallback[sec][new_k]:
+                                    fallback[sec][new_k] = fallback[sec][old_k]
+                                fallback[sec].pop(old_k, None)
+
+                if not cfg.get("favorites") and fallback.get("favorites"):
+                    cfg["favorites"] = fallback["favorites"]
+                if not any(cfg.get("deck_folders", {}).values()) and any(fallback.get("deck_folders", {}).values()):
+                    cfg["deck_folders"] = fallback["deck_folders"]
+                if not cfg.get("order") and fallback.get("order"):
+                    cfg["order"] = fallback["order"]
+
+        return cfg
+
 def save_config(cfg):
     with config_lock:
+        if not isinstance(cfg, dict):
+            return
         try:
             tmp_file = f"{CONFIG_FILE}.tmp"
             with open(tmp_file, "w", encoding="utf-8") as f:
                 json.dump(cfg, f, ensure_ascii=False, indent=2)
             os.replace(tmp_file, CONFIG_FILE)
+
+            # Сохраняем дубликат бэкапа, если есть избранные треки или назначенные деки
+            if cfg.get("favorites") or any(cfg.get("deck_folders", {}).values()):
+                tmp_backup = f"{BACKUP_CONFIG_FILE}.tmp"
+                with open(tmp_backup, "w", encoding="utf-8") as f:
+                    json.dump(cfg, f, ensure_ascii=False, indent=2)
+                os.replace(tmp_backup, BACKUP_CONFIG_FILE)
         except Exception:
             pass
 
 def probe_file_duration(filepath):
+    if not filepath or not os.path.exists(filepath):
+        return 0
+
+    if sys.platform == "darwin":
+        try:
+            res = subprocess.run(["afinfo", filepath], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5)
+            for line in res.stdout.splitlines():
+                if "duration" in line.lower():
+                    parts = line.split(":")[-1].strip().split()
+                    if parts:
+                        return round(float(parts[0]))
+        except Exception:
+            pass
+
     probe_bin = find_ffprobe()
     if probe_bin:
         try:
@@ -561,17 +1594,6 @@ def probe_file_duration(filepath):
         except Exception:
             pass
 
-    if sys.platform == "darwin":
-        try:
-            res = subprocess.run(["afinfo", filepath], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5)
-            for line in res.stdout.splitlines():
-                if "duration" in line.lower():
-                    parts = line.split(":")[-1].strip().split()
-                    if parts:
-                        return round(float(parts[0]))
-        except Exception:
-            pass
-
     return 0
 
 def run_duration_scanner(force=False):
@@ -584,17 +1606,27 @@ def run_duration_scanner(force=False):
     try:
         cfg = load_config()
         durations = cfg.get("durations", {})
+        durations_mtime = cfg.get("durations_mtime", {})
         audio_exts = {".mp3", ".wav", ".ogg", ".flac", ".m4a"}
 
+        existing_keys = set()
         tasks = []
         for root, _, files in os.walk(LIBRARY_DIR):
             for f in sorted(files):
                 _, ext = os.path.splitext(f)
                 if ext.lower() in audio_exts:
-                    rel_p = os.path.relpath(os.path.join(root, f), LIBRARY_DIR).replace("\\", "/")
+                    full_p = os.path.join(root, f)
+                    rel_p = os.path.relpath(full_p, LIBRARY_DIR).replace("\\", "/")
                     key = f"/library/{rel_p}"
-                    if force or key not in durations or durations[key] == 0:
-                        tasks.append((os.path.join(root, f), key, f))
+                    existing_keys.add(key)
+                    try:
+                        cur_mtime = round(os.path.getmtime(full_p))
+                    except Exception:
+                        cur_mtime = 0
+                    cached_mtime = durations_mtime.get(key, 0)
+                    cached_dur = durations.get(key, 0)
+                    if force or key not in durations or cached_dur == 0 or cached_mtime != cur_mtime:
+                        tasks.append((full_p, key, f, cur_mtime))
 
         total_files = len(tasks)
         SCAN_STATE["total"] = total_files
@@ -603,28 +1635,37 @@ def run_duration_scanner(force=False):
         SCAN_STATE["percent"] = 100 if total_files == 0 else 0
         SCAN_STATE["current_file"] = ""
 
-        if total_files == 0:
-            SCAN_STATE["active"] = False
-            return
+        # Prune old deleted keys from durations
+        to_remove = [k for k in list(durations.keys()) if k not in existing_keys]
+        for k in to_remove:
+            durations.pop(k, None)
+            durations_mtime.pop(k, None)
 
-        def process_one(task):
-            filepath, key, filename = task
-            SCAN_STATE["current_file"] = filename
-            dur = probe_file_duration(filepath)
-            with scan_lock:
-                if dur > 0:
-                    durations[key] = dur
-                SCAN_STATE["done"] += 1
-                done = SCAN_STATE["done"]
-                SCAN_STATE["remaining"] = total_files - done
-                SCAN_STATE["percent"] = round((done / total_files) * 100)
+        if total_files > 0:
+            def process_one(task):
+                filepath, key, filename, cur_mtime = task
+                SCAN_STATE["current_file"] = filename
+                dur = probe_file_duration(filepath)
+                with scan_lock:
+                    if dur > 0:
+                        durations[key] = dur
+                        durations_mtime[key] = cur_mtime
+                    SCAN_STATE["done"] += 1
+                    done = SCAN_STATE["done"]
+                    SCAN_STATE["remaining"] = total_files - done
+                    SCAN_STATE["percent"] = round((done / total_files) * 100)
 
-        with ThreadPoolExecutor(max_workers=4) as executor:
-            list(executor.map(process_one, tasks))
+            with ThreadPoolExecutor(max_workers=4) as executor:
+                list(executor.map(process_one, tasks))
 
-        fresh_cfg = load_config()
-        fresh_cfg.setdefault("durations", {}).update(durations)
-        save_config(fresh_cfg)
+        with config_lock:
+            fresh_cfg = load_config()
+            fresh_cfg.setdefault("durations", {}).update(durations)
+            fresh_cfg.setdefault("durations_mtime", {}).update(durations_mtime)
+            for k in to_remove:
+                fresh_cfg.get("durations", {}).pop(k, None)
+                fresh_cfg.get("durations_mtime", {}).pop(k, None)
+            save_config(fresh_cfg)
     finally:
         SCAN_STATE["active"] = False
         SCAN_STATE["current_file"] = ""
@@ -649,16 +1690,19 @@ def get_embedded_cover(audio_path):
         pass
     return None, None
 
-def scan_audio_subfolder(sub_path, cat_name, playlist_name, durations):
+def scan_audio_subfolder(sub_path, cat_name, playlist_name, durations, durations_mtime=None):
     audio_exts = {".mp3", ".wav", ".ogg", ".flac", ".m4a"}
     img_exts = {".jpg", ".jpeg", ".png", ".webp"}
+    if durations_mtime is None:
+        durations_mtime = {}
 
     tracks = []
+    missing_tasks = []
     cover_url = ""
     try:
         entries = sorted(os.listdir(sub_path))
     except Exception:
-        return None
+        return None, []
 
     for f in entries:
         base, ext = os.path.splitext(f)
@@ -677,12 +1721,22 @@ def scan_audio_subfolder(sub_path, cat_name, playlist_name, durations):
             enc_f = urllib.parse.quote(f)
             rel_url = f"/library/{enc_cat}/{enc_pl}/{enc_f}"
             raw_key = f"/library/{cat_name}/{playlist_name}/{f}"
+            full_f_path = os.path.join(sub_path, f)
+
+            try:
+                cur_mtime = round(os.path.getmtime(full_f_path))
+            except Exception:
+                cur_mtime = 0
+
             dur = durations.get(raw_key, durations.get(rel_url, 0))
+            cached_mtime = durations_mtime.get(raw_key, 0)
+            if dur == 0 or (cached_mtime > 0 and cached_mtime != cur_mtime):
+                missing_tasks.append((full_f_path, raw_key, cur_mtime))
 
             track_cover = cover_url
             if not track_cover:
-                full_f_path = os.path.join(sub_path, f).replace("\\", "/")
-                track_cover = f"/api/cover?path={urllib.parse.quote(full_f_path)}"
+                full_clean = full_f_path.replace("\\", "/")
+                track_cover = f"/api/cover?path={urllib.parse.quote(full_clean)}"
 
             tracks.append({
                 "title": base,
@@ -704,12 +1758,15 @@ def scan_audio_subfolder(sub_path, cat_name, playlist_name, durations):
         "cover": cover_url or "",
         "track_count": len(tracks),
         "tracks": tracks
-    }
+    }, missing_tasks
 
 def get_library_data():
     config = load_config()
     durations = config.get("durations", {})
+    durations_mtime = config.get("durations_mtime", {})
     folders = {}
+    missing_tasks = []
+    updated_durations = False
 
     if os.path.exists(LIBRARY_DIR):
         audio_exts = {".mp3", ".wav", ".ogg", ".flac", ".m4a"}
@@ -740,9 +1797,11 @@ def get_library_data():
                     sub_item_path = os.path.join(full_entry_path, item)
 
                     if os.path.isdir(sub_item_path) and not item.startswith("."):
-                        pl_data = scan_audio_subfolder(sub_item_path, folder_name, item, durations)
+                        pl_data, pl_miss = scan_audio_subfolder(sub_item_path, folder_name, item, durations, durations_mtime)
                         if pl_data:
                             folders[folder_name].append(pl_data)
+                        if pl_miss:
+                            missing_tasks.extend(pl_miss)
                         continue
 
                     base_name, ext = os.path.splitext(item)
@@ -752,7 +1811,17 @@ def get_library_data():
                         enc_file = urllib.parse.quote(item)
                         rel_url = f"/library/{enc_folder}/{enc_file}"
                         raw_key = f"/library/{folder_name}/{item}"
-                        dur = durations.get(raw_key, durations.get(rel_url, 0))
+
+                        try:
+                            cur_mtime = round(os.path.getmtime(sub_item_path))
+                        except Exception:
+                            cur_mtime = 0
+
+                        cached_mtime = durations_mtime.get(raw_key, 0)
+                        dur = durations.get(raw_key, 0)
+
+                        if dur == 0 or (cached_mtime > 0 and cached_mtime != cur_mtime):
+                            missing_tasks.append((sub_item_path, raw_key, cur_mtime))
 
                         matched_img = img_dict.get(n_audio)
                         if not matched_img:
@@ -780,7 +1849,49 @@ def get_library_data():
                             "duration": dur
                         })
 
-    return {"config": config, "folders": folders, "categories": folders}
+    # Synchronously probe up to 20 missing/stale tracks so renamed/replaced files have durations immediately
+    if missing_tasks:
+        immediate_tasks = missing_tasks[:20]
+        for f_path, r_key, c_mtime in immediate_tasks:
+            try:
+                new_dur = probe_file_duration(f_path)
+                if new_dur > 0:
+                    durations[r_key] = new_dur
+                    durations_mtime[r_key] = c_mtime
+                    updated_durations = True
+                    for cat_list in folders.values():
+                        for trk in cat_list:
+                            if trk.get("type") == "track":
+                                if f"/library/{trk['folder']}/{trk['file']}" == r_key:
+                                    trk["duration"] = new_dur
+                            elif trk.get("type") == "playlist":
+                                for pl_trk in trk.get("tracks", []):
+                                    if f"/library/{pl_trk['folder']}/{pl_trk['file']}" == r_key:
+                                        pl_trk["duration"] = new_dur
+            except Exception:
+                pass
+
+        if len(missing_tasks) > 20:
+            threading.Thread(target=run_duration_scanner, daemon=True).start()
+
+    if updated_durations:
+        with config_lock:
+            cfg = load_config()
+            cfg.setdefault("durations", {}).update(durations)
+            cfg.setdefault("durations_mtime", {}).update(durations_mtime)
+            save_config(cfg)
+            config = cfg
+
+    with playback_state_lock:
+        state_copy = json.loads(json.dumps(RUNTIME_PLAYBACK_STATE))
+    return {
+        "config": config,
+        "folders": folders,
+        "categories": folders,
+        "version": APP_VERSION,
+        "boot_id": SERVER_BOOT_ID,
+        "playback_state": state_copy
+    }
 
 def open_folder_in_os(path):
     target = os.path.abspath(os.path.expanduser(path))
@@ -789,13 +1900,33 @@ def open_folder_in_os(path):
         subprocess.Popen(["/usr/bin/open", target])
     elif sys.platform == "win32":
         os.startfile(target)
+    elif sys.platform.startswith("linux"):
+        subprocess.Popen(["xdg-open", target])
 
 class MultiDeckServer(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=BASE_DIR, **kwargs)
 
+    def send_json(self, data, status=200):
+        if isinstance(data, (bytes, bytearray)):
+            payload = data
+        elif isinstance(data, str):
+            payload = data.encode('utf-8')
+        else:
+            payload = json.dumps(data, ensure_ascii=False).encode('utf-8')
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        try:
+            self.wfile.write(payload)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+
     def do_OPTIONS(self):
         self.send_response(200)
+        self.send_header("Content-Length", "0")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
@@ -906,8 +2037,9 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
 
         if clean_path.startswith("/library"):
             file_path = self.translate_path(self.path)
-            if is_safe_library_path(file_path) and os.path.isfile(file_path):
-                ext = os.path.splitext(file_path)[1].lower()
+            actual_file = find_existing_file_variant(file_path) or file_path
+            if is_safe_library_path(actual_file) and os.path.isfile(actual_file):
+                ext = os.path.splitext(actual_file)[1].lower()
                 mime_map = {
                     ".mp3": "audio/mpeg",
                     ".wav": "audio/wav",
@@ -920,32 +2052,36 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                     ".webp": "image/webp"
                 }
                 ctype = mime_map.get(ext, "application/octet-stream")
-                self.send_file_with_range(file_path, ctype)
+                self.send_file_with_range(actual_file, ctype)
                 return
             else:
                 self.send_error(404, "File not found")
                 return
 
+        if clean_path in ("/api/version", "/version"):
+            self.send_json({"version": APP_VERSION, "app_name": "Dynamic Soundboard"})
+            return
+
         if clean_path == "/api/tools_status":
             st = check_tools_installed()
             st.update(TOOLS_INSTALL_STATE)
-            payload = json.dumps(st, ensure_ascii=False).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.end_headers()
-            self.wfile.write(payload)
+            self.send_json(st)
+            return
+
+        if clean_path == "/api/tools_check":
+            st = run_tools_health_check()
+            self.send_json(st)
+            return
+
+        if clean_path == "/api/check_updates":
+            st = check_tools_updates()
+            self.send_json(st)
             return
 
         if clean_path == "/api/cookies_status":
             has_cookie = os.path.isfile(USER_COOKIE_FILE) and os.path.getsize(USER_COOKIE_FILE) > 0
             size = os.path.getsize(USER_COOKIE_FILE) if has_cookie else 0
-            payload = json.dumps({"exists": has_cookie, "size": size}, ensure_ascii=False).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.end_headers()
-            self.wfile.write(payload)
+            self.send_json({"exists": has_cookie, "size": size})
             return
 
         if clean_path in ("/api/download_status", "/api/downloads"):
@@ -973,55 +2109,70 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                     }
                 else:
                     st = {"active": False, "status": "idle", "message": "", "percent": 0, "task_id": ""}
-                payload = json.dumps(st, ensure_ascii=False).encode("utf-8")
+                self.send_json(st)
             else:
-                payload = json.dumps({"tasks": tasks_list}, ensure_ascii=False).encode("utf-8")
-
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.end_headers()
-            self.wfile.write(payload)
+                self.send_json({"tasks": tasks_list})
             return
 
         if clean_path == "/api/scan_status":
-            payload = json.dumps(SCAN_STATE, ensure_ascii=False).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.end_headers()
-            self.wfile.write(payload)
+            self.send_json(SCAN_STATE)
             return
 
         if clean_path == "/api/cover":
             query = urllib.parse.urlparse(self.path).query
             file_path = urllib.parse.parse_qs(query).get('path', [None])[0]
-            if file_path and is_safe_library_path(file_path) and os.path.isfile(file_path):
-                img_data, mime = get_embedded_cover(file_path)
-                if img_data:
-                    self.send_response(200)
-                    self.send_header("Content-Type", mime)
-                    self.send_header("Content-Length", str(len(img_data)))
-                    self.send_header("Cache-Control", "public, max-age=86400")
-                    self.end_headers()
-                    self.wfile.write(img_data)
-                    return
+            if file_path and is_safe_library_path(file_path):
+                actual_file = find_existing_file_variant(file_path) or file_path
+                if os.path.isfile(actual_file):
+                    img_data, mime = get_embedded_cover(actual_file)
+                    if img_data:
+                        self.send_response(200)
+                        self.send_header("Content-Type", mime)
+                        self.send_header("Content-Length", str(len(img_data)))
+                        self.send_header("Access-Control-Allow-Origin", "*")
+                        self.send_header("Cache-Control", "public, max-age=86400")
+                        self.end_headers()
+                        try:
+                            self.wfile.write(img_data)
+                        except (BrokenPipeError, ConnectionResetError):
+                            pass
+                        return
             self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
+            return
+
+        if clean_path == "/api/playback_state":
+            with playback_state_lock:
+                state_copy = json.loads(json.dumps(RUNTIME_PLAYBACK_STATE))
+            self.send_json({"boot_id": SERVER_BOOT_ID, "state": state_copy})
+            return
+
+        if clean_path == "/api/shutdown":
+            with playback_state_lock:
+                RUNTIME_PLAYBACK_STATE.clear()
+            body = b'{"status":"shutting_down"}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection", "close")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+                self.wfile.flush()
+            except Exception:
+                pass
+            def delayed_exit():
+                time.sleep(0.3)
+                os._exit(0)
+            threading.Thread(target=delayed_exit, daemon=True).start()
             return
 
         if clean_path in ("/api/library", "/api/tracks"):
             data = get_library_data()
-            payload = json.dumps(data, ensure_ascii=False).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(payload)))
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.end_headers()
-            try:
-                self.wfile.write(payload)
-            except (BrokenPipeError, ConnectionResetError):
-                pass
+            self.send_json(data)
             return
 
         return super().do_GET()
@@ -1033,48 +2184,48 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             try:
                 content_length = int(self.headers.get('Content-Length', 0))
                 if content_length <= 0 or content_length > 5 * 1024 * 1024:
-                    self.send_response(400)
-                    self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.end_headers()
-                    self.wfile.write(b'{"status":"error","message":"Invalid file size (max 5MB)"}')
+                    self.send_json({"status": "error", "message": "Invalid file size (max 5MB)"}, 400)
                     return
                 body = self.rfile.read(content_length)
                 if not body or len(body) < 10:
-                    self.send_response(400)
-                    self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.end_headers()
-                    self.wfile.write(b'{"status":"error","message":"Empty file"}')
+                    self.send_json({"status": "error", "message": "Empty file"}, 400)
                     return
                 with open(USER_COOKIE_FILE, "wb") as f:
                     f.write(body)
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(b'{"status":"ok"}')
+                self.send_json({"status": "ok"})
                 return
             except Exception as e:
-                self.send_response(500)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(json.dumps({"status":"error","message":str(e)}).encode('utf-8'))
+                self.send_json({"status": "error", "message": str(e)}, 500)
                 return
 
-        if clean_path == "/api/install_tools":
+        if clean_path in ("/api/install_tools", "/api/reinstall_tools"):
+            force = False
+            if "force=1" in self.path or clean_path == "/api/reinstall_tools":
+                force = True
+            else:
+                try:
+                    content_length = int(self.headers.get('Content-Length', 0))
+                    if content_length > 0:
+                        body = self.rfile.read(content_length)
+                        req = json.loads(body.decode('utf-8'))
+                        if req.get("force"):
+                            force = True
+                except Exception:
+                    pass
+
             if not TOOLS_INSTALL_STATE["active"]:
-                threading.Thread(target=run_tools_installer, daemon=True).start()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.end_headers()
-            self.wfile.write(b'{"status":"started"}')
+                threading.Thread(target=run_tools_installer, args=(force,), daemon=True).start()
+                self.send_json({"status": "started"})
+            else:
+                self.send_json({"status": "busy", "message": "Установка уже выполняется"}, 409)
             return
 
         if clean_path == "/api/update_ytdlp":
             if not TOOLS_INSTALL_STATE["active"]:
                 threading.Thread(target=run_ytdlp_update, daemon=True).start()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.end_headers()
-            self.wfile.write(b'{"status":"started"}')
+                self.send_json({"status": "started"})
+            else:
+                self.send_json({"status": "busy", "message": "Операция уже выполняется"}, 409)
             return
 
         if clean_path == "/api/download_youtube":
@@ -1088,21 +2239,28 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 mode = (req.get('mode') or 'auto').strip().lower()
 
                 if not url:
-                    self.send_response(400)
-                    self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.end_headers()
-                    self.wfile.write(b'{"status":"error","message":"Empty URL"}')
+                    self.send_json({"status": "error", "message": "Empty URL"}, 400)
+                    return
+
+                is_yandex = ("music.yandex." in url) or ("yandex.ru/album/" in url) or ("yandex.ru/artist/" in url) or ("yandex.ru/track/" in url)
+                if is_yandex and (not browser or browser == "none") and not os.path.exists(USER_COOKIE_FILE):
+                    self.send_json({
+                        "status": "error",
+                        "message": "Для Яндекс.Музыки требуются куки с активной подпиской Яндекс Плюс! Выберите браузер (например, Яндекс.Браузер) или загрузите cookies.txt."
+                    }, 400)
                     return
 
                 task_id = str(uuid.uuid4())[:8]
                 task_data = {
                     "id": task_id,
                     "url": url,
+                    "title": "",
                     "folder": folder,
                     "browser": browser,
                     "mode": mode,
                     "status": "queued",
                     "percent": 0,
+                    "track_percent": 0,
                     "speed": "",
                     "eta": "",
                     "message": "В очереди на загрузку...",
@@ -1117,17 +2275,10 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                             DOWNLOAD_TASKS.pop(fid, None)
 
                 download_pool.submit(execute_download_task, task_id, url, folder, browser, mode)
-
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(json.dumps({"status": "started", "task_id": task_id}).encode('utf-8'))
+                self.send_json({"status": "started", "task_id": task_id})
                 return
             except Exception as e:
-                self.send_response(500)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(json.dumps({"status": "error", "message": str(e)}).encode('utf-8'))
+                self.send_json({"status": "error", "message": str(e)}, 500)
                 return
 
         if clean_path == "/api/cancel_download":
@@ -1146,27 +2297,33 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 if proc:
                     kill_process_tree(proc)
 
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(b'{"status":"ok"}')
+                self.send_json({"status": "ok"})
                 return
             except Exception as e:
-                self.send_response(500)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(str(e).encode('utf-8'))
+                self.send_json({"status": "error", "message": str(e)}, 500)
                 return
 
         if clean_path == "/api/clear_downloads":
+            target_id = None
+            try:
+                content_length = int(self.headers.get('Content-Length', 0))
+                if content_length > 0:
+                    body = self.rfile.read(content_length)
+                    req = json.loads(body.decode('utf-8'))
+                    target_id = req.get('task_id')
+            except Exception:
+                pass
+
             with tasks_lock:
-                to_delete = [tid for tid, t in DOWNLOAD_TASKS.items() if t["status"] in ("finished", "error", "cancelled")]
-                for tid in to_delete:
-                    del DOWNLOAD_TASKS[tid]
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.end_headers()
-            self.wfile.write(b'{"status":"ok"}')
+                if target_id:
+                    if target_id in DOWNLOAD_TASKS and DOWNLOAD_TASKS[target_id].get("status") in ("finished", "error", "cancelled"):
+                        DOWNLOAD_TASKS.pop(target_id, None)
+                else:
+                    to_delete = [tid for tid, t in DOWNLOAD_TASKS.items() if t.get("status") in ("finished", "error", "cancelled")]
+                    for tid in to_delete:
+                        DOWNLOAD_TASKS.pop(tid, None)
+
+            self.send_json({"status": "ok"})
             return
 
         if clean_path == "/api/delete_track":
@@ -1175,43 +2332,56 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 body = self.rfile.read(content_length)
                 req = json.loads(body.decode('utf-8'))
                 folder = req.get('folder', '').strip().lstrip('/\\')
-                filename = req.get('file', '').strip()
+                filename = req.get('file', req.get('filename', '')).strip()
+                filename = os.path.basename(filename)
+
+                if not folder or not filename:
+                    self.send_json({"status": "error", "message": "Folder and file are required"}, 400)
+                    return
 
                 target_file = os.path.abspath(os.path.join(LIBRARY_DIR, folder, filename))
                 if not is_safe_library_path(target_file):
-                    self.send_response(403)
-                    self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.end_headers()
-                    self.wfile.write(b'{"status":"error","message":"Access denied"}')
+                    self.send_json({"status": "error", "message": "Access denied"}, 403)
                     return
 
-                if os.path.exists(target_file):
-                    os.remove(target_file)
+                actual_file = find_existing_file_variant(target_file)
+                if actual_file and os.path.exists(actual_file):
+                    os.remove(actual_file)
 
-                    base_name, _ = os.path.splitext(target_file)
+                    base_name, _ = os.path.splitext(actual_file)
                     for ext in ['.jpg', '.jpeg', '.png', '.webp']:
-                        if os.path.exists(base_name + ext):
+                        cov = find_existing_file_variant(base_name + ext)
+                        if cov and os.path.exists(cov):
                             try:
-                                os.remove(base_name + ext)
+                                os.remove(cov)
                             except Exception:
                                 pass
 
-                    cfg = load_config()
-                    raw_key = f"/library/{folder}/{filename}"
-                    cfg.get("durations", {}).pop(raw_key, None)
-                    cfg["favorites"] = [f for f in cfg.get("favorites", []) if not f.endswith(f"/{filename}")]
-                    save_config(cfg)
+                    with config_lock:
+                        cfg = load_config()
+                        raw_key = f"/library/{folder}/{filename}"
+                        norm_key = f"/library/{norm(folder)}/{norm(filename)}"
+                        durations = cfg.get("durations", {})
+                        durations_mtime = cfg.get("durations_mtime", {})
+                        durations.pop(raw_key, None)
+                        durations.pop(norm_key, None)
+                        durations_mtime.pop(raw_key, None)
+                        durations_mtime.pop(norm_key, None)
 
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(b'{"status":"ok"}')
+                        target_fav = norm_fav(f"{folder}/{filename}")
+                        cfg["favorites"] = [f for f in cfg.get("favorites", []) if norm_fav(f) != target_fav]
+
+                        if "order" in cfg and isinstance(cfg["order"], dict):
+                            for f_key in [folder, norm(folder)]:
+                                if f_key in cfg["order"] and isinstance(cfg["order"][f_key], list):
+                                    cfg["order"][f_key] = [x for x in cfg["order"][f_key] if x != filename and norm(x) != norm(filename)]
+
+                        save_config(cfg)
+
+                self.send_json({"status": "ok"})
                 return
             except Exception as e:
-                self.send_response(500)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(json.dumps({"status": "error", "message": str(e)}).encode('utf-8'))
+                self.send_json({"status": "error", "message": str(e)}, 500)
                 return
 
         if clean_path == "/api/move_track":
@@ -1229,17 +2399,11 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                     dst_folder = dst_folder[8:]
 
                 if not src_folder or not dst_folder or not filename:
-                    self.send_response(400)
-                    self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.end_headers()
-                    self.wfile.write(b'{"status":"error","message":"Missing parameters"}')
+                    self.send_json({"status": "error", "message": "Missing parameters"}, 400)
                     return
 
                 if src_folder == dst_folder:
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.end_headers()
-                    self.wfile.write(b'{"status":"ok"}')
+                    self.send_json({"status": "ok"})
                     return
 
                 src_path = os.path.abspath(os.path.join(LIBRARY_DIR, src_folder, filename))
@@ -1247,29 +2411,20 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 dst_path = os.path.join(dst_dir, filename)
 
                 if not is_safe_library_path(src_path) or not is_safe_library_path(dst_dir) or not is_safe_library_path(dst_path):
-                    self.send_response(403)
-                    self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.end_headers()
-                    self.wfile.write(b'{"status":"error","message":"Access denied"}')
+                    self.send_json({"status": "error", "message": "Access denied"}, 403)
                     return
 
                 os.makedirs(dst_dir, exist_ok=True)
 
-                if not os.path.exists(src_path):
-                    norm_nfc = unicodedata.normalize('NFC', src_path)
-                    norm_nfd = unicodedata.normalize('NFD', src_path)
-                    if os.path.exists(norm_nfc):
-                        src_path = norm_nfc
-                    elif os.path.exists(norm_nfd):
-                        src_path = norm_nfd
-                    else:
-                        self.send_response(404)
-                        self.send_header("Content-Type", "application/json; charset=utf-8")
-                        self.end_headers()
-                        self.wfile.write(json.dumps({"status": "error", "message": f"Файл не найден: {src_path}"}).encode('utf-8'))
-                        return
+                actual_src = find_existing_file_variant(src_path)
+                if not actual_src or not os.path.exists(actual_src):
+                    self.send_json({"status": "error", "message": f"Файл не найден: {src_path}"}, 404)
+                    return
+                src_path = actual_src
+                filename = os.path.basename(actual_src)
 
                 target_filename = filename
+                dst_path = os.path.join(dst_dir, target_filename)
                 if os.path.exists(dst_path) and os.path.abspath(src_path) != os.path.abspath(dst_path):
                     base_name, ext = os.path.splitext(filename)
                     counter = 1
@@ -1283,44 +2438,249 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 base_src, _ = os.path.splitext(src_path)
                 base_dst = os.path.join(dst_dir, os.path.splitext(target_filename)[0])
                 for ext in ['.jpg', '.jpeg', '.png', '.webp']:
-                    src_cover = base_src + ext
-                    if not os.path.exists(src_cover):
-                        src_cover = unicodedata.normalize('NFD', src_cover)
-                    if os.path.exists(src_cover):
+                    cov = find_existing_file_variant(base_src + ext)
+                    if cov and os.path.exists(cov):
                         try:
-                            shutil.move(src_cover, base_dst + ext)
+                            shutil.move(cov, base_dst + ext)
                         except Exception:
                             pass
 
-                cfg = load_config()
-                durations = cfg.get("durations", {})
-                old_key = f"/library/{src_folder}/{filename}"
-                new_key = f"/library/{dst_folder}/{target_filename}"
-                if old_key in durations:
-                    durations[new_key] = durations.pop(old_key)
+                with config_lock:
+                    cfg = load_config()
+                    durations = cfg.get("durations", {})
+                    durations_mtime = cfg.get("durations_mtime", {})
+                    old_key = f"/library/{src_folder}/{filename}"
+                    old_key_norm = f"/library/{norm(src_folder)}/{norm(filename)}"
+                    new_key = f"/library/{dst_folder}/{target_filename}"
 
-                old_fav = f"{norm(src_folder)}/{norm(filename)}"
-                new_fav = f"{norm(dst_folder)}/{norm(target_filename)}"
-                cfg["favorites"] = [new_fav if f == old_fav else f for f in cfg.get("favorites", [])]
+                    found_dur = None
+                    for k in (old_key, old_key_norm):
+                        if k in durations:
+                            found_dur = durations.pop(k)
+                    if found_dur is not None:
+                        durations[new_key] = found_dur
 
-                if "order" in cfg and isinstance(cfg["order"], dict):
-                    if src_folder in cfg["order"] and filename in cfg["order"][src_folder]:
-                        cfg["order"][src_folder].remove(filename)
-                    if dst_folder in cfg["order"] and target_filename not in cfg["order"][dst_folder]:
-                        cfg["order"][dst_folder].append(target_filename)
+                    found_mtime = None
+                    for k in (old_key, old_key_norm):
+                        if k in durations_mtime:
+                            found_mtime = durations_mtime.pop(k)
+                    if found_mtime is not None:
+                        durations_mtime[new_key] = found_mtime
 
-                save_config(cfg)
+                    old_target = norm_fav(f"{src_folder}/{filename}")
+                    new_target = f"{dst_folder}/{target_filename}"
+                    cfg["favorites"] = [new_target if norm_fav(f) == old_target else f for f in cfg.get("favorites", [])]
 
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(json.dumps({"status": "ok", "new_file": target_filename}).encode('utf-8'))
+                    if "order" in cfg and isinstance(cfg["order"], dict):
+                        for f_key in [src_folder, norm(src_folder)]:
+                            if f_key in cfg["order"] and isinstance(cfg["order"][f_key], list):
+                                cfg["order"][f_key] = [x for x in cfg["order"][f_key] if x != filename and norm(x) != norm(filename)]
+                        for f_key in [dst_folder, norm(dst_folder)]:
+                            if f_key in cfg["order"] and isinstance(cfg["order"][f_key], list):
+                                if not any(x == target_filename or norm(x) == norm(target_filename) for x in cfg["order"][f_key]):
+                                    cfg["order"][f_key].append(target_filename)
+
+                    save_config(cfg)
+
+                self.send_json({"status": "ok", "new_file": target_filename})
                 return
             except Exception as e:
-                self.send_response(500)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(json.dumps({"status": "error", "message": str(e)}).encode('utf-8'))
+                self.send_json({"status": "error", "message": str(e)}, 500)
+                return
+
+        if clean_path == "/api/move_playlist":
+            try:
+                content_length = int(self.headers.get('Content-Length', 0))
+                body = self.rfile.read(content_length)
+                req = json.loads(body.decode('utf-8'))
+                src_folder = req.get('source_folder', '').strip().lstrip('/\\')
+                dst_folder = req.get('target_folder', '').strip().lstrip('/\\')
+                playlist_name = req.get('playlist_name', '').strip()
+
+                if src_folder.startswith("library/"):
+                    src_folder = src_folder[8:]
+                if dst_folder.startswith("library/"):
+                    dst_folder = dst_folder[8:]
+
+                if not src_folder or not dst_folder or not playlist_name:
+                    self.send_json({"status": "error", "message": "Missing parameters"}, 400)
+                    return
+
+                if src_folder == dst_folder:
+                    self.send_json({"status": "ok", "new_playlist_name": playlist_name})
+                    return
+
+                src_dir = os.path.abspath(os.path.join(LIBRARY_DIR, src_folder, playlist_name))
+                dst_category_dir = os.path.abspath(os.path.join(LIBRARY_DIR, dst_folder))
+                dst_dir = os.path.join(dst_category_dir, playlist_name)
+
+                if not is_safe_library_path(src_dir) or not is_safe_library_path(dst_category_dir) or not is_safe_library_path(dst_dir):
+                    self.send_json({"status": "error", "message": "Access denied"}, 403)
+                    return
+
+                actual_src = find_existing_file_variant(src_dir)
+                if not actual_src or not os.path.isdir(actual_src):
+                    self.send_json({"status": "error", "message": f"Плейлист не найден: {src_dir}"}, 404)
+                    return
+                src_dir = actual_src
+                playlist_name = os.path.basename(actual_src)
+
+                os.makedirs(dst_category_dir, exist_ok=True)
+
+                target_playlist_name = playlist_name
+                dst_dir = os.path.join(dst_category_dir, target_playlist_name)
+                if os.path.exists(dst_dir) and os.path.abspath(src_dir) != os.path.abspath(dst_dir):
+                    counter = 1
+                    while os.path.exists(dst_dir):
+                        target_playlist_name = f"{playlist_name} ({counter})"
+                        dst_dir = os.path.join(dst_category_dir, target_playlist_name)
+                        counter += 1
+
+                shutil.move(src_dir, dst_dir)
+
+                with config_lock:
+                    cfg = load_config()
+                    durations = cfg.get("durations", {})
+                    durations_mtime = cfg.get("durations_mtime", {})
+
+                    old_prefix = f"/library/{src_folder}/{playlist_name}/"
+                    old_prefix_norm = f"/library/{norm(src_folder)}/{norm(playlist_name)}/"
+                    new_prefix = f"/library/{dst_folder}/{target_playlist_name}/"
+
+                    # Migrate durations
+                    durations_updates = {}
+                    for k in list(durations.keys()):
+                        if k.startswith(old_prefix):
+                            rest = k[len(old_prefix):]
+                            durations_updates[new_prefix + rest] = durations.pop(k)
+                        elif k.startswith(old_prefix_norm):
+                            rest = k[len(old_prefix_norm):]
+                            durations_updates[new_prefix + rest] = durations.pop(k)
+                    durations.update(durations_updates)
+
+                    # Migrate durations_mtime
+                    mtime_updates = {}
+                    for k in list(durations_mtime.keys()):
+                        if k.startswith(old_prefix):
+                            rest = k[len(old_prefix):]
+                            mtime_updates[new_prefix + rest] = durations_mtime.pop(k)
+                        elif k.startswith(old_prefix_norm):
+                            rest = k[len(old_prefix_norm):]
+                            mtime_updates[new_prefix + rest] = durations_mtime.pop(k)
+                    durations_mtime.update(mtime_updates)
+
+                    # Migrate favorites
+                    old_pl_fav = norm_fav(f"{src_folder}/[PL]:{playlist_name}")
+                    new_pl_fav = f"{dst_folder}/[PL]:{target_playlist_name}"
+                    old_track_prefix_fav = norm_fav(f"{src_folder}/{playlist_name}/")
+
+                    new_favs = []
+                    for f in cfg.get("favorites", []):
+                        nf = norm_fav(f)
+                        if nf == old_pl_fav:
+                            new_favs.append(new_pl_fav)
+                        elif nf.startswith(old_track_prefix_fav):
+                            rest = f[len(f"{src_folder}/{playlist_name}/"):]
+                            new_favs.append(f"{dst_folder}/{target_playlist_name}/{rest}")
+                        else:
+                            new_favs.append(f)
+                    cfg["favorites"] = new_favs
+
+                    # Migrate order
+                    if "order" in cfg and isinstance(cfg["order"], dict):
+                        pl_tag = f"[PL]:{playlist_name}"
+                        norm_pl_tag = norm(pl_tag)
+                        for f_key in [src_folder, norm(src_folder)]:
+                            if f_key in cfg["order"] and isinstance(cfg["order"][f_key], list):
+                                cfg["order"][f_key] = [x for x in cfg["order"][f_key] if x != pl_tag and norm(x) != norm_pl_tag]
+
+                        target_tag = f"[PL]:{target_playlist_name}"
+                        for f_key in [dst_folder, norm(dst_folder)]:
+                            if f_key in cfg["order"] and isinstance(cfg["order"][f_key], list):
+                                if not any(x == target_tag or norm(x) == norm(target_tag) for x in cfg["order"][f_key]):
+                                    cfg["order"][f_key].append(target_tag)
+
+                    save_config(cfg)
+
+                self.send_json({"status": "ok", "new_playlist_name": target_playlist_name})
+                return
+            except Exception as e:
+                self.send_json({"status": "error", "message": str(e)}, 500)
+                return
+
+        if clean_path == "/api/delete_playlist":
+            try:
+                content_length = int(self.headers.get('Content-Length', 0))
+                body = self.rfile.read(content_length)
+                req = json.loads(body.decode('utf-8'))
+                folder = req.get('folder', '').strip().lstrip('/\\')
+                playlist_name = req.get('playlist_name', '').strip()
+
+                if folder.startswith("library/"):
+                    folder = folder[8:]
+
+                if not folder or not playlist_name:
+                    self.send_json({"status": "error", "message": "Folder and playlist_name are required"}, 400)
+                    return
+
+                target_dir = os.path.abspath(os.path.join(LIBRARY_DIR, folder, playlist_name))
+                if not is_safe_library_path(target_dir):
+                    self.send_json({"status": "error", "message": "Access denied"}, 403)
+                    return
+
+                cat_dir = os.path.abspath(os.path.join(LIBRARY_DIR, folder))
+                if target_dir == os.path.abspath(LIBRARY_DIR) or target_dir == cat_dir:
+                    self.send_json({"status": "error", "message": "Cannot delete root library or category directory"}, 400)
+                    return
+
+                actual_dir = find_existing_file_variant(target_dir)
+                if not actual_dir or not os.path.exists(actual_dir) or not os.path.isdir(actual_dir):
+                    self.send_json({"status": "error", "message": f"Плейлист не найден: {target_dir}"}, 404)
+                    return
+
+                playlist_name = os.path.basename(actual_dir)
+                shutil.rmtree(actual_dir)
+
+                with config_lock:
+                    cfg = load_config()
+                    durations = cfg.get("durations", {})
+                    durations_mtime = cfg.get("durations_mtime", {})
+
+                    prefix1 = f"/library/{folder}/{playlist_name}/"
+                    prefix2 = f"/library/{norm(folder)}/{norm(playlist_name)}/"
+
+                    for k in list(durations.keys()):
+                        if k.startswith(prefix1) or k.startswith(prefix2):
+                            durations.pop(k, None)
+
+                    for k in list(durations_mtime.keys()):
+                        if k.startswith(prefix1) or k.startswith(prefix2):
+                            durations_mtime.pop(k, None)
+
+                    old_pl_fav = norm_fav(f"{folder}/[PL]:{playlist_name}")
+                    old_track_prefix_fav = norm_fav(f"{folder}/{playlist_name}/")
+
+                    new_favs = []
+                    for f in cfg.get("favorites", []):
+                        nf = norm_fav(f)
+                        if nf == old_pl_fav or nf.startswith(old_track_prefix_fav):
+                            continue
+                        new_favs.append(f)
+                    cfg["favorites"] = new_favs
+
+                    if "order" in cfg and isinstance(cfg["order"], dict):
+                        pl_tag = f"[PL]:{playlist_name}"
+                        norm_pl_tag = norm(pl_tag)
+                        for f_key in [folder, norm(folder)]:
+                            if f_key in cfg["order"] and isinstance(cfg["order"][f_key], list):
+                                cfg["order"][f_key] = [x for x in cfg["order"][f_key] if x != pl_tag and norm(x) != norm_pl_tag]
+
+                    save_config(cfg)
+
+                self.send_json({"status": "ok"})
+                return
+            except Exception as e:
+                self.send_json({"status": "error", "message": str(e)}, 500)
                 return
 
         if clean_path == "/api/create_folder":
@@ -1330,29 +2690,17 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 data = json.loads(body.decode('utf-8'))
                 folder_name = (data.get('name') or '').strip().lstrip('/\\')
                 if not folder_name:
-                    self.send_response(400)
-                    self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.end_headers()
-                    self.wfile.write(b'{"status":"error","message":"Empty folder name"}')
+                    self.send_json({"status": "error", "message": "Empty folder name"}, 400)
                     return
                 target_p = os.path.abspath(os.path.join(LIBRARY_DIR, folder_name))
                 if not is_safe_library_path(target_p):
-                    self.send_response(403)
-                    self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.end_headers()
-                    self.wfile.write(b'{"status":"error","message":"Access denied"}')
+                    self.send_json({"status": "error", "message": "Access denied"}, 403)
                     return
                 os.makedirs(target_p, exist_ok=True)
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(b'{"status":"ok"}')
+                self.send_json({"status": "ok"})
                 return
             except Exception as e:
-                self.send_response(500)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(json.dumps({"status": "error", "message": str(e)}).encode('utf-8'))
+                self.send_json({"status": "error", "message": str(e)}, 500)
                 return
 
         if clean_path == "/api/upload":
@@ -1362,27 +2710,28 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 folder = params.get('folder', [''])[0].strip().lstrip('/\\')
                 filename = params.get('filename', [''])[0].strip()
                 filename = os.path.basename(filename)
+                overwrite = params.get('overwrite', ['0'])[0] == '1'
 
                 if not folder or not filename:
-                    self.send_response(400)
-                    self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.end_headers()
-                    self.wfile.write(b'{"status":"error","message":"No folder or filename"}')
+                    self.send_json({"status": "error", "message": "No folder or filename"}, 400)
                     return
 
                 target_dir = os.path.abspath(os.path.join(LIBRARY_DIR, folder))
                 target_file = os.path.abspath(os.path.join(target_dir, filename))
                 if not is_safe_library_path(target_dir) or not is_safe_library_path(target_file):
-                    self.send_response(403)
-                    self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.end_headers()
-                    self.wfile.write(b'{"status":"error","message":"Access denied"}')
+                    self.send_json({"status": "error", "message": "Access denied"}, 403)
+                    return
+
+                existing_variant = find_existing_file_variant(target_file)
+                if existing_variant and not overwrite:
+                    self.send_json({"status": "conflict", "message": "Файл уже существует"}, 409)
                     return
 
                 os.makedirs(target_dir, exist_ok=True)
                 content_length = int(self.headers.get('Content-Length', 0))
 
-                with open(target_file, 'wb') as f:
+                write_target = existing_variant if (existing_variant and overwrite) else target_file
+                with open(write_target, 'wb') as f:
                     remaining = content_length
                     while remaining > 0:
                         chunk = self.rfile.read(min(remaining, 65536))
@@ -1391,34 +2740,66 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                         f.write(chunk)
                         remaining -= len(chunk)
 
+                with config_lock:
+                    cfg = load_config()
+                    raw_key = f"/library/{folder}/{filename}"
+                    norm_key = f"/library/{norm(folder)}/{norm(filename)}"
+                    cfg.get("durations", {}).pop(raw_key, None)
+                    cfg.get("durations", {}).pop(norm_key, None)
+                    cfg.get("durations_mtime", {}).pop(raw_key, None)
+                    cfg.get("durations_mtime", {}).pop(norm_key, None)
+                    save_config(cfg)
+
                 threading.Thread(target=run_duration_scanner, daemon=True).start()
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(b'{"status":"ok"}')
+                self.send_json({"status": "ok"})
                 return
             except Exception as e:
-                self.send_response(500)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(json.dumps({"status": "error", "message": str(e)}).encode('utf-8'))
+                self.send_json({"status": "error", "message": str(e)}, 500)
                 return
 
         if clean_path == "/api/open_folder":
-            open_folder_in_os(LIBRARY_DIR)
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.end_headers()
-            self.wfile.write(b'{"status":"ok"}')
+            query = urllib.parse.urlparse(self.path).query
+            target_type = urllib.parse.parse_qs(query).get('target', ['library'])[0]
+            if target_type == "bin":
+                open_folder_in_os(TOOLS_DIR)
+            else:
+                open_folder_in_os(LIBRARY_DIR)
+            self.send_json({"status": "ok"})
+            return
+
+        if clean_path == "/api/playback_state":
+            global RUNTIME_PLAYBACK_STATE
+            try:
+                content_length = int(self.headers.get('Content-Length', 0))
+                body = self.rfile.read(content_length)
+                data = json.loads(body.decode('utf-8'))
+                if isinstance(data, dict):
+                    req_boot_id = data.get("boot_id")
+                    if not req_boot_id or req_boot_id == SERVER_BOOT_ID:
+                        with playback_state_lock:
+                            RUNTIME_PLAYBACK_STATE = data.get("state", {})
+                self.send_json({"status": "ok"})
+            except Exception as e:
+                self.send_json({"error": str(e)}, 500)
             return
 
         if clean_path == "/api/shutdown":
+            with playback_state_lock:
+                RUNTIME_PLAYBACK_STATE.clear()
+            body = b'{"status":"shutting_down"}'
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection", "close")
+            self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
-            self.wfile.write(b'{"status":"shutting_down"}')
+            try:
+                self.wfile.write(body)
+                self.wfile.flush()
+            except Exception:
+                pass
             def delayed_exit():
-                time.sleep(0.5)
+                time.sleep(0.3)
                 os._exit(0)
             threading.Thread(target=delayed_exit, daemon=True).start()
             return
@@ -1432,17 +2813,10 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                     cur_cfg = load_config()
                     cur_cfg.update(new_cfg)
                     save_config(cur_cfg)
-                resp = json.dumps({"status": "ok"}).encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(resp)
+                self.send_json({"status": "ok"})
                 return
             except Exception as e:
-                self.send_response(500)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(json.dumps({"status": "error", "message": str(e)}).encode("utf-8"))
+                self.send_json({"status": "error", "message": str(e)}, 500)
                 return
 
         self.send_error(404, f"API endpoint not found: {clean_path}")
@@ -1472,7 +2846,7 @@ def run_server():
     if not server:
         raise RuntimeError("Не удалось занять свободный порт")
 
-    print(f"Сервер запущен: http://127.0.0.1:{PORT}")
+    print(f"Dynamic Soundboard v{APP_VERSION} запущен: http://127.0.0.1:{PORT}")
     threading.Thread(target=run_duration_scanner, daemon=True).start()
     server.serve_forever()
 

@@ -25,26 +25,21 @@ jobs:
 
       - name: Build Executable with PyInstaller
         run: |
-          pyinstaller --noconfirm --onedir --console --name "SoundboardServer" server.py
+          pyinstaller --noconfirm --onedir --windowed --name "Dynamic Soundboard" --add-data "index.html;." --icon "icon.ico" server.py
 
       - name: Prepare Release Bundle
-        shell: bash
+        shell: pwsh
         run: |
-          # Копируем веб-интерфейс в папку билда
-          cp index.html dist/SoundboardServer/
-          mkdir -p dist/SoundboardServer/library
-          
-          # Скрипт запуска прямо рядом с exe
-          cat << 'BAT' > dist/SoundboardServer/Start.bat
-          @echo off
-          title Dynamic Soundboard
-          start "" "%~dp0SoundboardServer.exe"
-          timeout /t 2 >nul
-          start http://127.0.0.1:8000
-          BAT
+          Compress-Archive -Path "dist\Dynamic Soundboard\*" -DestinationPath "dist\DynamicSoundboard_Windows.zip" -Force
 
-      - name: Upload Windows Build Artifact
+      - name: Upload Windows Build Artifact (ZIP)
+        uses: actions/upload-artifact@v4
+        with:
+          name: DynamicSoundboard-Windows-ZIP
+          path: dist/DynamicSoundboard_Windows.zip
+
+      - name: Upload Windows Build Artifact (Directory)
         uses: actions/upload-artifact@v4
         with:
           name: DynamicSoundboard-Windows
-          path: dist/SoundboardServer
+          path: dist/Dynamic Soundboard

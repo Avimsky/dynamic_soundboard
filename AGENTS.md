@@ -1,157 +1,72 @@
-# AGENTS.md — Dynamic Soundboard Project Instructions
+# AGENTS.md — Dynamic Soundboard Development Guidelines
 
-## 1. Project Overview & Philosophy
+## 1. Project Overview & Architecture
 
-Dynamic Soundboard is a desktop audio mixing and soundboard utility designed for game masters (TTRPGs / D&D) and live streamers. It runs as a self-hosted local web application launched in the user's default web browser (http://127.0.0.1:8000 or next available port), packaged as a standalone native bundle without third-party frameworks.
+Dynamic Soundboard is a local desktop audio mixer for tabletop RPGs and streaming. It runs as a self-hosted local server (`http://127.0.0.1:8000` or next available port), packaged as a standalone native bundle via PyInstaller (`--onedir --windowed`).
 
-### Key Goals & Constraints
-
-- **Ultra-lightweight distribution:** Packaging must remain under 20–30 MB without bundled media.
-- **Zero remote dependencies:** No external database, npm, webpack, or frontend frameworks. All UI is native Vanilla JavaScript, HTML5, and CSS3.
-- **Strict User Data Isolation:** User music, cached binaries (ffmpeg, yt-dlp), and configurations live strictly in user space:
+### Core Constraints & Invariants
+- **Zero Remote Dependencies:** Pure Vanilla JavaScript, HTML5, CSS3, and Python 3.10+ standard library. No frameworks, npm, webpack, or databases.
+- **Single-File Frontend Mandate:** All HTML, CSS, and JS live strictly inside `index.html`. Never split into external asset files.
+- **Strict User Data Isolation:** User music, cached binaries (`ffmpeg`, `yt-dlp`), and settings live strictly in user space:
   - macOS: `~/Music/DynamicSoundboard/` (`library/`, `bin/`, `config.json`, `user_cookies.txt`)
   - Windows: `%USERPROFILE%\Music\DynamicSoundboard\` (`library\`, `bin\`, `config.json`, `user_cookies.txt`)
-- **Do not write state inside .app / dist/ bundles:** Read-only Gatekeeper restrictions on macOS prohibit writing runtime logs, media, or configs inside the compiled executable directory.
+  - **Never** write runtime logs, media, or configs inside `.app` or `dist/` bundles (Gatekeeper read-only restriction).
+- **Lightweight Distribution:** Bundled executable must remain under 20–30 MB without user audio.
 
 ---
 
-## 2. Technical Stack
-
-- **Backend:** Python 3.10+ using `http.server.ThreadingHTTPServer` (no Flask/FastAPI/Django).
-- **Frontend:** Vanilla HTML5, CSS3 (flexbox/grid layout), native Web Audio API (`AudioContext`, `GainNode`, `MediaElementAudioSourceNode`), and `HTMLAudioElement`.
-- **Packaging:** PyInstaller (`--onedir --windowed`).
-- **External CLI Tools:** `yt-dlp`, `ffmpeg`, `ffprobe` (downloaded on demand or discovered in system PATH).
-
----
-
-## 3. Core Architecture & Rules
+## 2. Technical Invariants
 
 ### Backend (`server.py`)
+- **Server:** Subclasses `ThreadingHTTPServer` and `SimpleHTTPRequestHandler`.
+- **Port Binding:** Dynamically binds ports 8000–8024 with `SO_REUSEADDR` (and `SO_REUSEPORT` where applicable) to prevent `TIME_WAIT` lockups.
+- **HTTP 206 Partial Content (Range Requests):** Must always be handled for audio files to support scrubbing without resetting playback to 0:00.
+- **Subprocesses:** On Windows, pass `creationflags=subprocess.CREATE_NO_WINDOW` to prevent terminal popups. On macOS, use `/usr/bin/open` to open folders.
+- **Headless Safety:** When windowed on Windows, redirect `sys.stdout` and `sys.stderr` to `os.devnull`.
 
-1. **Multi-threaded Server:** Subclasses `ThreadingHTTPServer` and `SimpleHTTPRequestHandler`.
-2. **Dynamic Port Binding:** Ports bind starting at 8000 up to 8024 with socket options `SO_REUSEADDR` (and `SO_REUSEPORT` where applicable) to prevent `TIME_WAIT` port lockups.
-3. **HTTP 206 Partial Content (HTTP Range):** Must always be handled for audio files to support scrubbing without resetting to byte 0.
-4. **Subprocess Execution:**
-   - On Windows, always pass `creationflags=subprocess.CREATE_NO_WINDOW` when calling CLI utilities (`yt-dlp`, `ffmpeg`, `open`, etc.) to prevent popping black console windows over the GUI.
-   - On macOS, use `subprocess.Popen(["/usr/bin/open", path])` for opening directories.
-5. **Headless / Windowed Redirection:** In windowed mode on Windows, `sys.stdout` and `sys.stderr` can be `None`. Ensure safety via redirects to `os.devnull` on startup.
-
-### Frontend (`index.html`)
-
-1. **Single-File Mandate:** All CSS and JavaScript remain inside `index.html`. Do not split into external `.css` or `.js` files.
-2. **Audio Pipeline:**
-   - Each deck maintains an HTML5 `<audio>` element routed into a dedicated Web Audio `GainNode` for individual channel volume, which then feeds into a `masterGain` node.
-   - **Crossfades:** 2.0-second linear ramps between pairs (A ⇄ B, A ⇄ C, B ⇄ C).
-   - **Fade In/Out:** Track transitions use `FADE = 1.5s` linear ramps.
-3. **Background Tab Preservation:**
-   - Track switching and autoplay logic must rely on native `audio.onended` callbacks. Never rely on `setInterval` or `setTimeout` for audio playback scheduling, as modern browsers throttle timers in background tabs.
-   - When tearing down an active track, always detach the callback first (`oldAudio.onended = null;`) to avoid double-skip race conditions.
+### Frontend & Audio Engine (`index.html`)
+- **Audio Pipeline:** Each deck routes an HTML5 `<audio>` element through a dedicated Web Audio `GainNode` into `masterGain` and `audioCtx.destination`. Crossfades: 2.0s linear ramps; track fade-in/out: 1.5s linear ramps.
+- **Background Tab Preservation:** Track switching and autoplay must use native `audio.onended` callbacks. **Never** use `setInterval` or `setTimeout` for audio scheduling (browsers throttle timers in background tabs).
+- **Teardown Safety:** Always detach callbacks first (`oldAudio.onended = null;`) before stopping or switching tracks to prevent race conditions.
+- **4 Decks:** Color-coded: Deck 1/A (Blue `#3b82f6`), Deck 2/B (Orange `#f97316`), Deck 3/C (Green `#10b981`), Deck 4/D (Purple `#a855f7`). Responsive grid: 4 columns on large screens, snaps to 2x2 grid below 1300px.
+- **Cue Mode (⌥ Option / Alt + Click):** Loads track to deck, stops active playback, seeks to 0:00, sets paused state with zero volume; plays immediately on ▶.
 
 ---
 
-## 4. Feature Specifications
+## 3. Codebase Navigation Map
 
-### 4-Deck Layout
+Use this map to target specific line ranges with `view_file` or `replace_file_content` instead of inspecting full files:
 
-- **Decks A, B, C, D:** Color-coded:
-  - Deck A: Blue (`#3b82f6`)
-  - Deck B: Orange (`#f97316`)
-  - Deck C: Green (`#10b981`)
-  - Deck D: Purple (`#a855f7`)
-- **Responsive Grid:** High-res screens display a 4-column row. Below 1300px or in split-window mode, the decks snap into a compact 2x2 grid.
+### `server.py` (~2,160 lines)
+- **Lines 1–95:** Imports, system paths, user space constants (`LIBRARY_DIR`, `BIN_DIR`, `CONFIG_PATH`), `APP_VERSION`.
+- **Lines 96–265:** Path security (`is_safe_library_path`), binary discovery (`find_ffmpeg`, `find_ytdlp`, `find_ffprobe`).
+- **Lines 266–744:** Tool installer/updater (`run_tools_installer`, `check_tools_updates`, error humanizer).
+- **Lines 745–955:** YouTube download worker (`execute_download_task`), cookie handling.
+- **Lines 956–1057:** Config management (`load_config`, `save_config`).
+- **Lines 1058–1398:** Audio duration probe (`ffprobe`), library and playlist scanning (`get_library_data`).
+- **Lines 1399–2115:** `MultiDeckServer` handler: API endpoints (`/api/...`), HTTP 206 Range streaming.
+- **Lines 2116–end:** Dynamic port binding (`run_server`) and browser launcher (`open_browser`).
 
-### Cue Mode (Preload)
-
-- **Standard Click:** Immediately routes track to selected deck and triggers playback with fade-in.
-- **Cue Click (⌥ Option on macOS / Alt on Windows):**
-  - Sends track to the deck.
-  - Stops any currently playing audio.
-  - Seeks to position 0:00.
-  - Sets playback state to paused (`isPaused = true`).
-  - Sets the deck button to ▶ (Play) with zero output volume.
-  - Audio triggers instantly when ▶ is pressed by the user.
-
-### Playlists & Subfolders
-
-- Any subfolder within a library category is treated as an autonomous playlist.
-- Clicking deck buttons (A-D) on a playlist card shuffles the tracks and enables Auto mode.
-- Clicking the playlist card body opens a modal track-list inspection dialog with track durations and individual deck buttons.
-
-### YouTube & Authentication Architecture
-
-YouTube downloads support 3 distinct operational modes without silent fallback:
-
-1. **No Cookies (Default):** Direct call to `yt-dlp` for unrestricted public audio.
-2. **Browser Cookies:** Passes `--cookies-from-browser <browser>` (`chrome`, `firefox`, `safari`, `edge`, `opera`, `brave`).
-3. **File-based Cookies:**
-   - User uploads `cookies.txt` via UI button into `~/Music/DynamicSoundboard/user_cookies.txt`.
-   - `server.py` passes `--cookies ~/Music/DynamicSoundboard/user_cookies.txt`.
-   - If not present when selected, return an explicit error prompt instructing the user to upload it.
+### `index.html` (~5,640 lines)
+- **Lines 1–1855:** `<style>`: Deck styling, dark D&D theme, responsive grid, modal dialogs, faders, crests.
+- **Lines 1856–2357:** HTML Structure: 4 Deck boxes, Master controls, Library panel, Playlist modals, Download modal.
+- **Lines 2358–3000:** `<script>`: Web Audio initialization, GainNodes, Volume sliders, Crossfader logic.
+- **Lines 3001–4100:** Library UI rendering, Playlist inspection modal, Search, Favorites, Drag-and-drop.
+- **Lines 4101–4600:** Core playback engine: Track loading, Cue mode, Auto-advance (`onended`), Deck swapping.
+- **Lines 4601–4950:** Keyboard shortcuts (1-4 for play/pause, Q/W/E crossfades, Alt+1..4 mute) and Server shutdown.
+- **Lines 4951–end:** YouTube download modal controller, Cookie upload handler, Background task polling.
 
 ---
 
-## 5. Build & Release Runbooks
+## 4. Rules for AI Agents Editing This Repository
 
-### macOS Build Runbook (`.dmg`)
-
-Workspace directory: `/Users/edya/separated/epic_audio`
-
-```bash
-cd /Users/edya/separated/epic_audio
-
-# 1. Terminate existing instances and purge artifacts
-killall Python python3 2>/dev/null || true
-rm -rf build dist dmg_staging __pycache__ DynamicSoundboard.dmg "Dynamic Soundboard.spec" *.bak
-
-# 2. Compile standalone bundle via PyInstaller
-pyinstaller --noconfirm --onedir --windowed \
-  --name "Dynamic Soundboard" \
-  --add-data "index.html:." \
-  --icon "app_icon.icns" \
-  server.py
-
-# 3. Package DMG with Applications symlink & volume icon
-./make_dmg.sh
-
-# 4. Clean build caches while retaining DMG
-rm -rf build dmg_staging __pycache__ "Dynamic Soundboard.spec"
-ls -lh DynamicSoundboard.dmg
-```
-
-> **Gatekeeper Notice for Distribution:** Unsigned macOS bundles require users to open the app via Right-click → Open on first run.
-
-### Windows Build Runbook (`.zip`)
-
-Workspace directory: `C:\Projects\DynamicSoundboard`
-
-```powershell
-Set-Location "C:\Projects\DynamicSoundboard"
-
-# 1. Terminate running processes and clean build tree
-Stop-Process -Name "Dynamic Soundboard", "python" -Force -ErrorAction SilentlyContinue
-Remove-Item -Recurse -Force build, dist, *.spec, *.bak, DynamicSoundboard_Windows.zip -ErrorAction SilentlyContinue
-
-# 2. Compile .exe with PyInstaller
-pyinstaller --noconfirm --onedir --windowed `
-  --name "Dynamic Soundboard" `
-  --add-data "index.html;." `
-  --icon "icon.ico" `
-  server.py
-
-# 3. Compress portable release folder
-Compress-Archive -Path "dist\Dynamic Soundboard\*" -DestinationPath "DynamicSoundboard_Windows.zip" -Force
-
-# 4. Clean temporary build objects
-Remove-Item -Recurse -Force build, *.spec -ErrorAction SilentlyContinue
-Get-Item DynamicSoundboard_Windows.zip
-```
-
----
-
-## 6. Rules for AI Agents Editing This Repository
-
-1. **Never split `index.html` into separate asset files.** Maintain all JS and CSS inline.
-2. **Never change the config location away from `~/Music/DynamicSoundboard/`.**
-3. **Always preserve HTTP Range (206) handling in `server.py` during refactors.**
-4. **Preserve `onended` event transitions;** do not substitute browser timers for audio loop/transition events.
-5. **Always test or run syntax checks (`python3 -m py_compile server.py`) after modifying the backend.**
+1. **Token Efficiency:** Never dump or read entire `index.html` or `server.py` files. Use the Codebase Navigation Map to view and edit targeted line ranges (50–150 lines).
+2. **Never Split `index.html`:** Keep all CSS and JavaScript inline.
+3. **Preserve User Data Path:** Never redirect storage away from `~/Music/DynamicSoundboard/`.
+4. **Preserve Audio Invariants:** Always preserve HTTP Range (206) in `server.py` and native `audio.onended` in `index.html`.
+5. **Syntax Verification:** Always verify backend syntax (`python3 -m py_compile server.py`) after making modifications.
+6. **Testing & Development Builds (Like local-vtt):**
+   - Active development is tested via `python3 server.py`.
+   - When asked to compile/build the app for testing without DMG, run `./build_app.sh`. It compiles the standalone app into `dist/Dynamic Soundboard.app` in ~3–4 seconds, runnable directly from the folder (`open "dist/Dynamic Soundboard.app"`).
+   - Do NOT package release disk images (`.dmg` / `.zip`) unless explicitly asked to create a release installer.
+7. **Packaging & Releases (.dmg / .zip):** When explicitly asked to package a release installer, follow `.agents/skills/release-and-build/SKILL.md` (`./make_dmg.sh`), bump SemVer (+0.0.1), and synchronize `APP_VERSION` across `server.py`, `index.html`, and `make_dmg.sh`.
