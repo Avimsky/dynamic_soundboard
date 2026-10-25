@@ -31,6 +31,7 @@ import unicodedata
 import re
 import uuid
 import signal
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -94,11 +95,17 @@ if not os.path.exists(CONFIG_FILE) and os.path.exists(OLD_CONFIG_FILE):
 
 config_lock = threading.RLock()
 
-def is_safe_library_path(target_path, base_dir=LIBRARY_DIR):
+def is_safe_library_path(target_path, base_dir=LIBRARY_DIR, allow_base=True):
     try:
-        target_abs = os.path.abspath(target_path)
-        base_abs = os.path.abspath(base_dir)
-        return os.path.commonpath([target_abs, base_abs]) == base_abs
+        if not target_path:
+            return False
+        target_resolved = Path(target_path).resolve()
+        base_resolved = Path(base_dir).resolve()
+        if not target_resolved.is_relative_to(base_resolved):
+            return False
+        if not allow_base and target_resolved == base_resolved:
+            return False
+        return True
     except Exception:
         return False
 
@@ -432,6 +439,15 @@ def run_tools_health_check():
 
     return report
 
+def get_secure_ssl_context():
+    ctx = ssl.create_default_context()
+    try:
+        import certifi
+        ctx.load_verify_locations(cafile=certifi.where())
+    except Exception:
+        pass
+    return ctx
+
 def check_tools_updates():
     ytdl_p = find_ytdlp()
     curr_ver = get_binary_version(ytdl_p) if ytdl_p else ""
@@ -444,15 +460,9 @@ def check_tools_updates():
             "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest",
             headers={"User-Agent": "DynamicSoundboard", "Accept": "application/vnd.github.v3+json"}
         )
-        ctx = ssl.create_default_context()
-        try:
-            with urllib.request.urlopen(req, context=ctx, timeout=6) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-        except Exception:
-            ctx.check_hostname = False
-            ctx.verify_mode = ssl.CERT_NONE
-            with urllib.request.urlopen(req, context=ctx, timeout=6) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
+        ctx = get_secure_ssl_context()
+        with urllib.request.urlopen(req, context=ctx, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
 
         latest_ytdl = data.get("tag_name", "").strip()
         if latest_ytdl and curr_ver:
@@ -490,18 +500,22 @@ def run_tools_installer(force=False):
         with tools_lock:
             TOOLS_INSTALL_STATE["message"] = f"Загрузка {label}..."
         req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'})
-        ctx = ssl.create_default_context()
+        ctx = get_secure_ssl_context()
         tmp_path = f"{target_path}.tmp"
         try:
-            with urllib.request.urlopen(req, timeout=120) as resp, open(tmp_path, 'wb') as out_f:
-                shutil.copyfileobj(resp, out_f, length=64 * 1024)
-            os.replace(tmp_path, target_path)
-        except Exception:
-            ctx.check_hostname = False
-            ctx.verify_mode = ssl.CERT_NONE
             with urllib.request.urlopen(req, context=ctx, timeout=120) as resp, open(tmp_path, 'wb') as out_f:
                 shutil.copyfileobj(resp, out_f, length=64 * 1024)
             os.replace(tmp_path, target_path)
+        except ssl.SSLError as ssl_err:
+            if os.path.exists(tmp_path):
+                try: os.remove(tmp_path)
+                except Exception: pass
+            raise RuntimeError(f"Ошибка проверки SSL-сертификата при загрузке {label}: {ssl_err}. Соединение отклонено из соображений безопасности.")
+        except Exception:
+            if os.path.exists(tmp_path):
+                try: os.remove(tmp_path)
+                except Exception: pass
+            raise
 
     def extract_gz_or_zip(archive_path, target_bin, expected_member_name=None):
         tmp_target = f"{target_bin}.extract.tmp"
@@ -2689,11 +2703,11 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 body = self.rfile.read(content_length)
                 data = json.loads(body.decode('utf-8'))
                 folder_name = (data.get('name') or '').strip().lstrip('/\\')
-                if not folder_name:
-                    self.send_json({"status": "error", "message": "Empty folder name"}, 400)
+                if not folder_name or folder_name in ('.', '..'):
+                    self.send_json({"status": "error", "message": "Invalid folder name"}, 400)
                     return
                 target_p = os.path.abspath(os.path.join(LIBRARY_DIR, folder_name))
-                if not is_safe_library_path(target_p):
+                if not is_safe_library_path(target_p, allow_base=False):
                     self.send_json({"status": "error", "message": "Access denied"}, 403)
                     return
                 os.makedirs(target_p, exist_ok=True)
@@ -2712,13 +2726,13 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 filename = os.path.basename(filename)
                 overwrite = params.get('overwrite', ['0'])[0] == '1'
 
-                if not folder or not filename:
+                if not folder or not filename or folder in ('.', '..') or filename in ('.', '..'):
                     self.send_json({"status": "error", "message": "No folder or filename"}, 400)
                     return
 
                 target_dir = os.path.abspath(os.path.join(LIBRARY_DIR, folder))
                 target_file = os.path.abspath(os.path.join(target_dir, filename))
-                if not is_safe_library_path(target_dir) or not is_safe_library_path(target_file):
+                if not is_safe_library_path(target_dir, allow_base=False) or not is_safe_library_path(target_file, allow_base=False):
                     self.send_json({"status": "error", "message": "Access denied"}, 403)
                     return
 
