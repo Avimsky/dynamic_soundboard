@@ -6,6 +6,9 @@ on:
     tags: [ 'v*' ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-windows:
     name: Build Windows (ZIP)
@@ -24,6 +27,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install pyinstaller
 
+      - name: Determine Version
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path 'server.py' -Pattern 'APP_VERSION\s*=\s*"([^"]+)"').Matches.Groups[1].Value
+          if (-not $ver) { $ver = "1.0.4" }
+          echo "APP_VERSION=$ver" >> $env:GITHUB_ENV
+
       - name: Build Executable with PyInstaller
         run: |
           pyinstaller --noconfirm --onedir --windowed --name "Dynamic Soundboard" --add-data "index.html;." --icon "icon.ico" server.py
@@ -31,17 +41,14 @@ jobs:
       - name: Prepare Release Bundle
         shell: pwsh
         run: |
-          $ver = (Select-String -Path 'server.py' -Pattern 'APP_VERSION\s*=\s*"([^"]+)"').Matches.Groups[1].Value
-          if (-not $ver) { $ver = "1.0.4" }
           New-Item -ItemType Directory -Force -Path "dist" | Out-Null
-          Compress-Archive -Path "dist\Dynamic Soundboard\*" -DestinationPath "dist\DynamicSoundboard_Windows.zip" -Force
-          Copy-Item "dist\DynamicSoundboard_Windows.zip" -Destination "dist\DynamicSoundboard-$ver-Windows.zip" -Force
+          Compress-Archive -Path "dist\Dynamic Soundboard\*" -DestinationPath "dist\DynamicSoundboard-$($env:APP_VERSION)-Windows.zip" -Force
 
       - name: Upload Windows Build Artifact (ZIP)
         uses: actions/upload-artifact@v4
         with:
-          name: DynamicSoundboard-Windows-ZIP
-          path: dist/DynamicSoundboard_Windows.zip
+          name: DynamicSoundboard-${{ env.APP_VERSION }}-Windows-ZIP
+          path: dist/DynamicSoundboard-${{ env.APP_VERSION }}-Windows.zip
 
   build-macos:
     name: Build macOS (DMG)
@@ -60,6 +67,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install pyinstaller
 
+      - name: Determine Version
+        run: |
+          VER=$(grep 'APP_VERSION = ' server.py | head -n 1 | cut -d '"' -f 2)
+          if [ -z "$VER" ]; then VER="1.0.4"; fi
+          echo "APP_VERSION=$VER" >> $GITHUB_ENV
+
       - name: Build Standalone App
         run: |
           chmod +x build_app.sh make_dmg.sh
@@ -72,5 +85,40 @@ jobs:
       - name: Upload macOS DMG Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DynamicSoundboard-macOS-DMG
-          path: DynamicSoundboard*.dmg
+          name: DynamicSoundboard-${{ env.APP_VERSION }}-macOS-DMG
+          path: DynamicSoundboard-${{ env.APP_VERSION }}.dmg
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Download Windows Artifact
+        uses: actions/download-artifact@v4
+        with:
+          pattern: DynamicSoundboard-*-Windows-ZIP
+          merge-multiple: true
+          path: release_assets
+
+      - name: Download macOS Artifact
+        uses: actions/download-artifact@v4
+        with:
+          pattern: DynamicSoundboard-*-macOS-DMG
+          merge-multiple: true
+          path: release_assets
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Dynamic Soundboard ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          files: release_assets/*
+          draft: false
+          prerelease: false
+          generate_release_notes: true
