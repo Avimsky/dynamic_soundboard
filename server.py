@@ -35,7 +35,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "1.0.3"
+APP_VERSION = "1.0.4"
 __version__ = APP_VERSION
 PORT = 8000
 
@@ -1911,11 +1911,22 @@ def open_folder_in_os(path):
     target = os.path.abspath(os.path.expanduser(path))
     os.makedirs(target, exist_ok=True)
     if sys.platform == "darwin":
-        subprocess.Popen(["/usr/bin/open", target])
+        # Открываем только саму целевую папку и поднимаем Finder на передний план
+        subprocess.Popen(["/usr/bin/open", target], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            subprocess.Popen([
+                "/usr/bin/osascript",
+                "-e", 'tell application "Finder" to activate'
+            ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
     elif sys.platform == "win32":
-        os.startfile(target)
+        if hasattr(os, "startfile"):
+            os.startfile(target)
+        else:
+            subprocess.Popen(["explorer", target], **SUBPROCESS_KWARGS)
     elif sys.platform.startswith("linux"):
-        subprocess.Popen(["xdg-open", target])
+        subprocess.Popen(["xdg-open", target], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 class MultiDeckServer(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
@@ -2074,6 +2085,16 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
 
         if clean_path in ("/api/version", "/version"):
             self.send_json({"version": APP_VERSION, "app_name": "Dynamic Soundboard"})
+            return
+
+        if clean_path == "/api/open_folder":
+            query = urllib.parse.urlparse(self.path).query
+            target_type = urllib.parse.parse_qs(query).get('target', ['library'])[0]
+            if target_type == "bin":
+                open_folder_in_os(TOOLS_DIR)
+            else:
+                open_folder_in_os(LIBRARY_DIR)
+            self.send_json({"status": "ok"})
             return
 
         if clean_path == "/api/tools_status":

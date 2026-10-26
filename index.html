@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Dynamic Soundboard v1.0.3</title>
+    <title>Dynamic Soundboard v1.0.4</title>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800;900&family=Marcellus&display=swap');
 
@@ -54,13 +54,65 @@
             border-bottom: 2px solid #202232;
         }
 
-        .crossfade-bar {
+        .top-console-bar {
             max-width: 1400px;
             margin: 0 auto 10px auto;
             display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .master-panic-section {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+        .panic-btn {
+            padding: 5px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-family: var(--font-fantasy);
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            transition: all 0.15s ease;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+            user-select: none;
+        }
+        .panic-btn:active {
+            transform: translateY(1px);
+        }
+        .fade-all-btn {
+            background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+            border: 1px solid #475569;
+            color: #cbd5e1;
+        }
+        .fade-all-btn:hover {
+            background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+            color: #f1f5f9;
+            border-color: #94a3b8;
+            box-shadow: 0 0 10px rgba(148, 163, 184, 0.3);
+        }
+        .stop-all-btn {
+            background: linear-gradient(180deg, #450a0a 0%, #280707 100%);
+            border: 1px solid #991b1b;
+            color: #fca5a5;
+        }
+        .stop-all-btn:hover {
+            background: #b91c1c;
+            border-color: #ef4444;
+            color: #fff;
+            box-shadow: 0 0 12px rgba(239, 68, 68, 0.6);
+        }
+
+        .crossfade-bar {
+            display: flex;
             justify-content: center;
             align-items: center;
-            gap: 12px;
+            gap: 10px;
             flex-wrap: wrap;
         }
         .crossfade-label {
@@ -77,11 +129,11 @@
             background: linear-gradient(180deg, #1b1c2b 0%, #12131e 100%);
             border: 1px solid #383a54;
             color: #e2e8f0;
-            padding: 6px 14px;
+            padding: 5px 12px;
             border-radius: 6px;
             cursor: pointer;
             font-family: var(--font-fantasy);
-            font-size: 12px;
+            font-size: 11px;
             font-weight: 700;
             letter-spacing: 0.6px;
             display: inline-flex;
@@ -96,9 +148,13 @@
             box-shadow: 0 4px 14px rgba(0,0,0,0.6), 0 0 8px rgba(212, 175, 55, 0.25);
             color: #fff;
         }
+        .crossfade-btn:active {
+            transform: translateY(1px);
+        }
         .crossfade-btn.ab, .crossfade-btn.p12 { border-left: 3px solid var(--deck-1); border-right: 3px solid var(--deck-2); }
         .crossfade-btn.ac, .crossfade-btn.p13 { border-left: 3px solid var(--deck-1); border-right: 3px solid var(--deck-3); }
         .crossfade-btn.bc, .crossfade-btn.p23 { border-left: 3px solid var(--deck-2); border-right: 3px solid var(--deck-3); }
+        .crossfade-btn.cd, .crossfade-btn.p34 { border-left: 3px solid var(--deck-3); border-right: 3px solid var(--deck-4); }
 
         .decks-container {
             display: grid;
@@ -292,6 +348,59 @@
             white-space: nowrap;
         }
 
+        .live-deck-pill {
+            display: none;
+            font-family: var(--font-fantasy);
+            font-size: 9px;
+            font-weight: 900;
+            padding: 1px 6px;
+            border-radius: 4px;
+            letter-spacing: 0.8px;
+            flex-shrink: 0;
+            white-space: nowrap;
+            text-transform: uppercase;
+        }
+
+        .deck-box.is-playing .live-deck-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            animation: pulse-live 1.8s infinite ease-in-out;
+        }
+        @keyframes pulse-live {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.75; transform: scale(0.97); }
+        }
+        .deck-box[data-deck="1"].is-playing .live-deck-pill { background: rgba(59, 130, 246, 0.2); color: #93c5fd; border: 1px solid var(--deck-1); box-shadow: 0 0 8px rgba(59, 130, 246, 0.4); }
+        .deck-box[data-deck="2"].is-playing .live-deck-pill { background: rgba(249, 115, 22, 0.2); color: #fdba74; border: 1px solid var(--deck-2); box-shadow: 0 0 8px rgba(249, 115, 22, 0.4); }
+        .deck-box[data-deck="3"].is-playing .live-deck-pill { background: rgba(16, 185, 129, 0.2); color: #86efac; border: 1px solid var(--deck-3); box-shadow: 0 0 8px rgba(16, 185, 129, 0.4); }
+        .deck-box[data-deck="4"].is-playing .live-deck-pill { background: rgba(168, 85, 247, 0.2); color: #d8b4fe; border: 1px solid var(--deck-4); box-shadow: 0 0 8px rgba(168, 85, 247, 0.4); }
+
+        .deck-box.is-playing[data-deck="1"] { border-top: 4px solid var(--deck-1); box-shadow: 0 8px 24px rgba(0,0,0,0.7), 0 0 18px rgba(59, 130, 246, 0.35), inset 0 1px 0 rgba(59, 130, 246, 0.4); }
+        .deck-box.is-playing[data-deck="2"] { border-top: 4px solid var(--deck-2); box-shadow: 0 8px 24px rgba(0,0,0,0.7), 0 0 18px rgba(249, 115, 22, 0.35), inset 0 1px 0 rgba(249, 115, 22, 0.4); }
+        .deck-box.is-playing[data-deck="3"] { border-top: 4px solid var(--deck-3); box-shadow: 0 8px 24px rgba(0,0,0,0.7), 0 0 18px rgba(16, 185, 129, 0.35), inset 0 1px 0 rgba(16, 185, 129, 0.4); }
+        .deck-box.is-playing[data-deck="4"] { border-top: 4px solid var(--deck-4); box-shadow: 0 8px 24px rgba(0,0,0,0.7), 0 0 18px rgba(168, 85, 247, 0.35), inset 0 1px 0 rgba(168, 85, 247, 0.4); }
+
+        .deck-box.is-playing[data-deck="1"] .deck-crest { box-shadow: 0 0 12px rgba(59, 130, 246, 0.6); }
+        .deck-box.is-playing[data-deck="2"] .deck-crest { box-shadow: 0 0 12px rgba(249, 115, 22, 0.6); }
+        .deck-box.is-playing[data-deck="3"] .deck-crest { box-shadow: 0 0 12px rgba(16, 185, 129, 0.6); }
+        .deck-box.is-playing[data-deck="4"] .deck-crest { box-shadow: 0 0 12px rgba(168, 85, 247, 0.6); }
+
+        .deck-box.is-playing[data-deck="1"] .deck-btn.pause-btn { background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%) !important; border-color: #60a5fa !important; color: #fff !important; box-shadow: 0 0 12px rgba(59, 130, 246, 0.7); }
+        .deck-box.is-playing[data-deck="2"] .deck-btn.pause-btn { background: linear-gradient(180deg, #ea580c 0%, #c2410c 100%) !important; border-color: #fb923c !important; color: #fff !important; box-shadow: 0 0 12px rgba(249, 115, 22, 0.7); }
+        .deck-box.is-playing[data-deck="3"] .deck-btn.pause-btn { background: linear-gradient(180deg, #059669 0%, #047857 100%) !important; border-color: #34d399 !important; color: #fff !important; box-shadow: 0 0 12px rgba(16, 185, 129, 0.7); }
+        .deck-box.is-playing[data-deck="4"] .deck-btn.pause-btn { background: linear-gradient(180deg, #9333ea 0%, #7e22ce 100%) !important; border-color: #c084fc !important; color: #fff !important; box-shadow: 0 0 12px rgba(168, 85, 247, 0.7); }
+
+        .deck-box.is-paused {
+            border-style: solid;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+
+        .deck-box.is-muted {
+            border-top-color: #ef4444 !important;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.6), inset 0 1px 0 rgba(239, 68, 68, 0.3) !important;
+        }
+
         .deck-box.cue-active {
             border-color: var(--cue-gold) !important;
             box-shadow: 0 0 22px rgba(245, 158, 11, 0.45), inset 0 0 10px rgba(245, 158, 11, 0.15) !important;
@@ -333,16 +442,37 @@
         .progress-container {
             flex: 1 1 0%;
             min-width: 0;
-            height: 6px;
+            height: 7px;
             background: #1c1d2b;
-            border: 1px solid rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.08);
             border-radius: 4px;
             cursor: pointer;
             position: relative;
             overflow: hidden;
             box-shadow: inset 0 1px 3px rgba(0,0,0,0.8);
+            transition: height 0.15s ease, border-color 0.15s ease;
         }
-        .progress-fill { height: 100%; width: 0%; border-radius: 3px; transition: width 0.1s linear; }
+        .progress-container:hover {
+            height: 9px;
+            border-color: rgba(255, 255, 255, 0.25);
+        }
+        .progress-fill { height: 100%; width: 0%; border-radius: 3px; transition: width 0.1s linear; position: relative; }
+        .progress-fill::after {
+            content: '';
+            position: absolute;
+            right: 0;
+            top: 0;
+            bottom: 0;
+            width: 3px;
+            background: #fff;
+            box-shadow: 0 0 6px rgba(255, 255, 255, 0.9);
+            border-radius: 2px;
+            opacity: 0;
+            transition: opacity 0.15s;
+        }
+        .deck-box.is-playing .progress-fill::after {
+            opacity: 1;
+        }
         .fill-1, .fill-a { background: linear-gradient(90deg, #2563eb, #60a5fa); box-shadow: 0 0 8px rgba(59, 130, 246, 0.7); }
         .fill-2, .fill-b { background: linear-gradient(90deg, #ea580c, #fb923c); box-shadow: 0 0 8px rgba(249, 115, 22, 0.7); }
         .fill-3, .fill-c { background: linear-gradient(90deg, #059669, #34d399); box-shadow: 0 0 8px rgba(16, 185, 129, 0.7); }
@@ -415,13 +545,25 @@
         .fader-line input[type="range"] {
             -webkit-appearance: none;
             appearance: none;
-            width: 80px;
+            width: 76px;
             height: 5px;
             background: #232435;
             border-radius: 3px;
             outline: none;
             cursor: pointer;
             box-shadow: inset 0 1px 2px rgba(0,0,0,0.6);
+            flex-shrink: 0;
+            transition: background 0.1s ease;
+        }
+        .vol-percent {
+            font-family: var(--font-mono);
+            font-size: 10px;
+            font-weight: 700;
+            color: #94a3b8;
+            width: 28px;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+            user-select: none;
             flex-shrink: 0;
         }
         .fader-line input[type="range"]::-webkit-slider-thumb {
@@ -529,6 +671,10 @@
             border-color: #6366f1;
             color: #fff;
             transform: translateY(-1px);
+        }
+        .deck-btn:active {
+            transform: translateY(1px);
+            box-shadow: 0 1px 2px rgba(0,0,0,0.5);
         }
         .deck-btn.pause-btn {
             width: 32px;
@@ -682,15 +828,116 @@
             max-width: 1400px;
             margin: 0 auto 16px auto;
             display: flex;
-            justify-content: flex-end;
+            justify-content: space-between;
             align-items: center;
-            gap: 8px;
+            gap: 12px;
             font-family: var(--font-fantasy);
             font-size: 11px;
             color: #94a3b8;
             padding: 0 24px;
             letter-spacing: 0.4px;
             box-sizing: border-box;
+            flex-wrap: wrap;
+        }
+        .search-box {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: #141520;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            padding: 4px 10px;
+            width: 320px;
+            max-width: 100%;
+            transition: all 0.15s ease;
+            box-shadow: inset 0 1px 3px rgba(0,0,0,0.5);
+        }
+        .search-box:focus-within {
+            border-color: var(--dnd-gold);
+            box-shadow: 0 0 12px rgba(212, 175, 55, 0.35), inset 0 1px 3px rgba(0,0,0,0.6);
+            background: #191b29;
+        }
+        .search-icon {
+            font-size: 13px;
+            opacity: 0.7;
+            user-select: none;
+            flex-shrink: 0;
+        }
+        .search-input {
+            background: transparent;
+            border: none;
+            outline: none;
+            color: #f1f5f9;
+            font-family: var(--font-sans);
+            font-size: 12px;
+            width: 100%;
+            min-width: 0;
+        }
+        .search-input::placeholder {
+            color: #64748b;
+            font-size: 11px;
+        }
+        .search-clear-btn {
+            background: transparent;
+            border: none;
+            color: #94a3b8;
+            cursor: pointer;
+            font-size: 11px;
+            padding: 2px 4px;
+            border-radius: 4px;
+            transition: color 0.15s;
+            flex-shrink: 0;
+        }
+        .search-clear-btn:hover {
+            color: #f87171;
+        }
+        .search-count-badge {
+            background: rgba(212, 175, 55, 0.18);
+            border: 1px solid rgba(212, 175, 55, 0.4);
+            color: var(--dnd-gold-light);
+            font-family: var(--font-mono);
+            font-size: 10px;
+            font-weight: 700;
+            padding: 1px 5px;
+            border-radius: 4px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .sort-buttons-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+        .card-preview-btn {
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            background: rgba(13, 14, 20, 0.85);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #cbd5e1;
+            font-size: 13px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.15s;
+            outline: none;
+            padding: 0;
+            backdrop-filter: blur(2px);
+        }
+        .card-preview-btn:hover {
+            transform: scale(1.15);
+            background: rgba(255, 255, 255, 0.12);
+            border-color: rgba(255, 255, 255, 0.4);
+            color: #fff;
+        }
+        .card-preview-btn.preview-playing {
+            background: rgba(16, 185, 129, 0.25) !important;
+            border-color: #10b981 !important;
+            color: #86efac !important;
+            box-shadow: 0 0 10px rgba(16, 185, 129, 0.5);
+            animation: pulse-live 1.5s infinite ease-in-out;
         }
         .sort-btn {
             background: linear-gradient(180deg, #1b1c27 0%, #12131b 100%);
@@ -1904,11 +2151,19 @@
     </div>
 
     <div class="sticky-top-panel">
-        <div class="crossfade-bar">
-            <span class="crossfade-label">Кроссфейд (2с):</span>
-            <button class="crossfade-btn p12" onclick="crossfadePair('1', '2')" title="Плавное переключение между деками 1 и 2 [Shift+1 / Q]">⚡ 1 ⇄ 2</button>
-            <button class="crossfade-btn p13" onclick="crossfadePair('1', '3')" title="Плавное переключение между деками 1 и 3 [Shift+2 / W]">⚡ 1 ⇄ 3</button>
-            <button class="crossfade-btn p23" onclick="crossfadePair('2', '3')" title="Плавное переключение между деками 2 и 3 [Shift+3 / E]">⚡ 2 ⇄ 3</button>
+        <div class="top-console-bar">
+            <div class="crossfade-bar">
+                <span class="crossfade-label">Кроссфейд (2с):</span>
+                <button class="crossfade-btn p12" onclick="crossfadePair('1', '2')" title="Плавное переключение между деками 1 и 2 [Shift+1 или Q]">⚡ 1 ⇄ 2</button>
+                <button class="crossfade-btn p13" onclick="crossfadePair('1', '3')" title="Плавное переключение между деками 1 и 3 [Shift+2 или W]">⚡ 1 ⇄ 3</button>
+                <button class="crossfade-btn p23" onclick="crossfadePair('2', '3')" title="Плавное переключение между деками 2 и 3 [Shift+3 или E]">⚡ 2 ⇄ 3</button>
+                <button class="crossfade-btn p34" onclick="crossfadePair('3', '4')" title="Плавное переключение между деками 3 и 4 [Shift+4 или R]">⚡ 3 ⇄ 4</button>
+            </div>
+
+            <div class="master-panic-section">
+                <button class="panic-btn fade-all-btn" onclick="fadeOutAllDecks(2.0)" title="Плавный увод звука со всех дек за 2 секунды [Пробел]">⏳ Плавный увод [Пробел]</button>
+                <button class="panic-btn stop-all-btn" onclick="stopAllDecks()" title="Экстренная остановка воспроизведения на всех деках">■ Стоп всё</button>
+            </div>
         </div>
 
         <div class="decks-container">
@@ -1919,7 +2174,8 @@
                     <span class="deck-crest crest-1">1</span>
                     <span class="deck-drag-handle" title="Зажмите и перетащите на другую деку">⠿</span>
                     <span class="deck-title" id="deckTitle_1">Свободно</span>
-                    <span class="cue-deck-pill" id="cueBadge_1">✦ CUE READY ✦</span>
+                    <span class="live-deck-pill" id="liveBadge_1">● ИГРАЕТ</span>
+                    <span class="cue-deck-pill" id="cueBadge_1">✦ НА СТАРТЕ ✦</span>
                 </div>
                 <div class="progress-wrapper">
                     <span class="time-label" id="curTime_1">0:00</span>
@@ -1944,8 +2200,9 @@
                     </div>
                     <div class="deck-row-settings">
                         <div class="fader-line">
-                            <span class="vol-icon" id="volIcon_1" title="Заглушить / включить звук деки 1 (Mute) [Alt+1]" onclick="toggleMuteDeck('1')">🔊</span>
+                            <span class="vol-icon" id="volIcon_1" title="Заглушить / включить звук деки 1 [Alt+1]" onclick="toggleMuteDeck('1')">🔊</span>
                             <input type="range" id="volFader_1" min="0" max="1" step="0.01" value="0.8" oninput="changeDeckVol('1', this.value)">
+                            <span class="vol-percent" id="volPercent_1">80%</span>
                         </div>
                         <div class="folder-multiselect">
                             <div class="multiselect-header" onclick="toggleDropdown('1')">
@@ -1965,7 +2222,8 @@
                     <span class="deck-crest crest-2">2</span>
                     <span class="deck-drag-handle" title="Зажмите и перетащите на другую деку">⠿</span>
                     <span class="deck-title" id="deckTitle_2">Свободно</span>
-                    <span class="cue-deck-pill" id="cueBadge_2">✦ CUE READY ✦</span>
+                    <span class="live-deck-pill" id="liveBadge_2">● ИГРАЕТ</span>
+                    <span class="cue-deck-pill" id="cueBadge_2">✦ НА СТАРТЕ ✦</span>
                 </div>
                 <div class="progress-wrapper">
                     <span class="time-label" id="curTime_2">0:00</span>
@@ -1990,8 +2248,9 @@
                     </div>
                     <div class="deck-row-settings">
                         <div class="fader-line">
-                            <span class="vol-icon" id="volIcon_2" title="Заглушить / включить звук деки 2 (Mute) [Alt+2]" onclick="toggleMuteDeck('2')">🔊</span>
+                            <span class="vol-icon" id="volIcon_2" title="Заглушить / включить звук деки 2 [Alt+2]" onclick="toggleMuteDeck('2')">🔊</span>
                             <input type="range" id="volFader_2" min="0" max="1" step="0.01" value="0.5" oninput="changeDeckVol('2', this.value)">
+                            <span class="vol-percent" id="volPercent_2">50%</span>
                         </div>
                         <div class="folder-multiselect">
                             <div class="multiselect-header" onclick="toggleDropdown('2')">
@@ -2011,7 +2270,8 @@
                     <span class="deck-crest crest-3">3</span>
                     <span class="deck-drag-handle" title="Зажмите и перетащите на другую деку">⠿</span>
                     <span class="deck-title" id="deckTitle_3">Свободно</span>
-                    <span class="cue-deck-pill" id="cueBadge_3">✦ CUE READY ✦</span>
+                    <span class="live-deck-pill" id="liveBadge_3">● ИГРАЕТ</span>
+                    <span class="cue-deck-pill" id="cueBadge_3">✦ НА СТАРТЕ ✦</span>
                 </div>
                 <div class="progress-wrapper">
                     <span class="time-label" id="curTime_3">0:00</span>
@@ -2036,8 +2296,9 @@
                     </div>
                     <div class="deck-row-settings">
                         <div class="fader-line">
-                            <span class="vol-icon" id="volIcon_3" title="Заглушить / включить звук деки 3 (Mute) [Alt+3]" onclick="toggleMuteDeck('3')">🔊</span>
+                            <span class="vol-icon" id="volIcon_3" title="Заглушить / включить звук деки 3 [Alt+3]" onclick="toggleMuteDeck('3')">🔊</span>
                             <input type="range" id="volFader_3" min="0" max="1" step="0.01" value="0.4" oninput="changeDeckVol('3', this.value)">
+                            <span class="vol-percent" id="volPercent_3">40%</span>
                         </div>
                         <div class="folder-multiselect">
                             <div class="multiselect-header" onclick="toggleDropdown('3')">
@@ -2057,7 +2318,8 @@
                     <span class="deck-crest crest-4">4</span>
                     <span class="deck-drag-handle" title="Зажмите и перетащите на другую деку">⠿</span>
                     <span class="deck-title" id="deckTitle_4">Свободно</span>
-                    <span class="cue-deck-pill" id="cueBadge_4">✦ CUE READY ✦</span>
+                    <span class="live-deck-pill" id="liveBadge_4">● ИГРАЕТ</span>
+                    <span class="cue-deck-pill" id="cueBadge_4">✦ НА СТАРТЕ ✦</span>
                 </div>
                 <div class="progress-wrapper">
                     <span class="time-label" id="curTime_4">0:00</span>
@@ -2082,8 +2344,9 @@
                     </div>
                     <div class="deck-row-settings">
                         <div class="fader-line">
-                            <span class="vol-icon" id="volIcon_4" title="Заглушить / включить звук деки 4 (Mute) [Alt+4]" onclick="toggleMuteDeck('4')">🔊</span>
+                            <span class="vol-icon" id="volIcon_4" title="Заглушить / включить звук деки 4 [Alt+4]" onclick="toggleMuteDeck('4')">🔊</span>
                             <input type="range" id="volFader_4" min="0" max="1" step="0.01" value="0.7" oninput="changeDeckVol('4', this.value)">
+                            <span class="vol-percent" id="volPercent_4">70%</span>
                         </div>
                         <div class="folder-multiselect">
                             <div class="multiselect-header" onclick="toggleDropdown('4')">
@@ -2101,11 +2364,19 @@
     <div class="tabs-wrapper" id="tabContainer"></div>
 
     <div class="sort-bar">
-        <span>Сортировка:</span>
-        <button class="sort-btn" onclick="applySort('alpha-asc')">🔤 А → Я</button>
-        <button class="sort-btn" onclick="applySort('alpha-desc')">🔤 Я → А</button>
-        <button class="sort-btn" onclick="applySort('dur-asc')">⏱ Короткие</button>
-        <button class="sort-btn" onclick="applySort('dur-desc')">⏱ Длинные</button>
+        <div class="search-box">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="librarySearchInput" class="search-input" placeholder="Поиск треков... (нажмите / или ⌘F)" oninput="handleLibrarySearch(this.value)">
+            <button id="searchClearBtn" class="search-clear-btn" onclick="clearLibrarySearch()" title="Очистить поиск" style="display:none;">✕</button>
+            <span id="searchCountBadge" class="search-count-badge" style="display:none;"></span>
+        </div>
+        <div class="sort-buttons-group">
+            <span>Сортировка:</span>
+            <button class="sort-btn" onclick="applySort('alpha-asc')">🔤 А → Я</button>
+            <button class="sort-btn" onclick="applySort('alpha-desc')">🔤 Я → А</button>
+            <button class="sort-btn" onclick="applySort('dur-asc')">⏱ Короткие</button>
+            <button class="sort-btn" onclick="applySort('dur-desc')">⏱ Длинные</button>
+        </div>
     </div>
 
     <div class="content-area" id="contentArea"></div>
@@ -2164,10 +2435,10 @@
                             <option value="edge">🌊 Edge</option>
                             <option value="brave">🦁 Brave</option>
                             <option value="opera">🔴 Opera</option>
-                            <option value="file">📄 Свой cookies.txt</option>
+                            <option value="file">📄 Свой файл авторизации</option>
                         </select>
                         <input type="file" id="cookieFileInput" accept=".txt" style="display:none;" onchange="uploadCookieFile()">
-                        <button class="master-btn teal" id="uploadCookieBtn" onclick="document.getElementById('cookieFileInput').click()" style="display:none;" title="Выбрать файл cookies.txt">📂 Выбрать .txt</button>
+                        <button class="master-btn teal" id="uploadCookieBtn" onclick="document.getElementById('cookieFileInput').click()" style="display:none;" title="Выбрать файл авторизации">📂 Выбрать файл</button>
                     </div>
                 </div>
                 <div class="master-field-group">
@@ -2185,7 +2456,7 @@
                 <div class="master-card-header">
                     <span>⚙️</span>
                     <span>Инструменты</span>
-                    <span style="font-size: 11px; color: var(--dnd-gold); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.0.3</span>
+                    <span style="font-size: 11px; color: var(--dnd-gold); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.0.4</span>
                 </div>
                 <div class="master-field-group">
                     <span class="master-field-label">Действия</span>
@@ -2324,53 +2595,55 @@
     <div class="modal-overlay" id="guideModal" onclick="if(event.target === this) closeGuideModal()">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>📖 Dynamic Soundboard <span style="font-size: 13px; color: var(--dnd-gold); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(212,175,55,0.12); border: 1px solid var(--dnd-border); border-radius: 4px;">v1.0.3</span> — Пошаговое руководство</h2>
+                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--dnd-gold); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(212,175,55,0.12); border: 1px solid var(--dnd-border); border-radius: 4px;">v1.0.4</span></h2>
                 <button class="modal-close-btn" onclick="closeGuideModal()">✕</button>
             </div>
             <div class="modal-body">
                 <h3>1. Установка и запуск (macOS и Windows)</h3>
                 <ul>
-                    <li><b>macOS:</b> Смонтируйте <b>DynamicSoundboard.dmg</b> и перетащите в <b>Applications</b>. При первом запуске откройте через <b>Правый клик → Открыть (Open)</b>.</li>
-                    <li><b>Windows:</b> Распакуйте архив <b>.zip</b> целиком в любую папку и запустите <b>Dynamic Soundboard.exe</b>.</li>
-                    <li>Вся медиатека, бинарники и настройки хранятся в вашей папке <code>Музыка/DynamicSoundboard/</code>.</li>
+                    <li><b>macOS:</b> Откройте скачанный образ и перетащите приложение в папку <b>Программы</b>. При первом запуске откройте через <b>Правый клик → Открыть</b>.</li>
+                    <li><b>Windows:</b> Распакуйте архив целиком в любую папку и запустите исполняемый файл приложения.</li>
+                    <li>Вся медиатека, внешние модули и персональные настройки хранятся в вашей системной папке <code>Музыка/DynamicSoundboard/</code>.</li>
                 </ul>
 
                 <h3>2. Управление четырьмя деками (1, 2, 3, 4)</h3>
                 <ul>
                     <li>Кнопки <span class="kbd-tag">1</span> <span class="kbd-tag">2</span> <span class="kbd-tag">3</span> <span class="kbd-tag">4</span> отправляют трек в выбранный канал.</li>
                     <li><b>Дека 4:</b> независимый управляемый канал для спецэффектов, амбиента или диалогов.</li>
-                    <li><b>Кроссфейды вверху (2с):</b> переключают пары <span class="kbd-tag">⚡ 1 ⇄ 2</span>, <span class="kbd-tag">⚡ 1 ⇄ 3</span>, <span class="kbd-tag">⚡ 2 ⇄ 3</span>.</li>
+                    <li><b>Кроссфейды вверху (2 с):</b> быстрое плавное переключение между деками <span class="kbd-tag">⚡ 1 ⇄ 2</span>, <span class="kbd-tag">⚡ 1 ⇄ 3</span>, <span class="kbd-tag">⚡ 2 ⇄ 3</span>, <span class="kbd-tag">⚡ 3 ⇄ 4</span>.</li>
                     <li><span class="kbd-tag">⏮</span> и <span class="kbd-tag">⏭</span> — листают треки вперед и назад.</li>
                     <li><span class="kbd-tag">↺</span> — мгновенный сброс звучащего трека на начало (<code>0:00</code>).</li>
-                    <li><b>Перенос трека между деками (Drag & Drop):</b> зажмите заголовок активной деки (или значок <code>⠿</code>) и перетащите на любую другую деку. Исходная дека сразу остановится, а трек перенесётся на новую деку с сохранением настроенной громкости и точной секунды воспроизведения.</li>
+                    <li><b>Перенос трека между деками:</b> зажмите заголовок активной деки (или значок <code>⠿</code>) и перетащите на любую другую деку. Исходная дека сразу остановится, а трек перенесётся на новую деку с сохранением громкости и точной секунды воспроизведения. Также треки и плейлисты можно перетаскивать напрямую из библиотеки на любую деку.</li>
                 </ul>
 
-                <h3>3. Режим предзагрузки (Cue / Preload через ⌥ Option / Alt)</h3>
+                <h3>3. Режим готовности без звука (на старт через ⌥ или Alt)</h3>
                 <ul>
                     <li><b>Обычный клик</b> по номеру деки сразу запускает трек с плавным стартом.</li>
-                    <li><b>⌥ Option + Клик</b> (на Mac) или <b>Alt + Клик</b> (на Win) по кнопкам <span class="kbd-tag">1</span> <span class="kbd-tag">2</span> <span class="kbd-tag">3</span> <span class="kbd-tag">4</span> — <b>предзагружает трек на деку без звука</b> на позицию <code>0:00</code>.</li>
-                    <li>На деке загорается индикатор <b>CUE READY</b>, кнопка Play пульсирует янтарным цветом, а на карточке трека появляется пунктирная рамка и бейдж <b>CUE [Дека]</b>.</li>
-                    <li>При нажатии на <span class="kbd-tag">▶</span> или на кнопку кроссфейда (<span class="kbd-tag">⚡ 1 ⇄ 2</span>) трек вступает в игру, а индикация Cue сразу снимается.</li>
+                    <li><b>⌥ + Клик</b> (на Mac) или <b>Alt + Клик</b> (на Windows) по кнопкам <span class="kbd-tag">1</span> <span class="kbd-tag">2</span> <span class="kbd-tag">3</span> <span class="kbd-tag">4</span> — <b>переводит трек в режим готовности без звука</b> на позицию <code>0:00</code>.</li>
+                    <li>На деке загорается индикатор <b>НА СТАРТЕ</b>, кнопка запуска пульсирует янтарным цветом, а на карточке трека появляется пунктирная рамка и значок <b>НА СТАРТЕ [Дека]</b>.</li>
+                    <li>При нажатии на <span class="kbd-tag">▶</span> или на кнопку кроссфейда трек мгновенно вступает в игру, а статус готовности снимается.</li>
                 </ul>
 
-                <h3>4. Горячие клавиши (Хоткеи) и Mute</h3>
+                <h3>4. Горячие клавиши и управление звуком</h3>
                 <ul>
                     <li><span class="kbd-tag">1</span> <span class="kbd-tag">2</span> <span class="kbd-tag">3</span> <span class="kbd-tag">4</span> — <b>Воспроизведение / Пауза</b> соответствующей деки. Если дека свободна, сразу запускает первый трек.</li>
-                    <li><span class="kbd-tag">Пробел</span> (Space) — общая пауза всех звучащих дек или одновременный запуск всех дек, на которых стоят треки.</li>
+                    <li><span class="kbd-tag">Пробел</span> — <b>плавный увод звука</b> со всех дек за 2 секунды. При повторном нажатии мягко возобновляет звучание.</li>
                     <li><span class="kbd-tag">Shift + 1</span> (или <span class="kbd-tag">Q</span>) — плавный кроссфейд <span class="kbd-tag">⚡ 1 ⇄ 2</span>.</li>
                     <li><span class="kbd-tag">Shift + 2</span> (или <span class="kbd-tag">W</span>) — плавный кроссфейд <span class="kbd-tag">⚡ 1 ⇄ 3</span>.</li>
                     <li><span class="kbd-tag">Shift + 3</span> (или <span class="kbd-tag">E</span>) — плавный кроссфейд <span class="kbd-tag">⚡ 2 ⇄ 3</span>.</li>
-                    <li><b>Заглушить звук (Mute):</b> нажмите на значок динамика <span class="kbd-tag">🔊</span> на деке или используйте <span class="kbd-tag">⌥ Option + 1..4</span> (на Mac) / <span class="kbd-tag">Alt + 1..4</span> (на Windows). Повторный клик или нажатие восстанавливает прежний уровень громкости.</li>
-                    <li><b>Фоновое управление (Media Keys):</b> благодаря интеграции Media Session API мультимедийные клавиши вашей клавиатуры (Play/Pause, Next Track, Prev Track) управляют звуком даже когда браузер свернут или вкладка не активна!</li>
+                    <li><span class="kbd-tag">Shift + 4</span> (или <span class="kbd-tag">R</span>) — плавный кроссфейд <span class="kbd-tag">⚡ 3 ⇄ 4</span>.</li>
+                    <li><span class="kbd-tag">/</span> или <span class="kbd-tag">⌘F</span> / <span class="kbd-tag">Ctrl+F</span> — быстрый переход к строке поиска треков.</li>
+                    <li><b>Заглушение звука:</b> нажмите на значок динамика <span class="kbd-tag">🔊</span> на деке или используйте <span class="kbd-tag">⌥ + 1..4</span> (на Mac) / <span class="kbd-tag">Alt + 1..4</span> (на Windows). Повторный клик восстанавливает громкость.</li>
+                    <li><b>Фоновое управление:</b> мультимедийные клавиши клавиатуры (Воспроизведение/Пауза, Следующий/Предыдущий трек) управляют звуком даже когда браузер свернут или вкладка не активна.</li>
                 </ul>
 
-                <h3>5. Загрузка с YouTube и Яндекс.Музыки (Cookies)</h3>
+                <h3>5. Загрузка с сервисов (YouTube и Яндекс.Музыка)</h3>
                 <ul>
-                    <li>Если при первом запуске горит кнопка <b>⚙️ Установить софт</b> — нажмите её, приложение само скачает <code>yt-dlp</code> и <code>ffmpeg</code>.</li>
-                    <li><b>🎵 Яндекс.Музыка:</b> поддерживаются ссылки на треки, альбомы, плейлисты и дискографии артистов. Для загрузки обязательны куки с подпиской <b>Яндекс Плюс</b>.</li>
+                    <li>Если при первом запуске горит кнопка <b>⚙️ Установить компоненты</b> — нажмите её, приложение автоматически загрузит необходимые модули.</li>
+                    <li><b>🎵 Яндекс.Музыка:</b> поддерживаются ссылки на треки, альбомы, плейлисты и страницы артистов. Для загрузки необходима авторизация с активной подпиской <b>Яндекс Плюс</b>.</li>
                     <li><b>🟡 Яндекс.Браузер / Chrome / Safari / Edge / Firefox:</b> автоматически подтягивает авторизованную сессию из выбранного браузера.</li>
-                    <li><b>📄 Свой cookies.txt:</b> универсальный и 100% надёжный способ обхода любых блокировок через кнопку <b>📂 Выбрать .txt</b>.</li>
-                    <li>Нажмите ссылку <a href="javascript:void(0)" onclick="closeGuideModal(); openCookieGuideModal();" style="color: var(--dnd-gold); text-decoration: underline;">❓ Как получить куки?</a> в карточке загрузки для пошаговой инструкции.</li>
+                    <li><b>📄 Свой файл авторизации:</b> универсальный способ загрузки через кнопку <b>📂 Выбрать файл</b>.</li>
+                    <li>Нажмите ссылку <a href="javascript:void(0)" onclick="closeGuideModal(); openCookieGuideModal();" style="color: var(--dnd-gold); text-decoration: underline;">❓ Как настроить авторизацию?</a> в карточке загрузки для пошаговой инструкции.</li>
                 </ul>
 
                 <h3>6. Плейлисты, Избранное и организация медиатеки</h3>
@@ -2381,12 +2654,12 @@
                     <li>Кнопка <span class="kbd-tag">🗑</span> на карточке трека или в списке плейлиста позволяет безопасно удалить трек (и его обложку) из медиатеки с диска. Если трек сейчас звучит, он автоматически останавливается.</li>
                 </ul>
 
-                <h3>7. Управление утилитами и диагностика</h3>
+                <h3>7. Диагностика и управление компонентами</h3>
                 <ul>
-                    <li>Кнопка <span class="kbd-tag">🛠️ Утилиты</span> в панели действий открывает центр управления внешними компонентами (<b>yt-dlp</b> и <b>FFmpeg / FFprobe</b>).</li>
-                    <li><b>Проверить работоспособность:</b> запускает функциональную диагностику бинарников, прав доступа и тестовый синтез звука через аудио-движок FFmpeg.</li>
-                    <li><b>Проверить и обновить yt-dlp:</b> проверяет наличие обновлений на GitHub и обновляет загрузчик до актуальной версии.</li>
-                    <li><b>Переустановить начисто:</b> очищает старые файлы в папке <code>bin</code> и начисто скачивает свежие проверенные сборки.</li>
+                    <li>Кнопка <span class="kbd-tag">⚙️ Утилиты</span> в панели действий открывает центр проверки и управления внешними модулями (загрузчик и аудио-движок).</li>
+                    <li><b>Проверить работоспособность:</b> запускает функциональную диагностику модулей, прав доступа и тестовый синтез звука.</li>
+                    <li><b>Проверить и обновить:</b> проверяет наличие обновлений и обновляет загрузчик до актуальной версии.</li>
+                    <li><b>Переустановить начисто:</b> очищает старые файлы в системной папке и заново скачивает свежие проверенные компоненты.</li>
                 </ul>
             </div>
         </div>
@@ -2400,7 +2673,7 @@
             </div>
             <h3 style="margin: 0 0 10px 0; font-family: var(--font-title); color: #f8fafc; font-size: 19px; letter-spacing: 0.5px;">Закрыть приложение?</h3>
             <p style="margin: 0 0 20px 0; color: #94a3b8; font-size: 13px; line-height: 1.55;">
-                Сервер Soundboard будет выключен, все активные деки остановлены, а порт <span id="shutdownPortBadge" style="color: var(--dnd-gold); font-family: var(--font-mono); font-weight: 700;">8000</span> освобождён.
+                Сервер приложения будет выключен, все активные деки остановлены, а порт <span id="shutdownPortBadge" style="color: var(--dnd-gold); font-family: var(--font-mono); font-weight: 700;">8000</span> освобождён.
             </p>
             <div style="display: flex; gap: 10px; justify-content: center;">
                 <button class="action-btn" onclick="closeShutdownModal()" style="background: #334155; padding: 8px 22px; font-size: 13px;">Отмена [Esc]</button>
@@ -2413,39 +2686,35 @@
     <div class="modal-overlay" id="cookieGuideModal" onclick="if(event.target === this) closeCookieGuideModal()">
         <div class="modal-content" style="max-width: 640px;">
             <div class="modal-header">
-                <h2>🍪 Настройка куки: Яндекс.Музыка и YouTube</h2>
+                <h2>🍪 Авторизация: Яндекс.Музыка и YouTube</h2>
                 <button class="modal-close-btn" onclick="closeCookieGuideModal()">✕</button>
             </div>
             <div class="modal-body">
                 <div style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 6px; padding: 12px 14px; margin-bottom: 16px;">
-                    <div style="color: #fbbf24; font-weight: 700; margin-bottom: 4px; font-size: 13px;">⚠️ Почему для Яндекс.Музыки необходимы куки?</div>
+                    <div style="color: #fbbf24; font-weight: 700; margin-bottom: 4px; font-size: 13px;">⚠️ Почему для загрузки с Яндекс.Музыки необходима авторизация?</div>
                     <div style="color: #cbd5e1; font-size: 12px; line-height: 1.5;">
-                        Яндекс.Музыка отдаёт полные треки в качестве 320 kbps только пользователям с активной подпиской <b>Яндекс Плюс</b>. Без куки скачивается лишь 30-секундный ознакомительный фрагмент либо возникает ошибка доступа (403).
+                        Яндекс.Музыка отдаёт полные треки в качестве 320 kbps только пользователям с активной подпиской <b>Яндекс Плюс</b>. Без авторизации отдаётся лишь короткий ознакомительный фрагмент либо возникает ошибка доступа.
                     </div>
                 </div>
 
                 <h3>Способ 1: Прямой выбор браузера (Быстро)</h3>
                 <ul>
-                    <li>Если вы слушаете музыку в <b>Яндекс.Браузере</b>, выберите в списке <b>🟡 Яндекс.Браузер</b>.</li>
-                    <li>Также поддерживаются <b>Safari</b>, <b>Chrome</b>, <b>Firefox</b>, <b>Edge</b>, <b>Brave</b> и <b>Opera</b>.</li>
-                    <li><b>Важно:</b> убедитесь, что вы авторизованы на сайте <a href="https://music.yandex.ru" target="_blank" style="color: var(--dnd-gold); text-decoration: underline;">music.yandex.ru</a> в выбранном браузере под аккаунтом с Яндекс Плюс.</li>
-                    <li><i>Совет:</i> Если база данных куки окажется заблокирована открытым браузером, закройте вкладку с музыкой или используйте Способ 2.</li>
+                    <li>Если вы слушаете музыку в браузере, выберите его в выпадающем списке (поддерживаются <b>Яндекс.Браузер</b>, <b>Safari</b>, <b>Chrome</b>, <b>Firefox</b>, <b>Edge</b>, <b>Brave</b> и <b>Opera</b>).</li>
+                    <li><b>Важно:</b> убедитесь, что в выбранном браузере выполнен вход под вашей учётной записью с активной подпиской.</li>
+                    <li><i>Совет:</i> Если файл профиля заблокирован открытым браузером, закройте вкладку с музыкой или используйте Способ 2.</li>
                 </ul>
 
-                <h3>Способ 2: Файл cookies.txt (100% надёжность)</h3>
+                <h3>Способ 2: Файл авторизации (100% надёжность)</h3>
                 <ol style="margin-left: 18px; color: #cbd5e1; font-size: 12.5px; line-height: 1.6;">
-                    <li style="margin-bottom: 6px;">Установите проверенное браузерное расширение:
-                        <br>— <b>Get cookies.txt LOCALLY</b> (для Chrome / Edge / Яндекс.Браузера / Opera)
-                        <br>— или <b>Cookie-Editor</b> (для Firefox / Chrome / Edge).
-                    </li>
-                    <li style="margin-bottom: 6px;">Откройте сайт <b>music.yandex.ru</b> (или <b>youtube.com</b>) и убедитесь, что ваш аккаунт с Яндекс Плюс авторизован.</li>
+                    <li style="margin-bottom: 6px;">Установите проверенное браузерное расширение для экспорта файлов авторизации сессии (например, расширение экспорта текстовых файлов сессии).</li>
+                    <li style="margin-bottom: 6px;">Откройте сайт сервиса и убедитесь, что вход под вашей учётной записью выполнен.</li>
                     <li style="margin-bottom: 6px;">Нажмите на значок расширения в верхнем правом углу браузера.</li>
-                    <li style="margin-bottom: 6px;">Нажмите <b>Export</b> (или выберите формат <i>Netscape</i>) и сохраните файл <code>cookies.txt</code>.</li>
-                    <li>В Soundboard выберите в выпадающем списке <b>📄 Свой cookies.txt</b>, затем нажмите появившуюся кнопку <b>📂 Выбрать .txt</b> и укажите скачанный файл.</li>
+                    <li style="margin-bottom: 6px;">Экспортируйте текстовый файл авторизации на компьютер.</li>
+                    <li>В панели загрузки выберите пункт <b>📄 Свой файл авторизации</b>, нажмите кнопку <b>📂 Выбрать файл</b> и укажите сохранённый файл.</li>
                 </ol>
 
                 <div style="margin-top: 16px; padding: 10px 12px; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 6px; font-size: 12px; color: #a7f3d0;">
-                    ✓ Файл сохранится в папке медиатеки и будет автоматически использоваться для всех треков, альбомов и плейлистов!
+                    ✓ Файл сохранится в системной папке медиатеки и будет автоматически использоваться для всех последующих загрузок!
                 </div>
             </div>
         </div>
@@ -2758,10 +3027,14 @@
         }
         const { fadeIn: EQUAL_POWER_IN, fadeOut: EQUAL_POWER_OUT } = createEqualPowerCurves(64);
 
+        let masterVolume = 1.0;
+        let preMuteMasterVol = 1.0;
+
         function initAudio() {
             if (!audioCtx) {
                 audioCtx = new (window.AudioContext || window.webkitAudioContext)();
                 masterGain = audioCtx.createGain();
+                masterGain.gain.setValueAtTime(1.0, audioCtx.currentTime);
                 masterGain.connect(audioCtx.destination);
 
                 ALL_DECKS.forEach(d => {
@@ -2770,6 +3043,63 @@
                     decks[d].deckGain.gain.setValueAtTime(initVol, audioCtx.currentTime);
                     decks[d].deckGain.connect(masterGain);
                 });
+            }
+        }
+
+        function stopAllDecks() {
+            stopPreviewTrack();
+            ALL_DECKS.forEach(d => {
+                if (decks[d] && decks[d].isPlaying) {
+                    stopDeck(d);
+                }
+            });
+            showToast('■ Все деки остановлены', 2000);
+        }
+
+        function fadeOutAllDecks(duration = 2.0) {
+            initAudio();
+            stopPreviewTrack();
+            if (!masterGain || !audioCtx) {
+                stopAllDecks();
+                return;
+            }
+
+            const anyPlaying = ALL_DECKS.some(deckKey => {
+                const d = decks[deckKey];
+                return d.isPlaying && d.audio && !d.isPaused;
+            });
+
+            if (anyPlaying) {
+                const now = audioCtx.currentTime;
+                const curVal = masterGain.gain.value;
+                masterGain.gain.cancelScheduledValues(now);
+                masterGain.gain.setValueAtTime(curVal, now);
+                masterGain.gain.linearRampToValueAtTime(0.0001, now + duration);
+
+                showToast(`⏳ Плавный увод звука (${duration}с)...`, 2200);
+
+                setTimeout(() => {
+                    ALL_DECKS.forEach(d => {
+                        if (decks[d] && decks[d].isPlaying && !decks[d].isPaused) {
+                            pauseDeck(d);
+                        }
+                    });
+                    if (masterGain && audioCtx) {
+                        masterGain.gain.setValueAtTime(1.0, audioCtx.currentTime);
+                    }
+                }, duration * 1000 + 60);
+            } else {
+                const decksToResume = ALL_DECKS.filter(k => decks[k].isPlaying && decks[k].isPaused);
+                if (decksToResume.length > 0) {
+                    const now = audioCtx.currentTime;
+                    masterGain.gain.cancelScheduledValues(now);
+                    masterGain.gain.setValueAtTime(0.0001, now);
+                    decksToResume.forEach(k => togglePauseDeck(k));
+                    masterGain.gain.linearRampToValueAtTime(1.0, now + 1.2);
+                    showToast('▶ Плавное возобновление звука...', 1600);
+                } else {
+                    showToast('ℹ️ Нет активных дек для затухания', 1500);
+                }
             }
         }
 
@@ -3132,22 +3462,28 @@
                     const check = document.getElementById(`auto_${d}`);
                     if (check && cfg.autoplay !== undefined) check.checked = cfg.autoplay;
                     const fader = document.querySelector(`#deckBox_${d} input[type="range"]`);
-                    if (fader && cfg.volume !== undefined) {
-                        fader.value = cfg.volume;
-                        decks[d].preMuteVol = cfg.volume > 0.001 ? cfg.volume : (decks[d].preMuteVol || 0.8);
-                        const icon = document.getElementById(`volIcon_${d}`);
-                        if (icon) {
-                            if (cfg.volume <= 0.001) {
-                                icon.innerText = "🔇";
-                                icon.classList.add('muted');
-                                decks[d].isMuted = true;
-                            } else {
-                                icon.innerText = cfg.volume < 0.35 ? "🔉" : "🔊";
-                                icon.classList.remove('muted');
-                                decks[d].isMuted = false;
-                            }
+                    const volVal = (cfg.volume !== undefined) ? cfg.volume : (fader ? parseFloat(fader.value) : 0.8);
+                    if (fader) {
+                        fader.value = volVal;
+                        const pct = Math.round(volVal * 100);
+                        fader.style.background = `linear-gradient(90deg, var(--deck-${d}, var(--dnd-gold)) ${pct}%, #232435 ${pct}%)`;
+                    }
+                    const pctElem = document.getElementById(`volPercent_${d}`);
+                    if (pctElem) pctElem.textContent = `${Math.round(volVal * 100)}%`;
+                    decks[d].preMuteVol = volVal > 0.001 ? volVal : (decks[d].preMuteVol || 0.8);
+                    const icon = document.getElementById(`volIcon_${d}`);
+                    if (icon) {
+                        if (volVal <= 0.001) {
+                            icon.innerText = "🔇";
+                            icon.classList.add('muted');
+                            decks[d].isMuted = true;
+                        } else {
+                            icon.innerText = volVal < 0.35 ? "🔉" : "🔊";
+                            icon.classList.remove('muted');
+                            decks[d].isMuted = false;
                         }
                     }
+                    updateDeckVisuals(d);
                 });
 
                 currentBootId = libraryData.boot_id || null;
@@ -3334,13 +3670,21 @@
                 }
             }
 
-            if (d.isPlaying && d.isCue) {
-                box.classList.add('cue-active');
+            const isCueNow = Boolean(d.isPlaying && d.isCue);
+            const isPlayingNow = Boolean(d.isPlaying && !d.isPaused && !d.isCue);
+            const isPausedNow = Boolean(d.isPlaying && d.isPaused && !d.isCue);
+            const isMutedNow = Boolean(d.isMuted || (d.deckGain && d.deckGain.gain.value <= 0.001));
+
+            box.classList.toggle('cue-active', isCueNow);
+            box.classList.toggle('is-playing', isPlayingNow);
+            box.classList.toggle('is-paused', isPausedNow);
+            box.classList.toggle('is-muted', isMutedNow);
+
+            if (isCueNow) {
                 if (pauseBtn) pauseBtn.innerText = "▶";
             } else {
-                box.classList.remove('cue-active');
                 if (pauseBtn) {
-                    pauseBtn.innerText = (d.isPlaying && !d.isPaused) ? "❚❚" : "▶";
+                    pauseBtn.innerText = isPlayingNow ? "❚❚" : "▶";
                 }
             }
         }
@@ -3360,7 +3704,7 @@
                 if (decks[d].folder === item.folder && decks[d].file === item.file && decks[d].isPlaying) {
                     if (decks[d].isCue) {
                         playClass = `cue-in-${d}`;
-                        cueBadgeHtml = `<div class="card-cue-badge">CUE [${d}]</div>`;
+                        cueBadgeHtml = `<div class="card-cue-badge">НА СТАРТЕ [${d}]</div>`;
                     } else {
                         playClass = `playing-in-${d}`;
                     }
@@ -3424,15 +3768,16 @@
                     ${cueBadgeHtml}
                     <button class="fav-star-btn ${isFav ? 'active' : ''}" type="button" title="${isFav ? 'Открепить из избранного' : 'Закрепить сверху'}">★</button>
                     <div class="card-top-right">
+                        <button class="card-preview-btn" type="button" title="Быстрое предпрослушивание трека">🎧</button>
                         ${moveSelectHtml}
                         <button class="card-del-btn" type="button" title="Удалить трек из библиотеки">🗑</button>
                     </div>
                     <span class="card-cover-placeholder" style="${item.cover ? 'display:none;' : ''}">🎵</span>
                     <div class="deck-action-overlay">
-                        <button class="send-btn send-1" title="Дека 1 (⌥ Option: Cue)">1</button>
-                        <button class="send-btn send-2" title="Дека 2 (⌥ Option: Cue)">2</button>
-                        <button class="send-btn send-3" title="Дека 3 (⌥ Option: Cue)">3</button>
-                        <button class="send-btn send-4" title="Дека 4 (⌥ Option: Cue)">4</button>
+                        <button class="send-btn send-1" title="Дека 1 (⌥ или Alt: на старт)">1</button>
+                        <button class="send-btn send-2" title="Дека 2 (⌥ или Alt: на старт)">2</button>
+                        <button class="send-btn send-3" title="Дека 3 (⌥ или Alt: на старт)">3</button>
+                        <button class="send-btn send-4" title="Дека 4 (⌥ или Alt: на старт)">4</button>
                     </div>
                 </div>
                 <div class="card-info">
@@ -3459,6 +3804,20 @@
                 e.preventDefault();
                 toggleFavorite(item.folder, item.file, false);
             };
+
+            const prevBtn = card.querySelector('.card-preview-btn');
+            if (prevBtn) {
+                if (previewCurrentItem && previewCurrentItem.file === item.file && previewCurrentItem.folder === item.folder) {
+                    prevBtn.innerText = '⏹';
+                    prevBtn.classList.add('preview-playing');
+                    prevBtn.title = 'Остановить предпрослушивание';
+                }
+                prevBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    togglePreviewTrack(item.folder, item.file, item.title, prevBtn);
+                };
+            }
 
             const delBtn = card.querySelector('.card-del-btn');
             if (delBtn) {
@@ -3538,7 +3897,7 @@
                 if (deckPlaylists[d].active && deckPlaylists[d].title === item.title) {
                     if (decks[d].isCue) {
                         playClass = `cue-in-${d}`;
-                        cueBadgeHtml = `<div class="card-cue-badge">CUE [${d}]</div>`;
+                        cueBadgeHtml = `<div class="card-cue-badge">НА СТАРТЕ [${d}]</div>`;
                     } else {
                         playClass = `playing-in-${d}`;
                     }
@@ -3576,10 +3935,10 @@
                     </div>
                     <span class="card-cover-placeholder" style="${item.cover ? 'display:none;' : ''}">📁</span>
                     <div class="deck-action-overlay">
-                        <button class="send-btn send-1" title="Запустить микс в Деку 1 (⌥ Option: Cue)">1</button>
-                        <button class="send-btn send-2" title="Запустить микс в Деку 2 (⌥ Option: Cue)">2</button>
-                        <button class="send-btn send-3" title="Запустить микс в Деку 3 (⌥ Option: Cue)">3</button>
-                        <button class="send-btn send-4" title="Запустить микс в Деку 4 (⌥ Option: Cue)">4</button>
+                        <button class="send-btn send-1" title="Запустить микс в Деку 1 (⌥ или Alt: на старт)">1</button>
+                        <button class="send-btn send-2" title="Запустить микс в Деку 2 (⌥ или Alt: на старт)">2</button>
+                        <button class="send-btn send-3" title="Запустить микс в Деку 3 (⌥ или Alt: на старт)">3</button>
+                        <button class="send-btn send-4" title="Запустить микс в Деку 4 (⌥ или Alt: на старт)">4</button>
                     </div>
                 </div>
                 <div class="card-info">
@@ -3692,10 +4051,133 @@
             return card;
         }
 
+        let previewAudio = null;
+        let previewCurrentItem = null;
+
+        function togglePreviewTrack(folder, file, title, btn) {
+            if (previewAudio && previewCurrentItem && previewCurrentItem.file === file && previewCurrentItem.folder === folder) {
+                stopPreviewTrack();
+                return;
+            }
+            stopPreviewTrack();
+
+            previewAudio = new Audio(`/api/stream?folder=${encodeURIComponent(folder)}&file=${encodeURIComponent(file)}`);
+            previewAudio.volume = 0.6;
+            previewCurrentItem = { folder, file, btn };
+
+            btn.innerText = '⏹';
+            btn.classList.add('preview-playing');
+            btn.title = 'Остановить предпрослушивание';
+
+            previewAudio.onended = () => {
+                stopPreviewTrack();
+            };
+            previewAudio.onerror = () => {
+                stopPreviewTrack();
+            };
+
+            previewAudio.play().catch(() => {
+                stopPreviewTrack();
+            });
+        }
+
+        function stopPreviewTrack() {
+            if (previewAudio) {
+                previewAudio.onended = null;
+                previewAudio.onerror = null;
+                previewAudio.pause();
+                previewAudio.src = '';
+                previewAudio = null;
+            }
+            if (previewCurrentItem && previewCurrentItem.btn) {
+                previewCurrentItem.btn.innerText = '🎧';
+                previewCurrentItem.btn.classList.remove('preview-playing');
+                previewCurrentItem.btn.title = 'Быстрое предпрослушивание трека';
+            }
+            previewCurrentItem = null;
+            document.querySelectorAll('.card-preview-btn').forEach(b => {
+                b.innerText = '🎧';
+                b.classList.remove('preview-playing');
+            });
+        }
+
+        let currentSearchQuery = '';
+
+        function handleLibrarySearch(val) {
+            currentSearchQuery = (val || '').trim();
+            const clearBtn = document.getElementById('searchClearBtn');
+            if (clearBtn) clearBtn.style.display = currentSearchQuery ? 'inline-block' : 'none';
+            renderCards();
+        }
+
+        function clearLibrarySearch() {
+            currentSearchQuery = '';
+            const input = document.getElementById('librarySearchInput');
+            if (input) input.value = '';
+            const clearBtn = document.getElementById('searchClearBtn');
+            if (clearBtn) clearBtn.style.display = 'none';
+            const badge = document.getElementById('searchCountBadge');
+            if (badge) badge.style.display = 'none';
+            renderCards();
+        }
+
         function renderCards() {
             const contentArea = document.getElementById('contentArea');
             if (!contentArea) return;
             contentArea.innerHTML = '';
+
+            const badge = document.getElementById('searchCountBadge');
+
+            if (currentSearchQuery) {
+                const q = currentSearchQuery.toLowerCase();
+                const matchingTracks = [];
+                const matchingPlaylists = [];
+
+                for (const [folderName, items] of Object.entries(libraryData.folders || {})) {
+                    (items || []).forEach(it => {
+                        const titleMatch = (it.title || it.file || it.playlist_name || '').toLowerCase().includes(q);
+                        if (titleMatch) {
+                            if (it.type === 'playlist') {
+                                matchingPlaylists.push(it);
+                            } else {
+                                matchingTracks.push(it);
+                            }
+                        }
+                    });
+                }
+
+                const totalMatches = matchingTracks.length + matchingPlaylists.length;
+                if (badge) {
+                    badge.textContent = `${totalMatches}`;
+                    badge.style.display = 'inline-block';
+                }
+
+                if (totalMatches === 0) {
+                    contentArea.innerHTML = `
+                        <div style="text-align: center; color: #94a3b8; margin: 40px auto; font-family: var(--font-fantasy);">
+                            <div style="font-size: 32px; margin-bottom: 10px;">🔍</div>
+                            <div style="font-size: 15px; color: #f1f5f9; margin-bottom: 6px;">Ничего не найдено по запросу «${escapeHtml(currentSearchQuery)}»</div>
+                            <div style="font-size: 12px; color: #64748b; margin-bottom: 16px;">Попробуйте другое ключевое слово или проверьте опечатки</div>
+                            <button class="sort-btn" onclick="clearLibrarySearch()">✕ Сбросить поиск</button>
+                        </div>
+                    `;
+                    return;
+                }
+
+                const sHeader = document.createElement('div');
+                sHeader.className = 'section-header fav-header';
+                sHeader.innerHTML = `<span>🔍 Результаты поиска (${totalMatches})</span>`;
+                contentArea.appendChild(sHeader);
+
+                const sGrid = document.createElement('div');
+                sGrid.className = 'cards-grid';
+                matchingPlaylists.forEach(pl => sGrid.appendChild(createPlaylistCardElement(pl, false)));
+                matchingTracks.forEach(t => sGrid.appendChild(createCardElement(t, false)));
+                contentArea.appendChild(sGrid);
+                return;
+            }
+
+            if (badge) badge.style.display = 'none';
 
             const allItems = (libraryData && libraryData.folders && libraryData.folders[activeTab]) || [];
             if (allItems.length === 0) {
@@ -3784,7 +4266,7 @@
                     body: JSON.stringify({ favorites: favs })
                 });
             } catch (e) {
-                console.error("Ошибка сохранения favorites:", e);
+                console.error("Ошибка сохранения избранного:", e);
             }
         }
 
@@ -3949,10 +4431,10 @@
                     </select>
                     <button class="pl-del-btn" title="Удалить трек из библиотеки">🗑</button>
                     <div class="pl-mini-btns">
-                        <button class="pl-mini-btn d1" title="В деку 1 (⌥ Option: Cue)">1</button>
-                        <button class="pl-mini-btn d2" title="В деку 2 (⌥ Option: Cue)">2</button>
-                        <button class="pl-mini-btn d3" title="В деку 3 (⌥ Option: Cue)">3</button>
-                        <button class="pl-mini-btn d4" title="В деку 4 (⌥ Option: Cue)">4</button>
+                        <button class="pl-mini-btn d1" title="В деку 1 (⌥ или Alt: на старт)">1</button>
+                        <button class="pl-mini-btn d2" title="В деку 2 (⌥ или Alt: на старт)">2</button>
+                        <button class="pl-mini-btn d3" title="В деку 3 (⌥ или Alt: на старт)">3</button>
+                        <button class="pl-mini-btn d4" title="В деку 4 (⌥ или Alt: на старт)">4</button>
                     </div>
                 `;
 
@@ -4222,6 +4704,7 @@
             dragSourceType = null;
             dragSourcePlaylist = null;
             document.querySelectorAll('.track-card, .tab-btn').forEach(c => c.classList.remove('dragging', 'drag-over', 'tab-drag-over'));
+            document.querySelectorAll('.deck-box').forEach(b => b.classList.remove('deck-drop-target'));
         }
 
         async function saveOrder() {
@@ -4676,17 +5159,20 @@
         }
 
         function handleDeckDragOver(e) {
-            if (!dragSourceDeck) return;
             const targetDeck = this.dataset.deck;
-            if (targetDeck === dragSourceDeck) return;
-
-            e.preventDefault();
-            e.dataTransfer.dropEffect = 'move';
-            this.classList.add('deck-drop-target');
+            if (dragSourceDeck) {
+                if (targetDeck === dragSourceDeck) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                this.classList.add('deck-drop-target');
+            } else if (dragSourceFile || dragSourcePlaylist) {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'copy';
+                this.classList.add('deck-drop-target');
+            }
         }
 
         function handleDeckDragLeave(e) {
-            if (!dragSourceDeck) return;
             const rect = this.getBoundingClientRect();
             if (e.clientX <= rect.left || e.clientX >= rect.right || e.clientY <= rect.top || e.clientY >= rect.bottom) {
                 this.classList.remove('deck-drop-target');
@@ -4694,20 +5180,35 @@
         }
 
         function handleDeckDrop(e) {
-            if (!dragSourceDeck) return;
             e.preventDefault();
             e.stopPropagation();
-
-            const sourceKey = dragSourceDeck;
+            this.classList.remove('deck-drop-target');
             const targetKey = this.dataset.deck;
 
-            this.classList.remove('deck-drop-target');
-            const srcBox = document.getElementById(`deckBox_${sourceKey}`);
-            if (srcBox) srcBox.classList.remove('deck-dragging');
-            dragSourceDeck = null;
+            if (dragSourceDeck) {
+                const sourceKey = dragSourceDeck;
+                const srcBox = document.getElementById(`deckBox_${sourceKey}`);
+                if (srcBox) srcBox.classList.remove('deck-dragging');
+                dragSourceDeck = null;
 
-            if (sourceKey && targetKey && sourceKey !== targetKey) {
-                transferTrackBetweenDecks(sourceKey, targetKey);
+                if (sourceKey && targetKey && sourceKey !== targetKey) {
+                    transferTrackBetweenDecks(sourceKey, targetKey);
+                }
+            } else if (dragSourceFile) {
+                const folder = dragSourceFolder || activeTab;
+                const file = dragSourceFile;
+                const autoPlay = !e.altKey;
+                stopPreviewTrack();
+                routeToDeck(targetKey, folder, file, autoPlay);
+            } else if (dragSourcePlaylist) {
+                const folder = dragSourceFolder || activeTab;
+                const items = (libraryData.folders && libraryData.folders[folder]) || [];
+                const pl = items.find(i => i.type === 'playlist' && i.playlist_name === dragSourcePlaylist);
+                if (pl) {
+                    const autoPlay = !e.altKey;
+                    stopPreviewTrack();
+                    startPlaylistInDeck(targetKey, pl, autoPlay);
+                }
             }
         }
 
@@ -4747,7 +5248,7 @@
                 if (icon) {
                     icon.innerText = restoreVol < 0.35 ? "🔉" : "🔊";
                     icon.classList.remove('muted');
-                    icon.title = `Заглушить звук деки ${deckKey} (Mute) [Alt+${deckKey}]`;
+                    icon.title = `Заглушить звук деки ${deckKey} [Alt+${deckKey}]`;
                 }
             } else {
                 // Mute
@@ -4761,6 +5262,7 @@
                     icon.title = `Включить звук деки ${deckKey} (было ${Math.round(d.preMuteVol * 100)}%) [Alt+${deckKey}]`;
                 }
             }
+            updateDeckVisuals(deckKey);
             savePlaybackState();
         }
 
@@ -4774,6 +5276,14 @@
                 d.deckGain.gain.setValueAtTime(val, audioCtx.currentTime);
             }
 
+            const fader = document.getElementById(`volFader_${deckKey}`);
+            const pctElem = document.getElementById(`volPercent_${deckKey}`);
+            const pct = Math.round(val * 100);
+            if (pctElem) pctElem.textContent = `${pct}%`;
+            if (fader) {
+                fader.style.background = `linear-gradient(90deg, var(--deck-${deckKey}, var(--dnd-gold)) ${pct}%, #232435 ${pct}%)`;
+            }
+
             const icon = document.getElementById(`volIcon_${deckKey}`);
             if (d) {
                 if (val > 0.001) {
@@ -4782,7 +5292,7 @@
                     if (icon) {
                         icon.innerText = val < 0.35 ? "🔉" : "🔊";
                         icon.classList.remove('muted');
-                        icon.title = `Заглушить звук деки ${deckKey} (Mute) [Alt+${deckKey}]`;
+                        icon.title = `Заглушить звук деки ${deckKey} [Alt+${deckKey}]`;
                     }
                 } else {
                     d.isMuted = true;
@@ -4803,6 +5313,7 @@
                     body: JSON.stringify({ decks: libraryData.config.decks })
                 }).catch(() => {});
             }
+            updateDeckVisuals(deckKey);
             savePlaybackState();
         }
 
@@ -4980,7 +5491,7 @@
             try {
                 navigator.mediaSession.metadata = new MediaMetadata({
                     title: title || `Дека ${deckKey}`,
-                    artist: `Дека ${deckKey} • Dynamic Soundboard`,
+                    artist: `Дека ${deckKey} • Звуковая панель`,
                     album: activeTab || 'Медиатека'
                 });
                 navigator.mediaSession.playbackState = 'playing';
@@ -4989,6 +5500,11 @@
 
         window.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
+                if (currentSearchQuery) {
+                    clearLibrarySearch();
+                    const s = document.getElementById('librarySearchInput');
+                    if (s) s.blur();
+                }
                 closeGuideModal();
                 closeCookieGuideModal();
                 closePlaylistModal();
@@ -4997,9 +5513,21 @@
                 return;
             }
 
-            // Do not trigger hotkeys if user is focused inside an input/textarea/select
+            // Quick focus search shortcut: '/' or Cmd/Ctrl+F
             const targetTag = (e.target && e.target.tagName) || '';
             const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(targetTag) || (e.target && e.target.isContentEditable);
+
+            if (!isTyping && (e.key === '/' || ((e.metaKey || e.ctrlKey) && (e.code === 'KeyF' || e.key === 'f' || e.key === 'а')))) {
+                e.preventDefault();
+                const s = document.getElementById('librarySearchInput');
+                if (s) {
+                    s.focus();
+                    s.select();
+                }
+                return;
+            }
+
+            // Do not trigger hotkeys if user is focused inside an input/textarea/select
             if (isTyping) return;
 
             // Preserve browser system shortcuts like Cmd+R, Ctrl+Shift+I, Cmd+W, etc.
@@ -5025,9 +5553,14 @@
                     crossfadePair('2', '3');
                     return;
                 }
+                if (code === 'Digit4' || key === '4' || key === '$' || key === ';') {
+                    e.preventDefault();
+                    crossfadePair('3', '4');
+                    return;
+                }
             }
 
-            // Single-key fast crossfades: Q (1⇄2), W (1⇄3), E (2⇄3) regardless of keyboard layout
+            // Fast crossfades: Q (1⇄2), W (1⇄3), E (2⇄3), R (3⇄4)
             if (!e.altKey && !e.shiftKey) {
                 if (code === 'KeyQ') {
                     e.preventDefault();
@@ -5042,6 +5575,11 @@
                 if (code === 'KeyE') {
                     e.preventDefault();
                     crossfadePair('2', '3');
+                    return;
+                }
+                if (code === 'KeyR') {
+                    e.preventDefault();
+                    crossfadePair('3', '4');
                     return;
                 }
             }
@@ -5093,10 +5631,10 @@
                     return;
                 }
 
-                // Spacebar: Pause all playing decks or resume all decks with tracks
+                // Spacebar: Fade out all decks (Плавный увод звука)
                 if (code === 'Space' || key === ' ') {
                     e.preventDefault();
-                    toggleAllDecks();
+                    fadeOutAllDecks(2.0);
                     return;
                 }
             }
@@ -5212,9 +5750,17 @@
 
         async function openLibraryFolder() {
             try {
-                await fetch('/api/open_folder', { method: 'POST' });
+                showToast('📂 Открываем папку медиатеки в Finder...', 1800);
+                const res = await fetch('/api/open_folder', { method: 'POST' });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data.status === 'ok') {
+                    showToast('📂 Папка медиатеки открыта в Finder', 2500);
+                } else {
+                    showToast('⚠️ Ошибка открытия папки: ' + (data.message || res.statusText), 3500);
+                }
             } catch (err) {
                 console.error("Ошибка открытия папки:", err);
+                showToast('⚠️ Сервер выключен. Перезапустите приложение.', 4000);
             }
         }
 
@@ -5307,7 +5853,7 @@
             if (!fileInput.files || !fileInput.files[0]) return;
 
             const file = fileInput.files[0];
-            statusEl.innerText = "⏳ Загрузка cookies.txt...";
+            statusEl.innerText = "⏳ Загрузка файла авторизации...";
             statusEl.style.color = "#fbbf24";
 
             try {
@@ -5317,9 +5863,9 @@
                 });
                 const data = await res.json();
                 if (data.status === 'ok') {
-                    statusEl.innerText = "✅ Файл cookies.txt сохранен и готов к работе!";
+                    statusEl.innerText = "✅ Файл авторизации сохранен и готов к работе!";
                     statusEl.style.color = "#10b981";
-                    document.getElementById('uploadCookieBtn').innerText = "📂 Заменить .txt";
+                    document.getElementById('uploadCookieBtn').innerText = "📂 Заменить файл";
                 } else {
                     statusEl.innerText = "⚠️ Ошибка сохранения файла куки";
                     statusEl.style.color = "#ef4444";
@@ -5655,10 +6201,19 @@
 
         async function openToolsFolder() {
             try {
-                await fetch('/api/open_folder?target=bin', { method: 'POST' });
-                appendToolsLog('Открыта папка bin в файловом менеджере ОС', '#38bdf8');
+                showToast('📂 Открываем папку bin...', 1800);
+                const res = await fetch('/api/open_folder?target=bin', { method: 'POST' });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data.status === 'ok') {
+                    appendToolsLog('Открыта папка bin в файловом менеджере ОС', '#38bdf8');
+                    showToast('📂 Папка bin открыта в Finder', 2500);
+                } else {
+                    appendToolsLog('Ошибка открытия папки: ' + (data.message || res.statusText), '#ef4444');
+                    showToast('⚠️ Ошибка открытия папки bin', 3500);
+                }
             } catch (e) {
                 appendToolsLog('Ошибка открытия папки: ' + e, '#ef4444');
+                showToast('⚠️ Сервер выключен. Перезапустите приложение.', 4000);
             }
         }
 
@@ -5776,30 +6331,30 @@
 
                 // Log yt-dlp test
                 if (report.ytdlp.status === 'ok') {
-                    appendToolsLog(`yt-dlp: OK [версия: ${report.ytdlp.version}] — ${report.ytdlp.message}`, '#34d399');
+                    appendToolsLog(`yt-dlp: Готов [версия: ${report.ytdlp.version}] — ${report.ytdlp.message}`, '#34d399');
                 } else {
-                    appendToolsLog(`yt-dlp: ОШИБКА — ${report.ytdlp.message}`, '#f87171');
+                    appendToolsLog(`yt-dlp: Ошибка — ${report.ytdlp.message}`, '#f87171');
                 }
 
                 // Log FFmpeg test
                 if (report.ffmpeg.status === 'ok') {
-                    appendToolsLog(`FFmpeg: OK [версия: ${report.ffmpeg.version}] — ${report.ffmpeg.message}`, '#34d399');
+                    appendToolsLog(`FFmpeg: Готов [версия: ${report.ffmpeg.version}] — ${report.ffmpeg.message}`, '#34d399');
                 } else {
-                    appendToolsLog(`FFmpeg: ОШИБКА — ${report.ffmpeg.message}`, '#f87171');
+                    appendToolsLog(`FFmpeg: Ошибка — ${report.ffmpeg.message}`, '#f87171');
                 }
 
                 // Log FFprobe test
                 if (report.ffprobe.status === 'ok') {
-                    appendToolsLog(`FFprobe: OK [версия: ${report.ffprobe.version}] — ${report.ffprobe.message}`, '#34d399');
+                    appendToolsLog(`FFprobe: Готов [версия: ${report.ffprobe.version}] — ${report.ffprobe.message}`, '#34d399');
                 } else {
                     appendToolsLog(`FFprobe: ${report.ffprobe.message}`, '#fbbf24');
                 }
 
                 // Log Cookies test
                 if (report.cookies && report.cookies.file_exists) {
-                    appendToolsLog(`Cookies: файл cookies.txt найден (${report.cookies.size_bytes} байт)`, '#38bdf8');
+                    appendToolsLog(`Авторизация: файл сессии найден (${report.cookies.size_bytes} байт)`, '#38bdf8');
                 } else {
-                    appendToolsLog(`Cookies: файл cookies.txt не загружен (используется режим без куки или куки браузера)`, '#94a3b8');
+                    appendToolsLog(`Авторизация: файл сессии не загружен (используется режим без куки или куки браузера)`, '#94a3b8');
                 }
 
                 if (report.ok) {
@@ -5908,7 +6463,7 @@
 
                 if (data.has_custom_cookies) {
                     const upBtn = document.getElementById('uploadCookieBtn');
-                    if (upBtn) upBtn.innerText = "📂 Заменить .txt ✓";
+                    if (upBtn) upBtn.innerText = "📂 Заменить файл ✓";
                 }
 
                 if (openBtn) {

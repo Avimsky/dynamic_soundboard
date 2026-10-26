@@ -1,14 +1,15 @@
-name: Build Windows Release
+name: Build Release (macOS & Windows)
 
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   workflow_dispatch:
 
 jobs:
-  build:
+  build-windows:
+    name: Build Windows (ZIP)
     runs-on: windows-latest
-
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -31,10 +32,10 @@ jobs:
         shell: pwsh
         run: |
           $ver = (Select-String -Path 'server.py' -Pattern 'APP_VERSION\s*=\s*"([^"]+)"').Matches.Groups[1].Value
+          if (-not $ver) { $ver = "1.0.4" }
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
           Compress-Archive -Path "dist\Dynamic Soundboard\*" -DestinationPath "dist\DynamicSoundboard_Windows.zip" -Force
-          if ($ver) {
-            Copy-Item "dist\DynamicSoundboard_Windows.zip" -Destination "dist\DynamicSoundboard-$ver-Windows.zip" -Force
-          }
+          Copy-Item "dist\DynamicSoundboard_Windows.zip" -Destination "dist\DynamicSoundboard-$ver-Windows.zip" -Force
 
       - name: Upload Windows Build Artifact (ZIP)
         uses: actions/upload-artifact@v4
@@ -42,8 +43,34 @@ jobs:
           name: DynamicSoundboard-Windows-ZIP
           path: dist/DynamicSoundboard_Windows.zip
 
-      - name: Upload Windows Build Artifact (Directory)
+  build-macos:
+    name: Build macOS (DMG)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller
+
+      - name: Build Standalone App
+        run: |
+          chmod +x build_app.sh make_dmg.sh
+          ./build_app.sh
+
+      - name: Build macOS DMG
+        run: |
+          ./make_dmg.sh
+
+      - name: Upload macOS DMG Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DynamicSoundboard-Windows
-          path: dist/Dynamic Soundboard
+          name: DynamicSoundboard-macOS-DMG
+          path: DynamicSoundboard*.dmg

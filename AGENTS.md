@@ -60,13 +60,25 @@ Use this map to target specific line ranges with `view_file` or `replace_file_co
 
 ## 4. Rules for AI Agents Editing This Repository
 
-1. **Token Efficiency:** Never dump or read entire `index.html` or `server.py` files. Use the Codebase Navigation Map to view and edit targeted line ranges (50–150 lines).
-2. **Never Split `index.html`:** Keep all CSS and JavaScript inline.
-3. **Preserve User Data Path:** Never redirect storage away from `~/Music/DynamicSoundboard/`.
-4. **Preserve Audio Invariants:** Always preserve HTTP Range (206) in `server.py` and native `audio.onended` in `index.html`.
-5. **Syntax Verification:** Always verify backend syntax (`python3 -m py_compile server.py`) after making modifications.
-6. **Testing & Development Builds (Like local-vtt):**
+1. **Minimal Change Discipline:** Deliver the smallest viable diff that solves the problem. Never expand scope silently, refactor unrelated code, or introduce unnecessary abstractions.
+2. **Token Efficiency:** Never dump or read entire `index.html` or `server.py` files. Use the Codebase Navigation Map to view and edit targeted line ranges (50–150 lines).
+3. **Never Split `index.html`:** Keep all CSS and JavaScript inline.
+4. **Preserve User Data Path:** Never redirect storage away from `~/Music/DynamicSoundboard/`.
+5. **Preserve Audio Invariants:** Always preserve HTTP Range (206) in `server.py` and native `audio.onended` in `index.html`.
+6. **Syntax Verification:** Always verify backend syntax (`python3 -m py_compile server.py`) after making modifications.
+7. **Testing & Development Builds (Like local-vtt):**
    - Active development is tested via `python3 server.py`.
    - When asked to compile/build the app for testing without DMG, run `./build_app.sh`. It compiles the standalone app into `dist/Dynamic Soundboard.app` in ~3–4 seconds, runnable directly from the folder (`open "dist/Dynamic Soundboard.app"`).
    - Do NOT package release disk images (`.dmg` / `.zip`) unless explicitly asked to create a release installer.
-7. **Packaging & Releases (.dmg / .zip):** When explicitly asked to package a release installer, follow `.agents/skills/release-and-build/SKILL.md` (`./make_dmg.sh`), bump SemVer (+0.0.1), and synchronize `APP_VERSION` across `server.py`, `index.html`, and `make_dmg.sh`.
+8. **Packaging & Releases (.dmg / .zip):** When explicitly asked to package a release installer, follow `.agents/skills/release-and-build/SKILL.md` (`./make_dmg.sh`), bump SemVer (+0.0.1), and synchronize `APP_VERSION` across `server.py`, `index.html`, and `make_dmg.sh`.
+
+---
+
+## 5. Specialized Project Skills (`.agents/skills/`)
+
+- **`minimal-change`**: Enforces minimal-viable diffs, scope checks, and surgical code modifications.
+- **`game-audio`**: Web Audio pipeline, clickless gain scheduling, background tab playback, and TTRPG acoustics.
+- **`ux-architect`**: Rapid 1-click ergonomics for live sessions, clear deck state visibility, and low cognitive load.
+- **`ui-finish-gate`**: Anti-generic UI gate, tactile faders, dark fantasy studio hardware aesthetics, and micro-interactions.
+- **`reality-checker`**: Evidence-based verification, edge-case testing, and production readiness checks.
+- **`release-and-build`**: Standalone PyInstaller compilation, macOS `.dmg` packaging, and Windows `.zip` releases.

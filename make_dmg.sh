@@ -2,7 +2,7 @@
 set -e
 
 APP_NAME="Dynamic Soundboard"
-VERSION="1.0.3"
+VERSION="1.0.4"
 DMG_NAME="DynamicSoundboard.dmg"
 VERSIONED_DMG="DynamicSoundboard-${VERSION}.dmg"
 STAGING_DIR="dmg_staging"
