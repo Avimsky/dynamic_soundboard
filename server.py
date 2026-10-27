@@ -35,7 +35,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "1.0.4"
+APP_VERSION = "1.0.5"
 __version__ = APP_VERSION
 PORT = 8000
 
@@ -136,6 +136,10 @@ def find_existing_file_variant(path):
     # Match within parent directory using normalized names
     parent_dir = os.path.dirname(path)
     base_target = os.path.basename(path)
+    if not os.path.isdir(parent_dir) and parent_dir and parent_dir != path:
+        alt_parent = find_existing_file_variant(parent_dir)
+        if alt_parent and os.path.isdir(alt_parent):
+            parent_dir = alt_parent
     if os.path.isdir(parent_dir):
         norm_target = norm(base_target)
         try:
@@ -185,7 +189,10 @@ def find_ffprobe():
     return resolve_binary("ffprobe")
 
 def find_ytdlp():
-    return resolve_binary("yt-dlp")
+    res = resolve_binary("yt-dlp")
+    if not res and sys.platform == "darwin":
+        res = resolve_binary("yt-dlp_macos")
+    return res
 
 def find_ffmpeg():
     return resolve_binary("ffmpeg")
@@ -193,38 +200,143 @@ def find_ffmpeg():
 FFPROBE_BIN = find_ffprobe()
 YTDL_BIN = find_ytdlp()
 
-_BINARY_VERSION_CACHE = {}
+def kill_process_tree(proc):
+    if not proc:
+        return
+    try:
+        if proc.poll() is not None:
+            return
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **SUBPROCESS_KWARGS)
+        else:
+            try:
+                pgid = os.getpgid(proc.pid)
+                if pgid != os.getpgrp():
+                    os.killpg(pgid, signal.SIGTERM)
+                    time.sleep(0.15)
+                    if proc.poll() is None:
+                        os.killpg(pgid, signal.SIGKILL)
+                else:
+                    proc.terminate()
+                    time.sleep(0.15)
+                    if proc.poll() is None:
+                        proc.kill()
+            except ProcessLookupError:
+                pass
+            except Exception:
+                try:
+                    proc.terminate()
+                    time.sleep(0.15)
+                    if proc.poll() is None:
+                        proc.kill()
+                except Exception:
+                    pass
+    except Exception:
+        pass
 
-def get_binary_version(binary_path, arg="--version"):
+
+def run_command_with_timeout(cmd, timeout=35):
+    popen_kwargs = dict(SUBPROCESS_KWARGS)
+    if sys.platform != "win32":
+        popen_kwargs["start_new_session"] = True
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        **popen_kwargs
+    )
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+        return proc.returncode, stdout, stderr
+    except subprocess.TimeoutExpired:
+        kill_process_tree(proc)
+        try:
+            proc.communicate(timeout=1)
+        except Exception:
+            pass
+        raise
+    except Exception:
+        kill_process_tree(proc)
+        try:
+            proc.communicate(timeout=1)
+        except Exception:
+            pass
+        raise
+
+
+def cleanup_orphaned_version_procs():
+    """Terminate any orphaned yt-dlp --version processes (ppid == 1) left behind by previous timeouts."""
+    if sys.platform not in ("darwin", "linux"):
+        return
+    try:
+        res = subprocess.run(["ps", "-Ao", "pid,ppid,command"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=3)
+        for line in res.stdout.splitlines():
+            parts = line.strip().split(None, 2)
+            if len(parts) >= 3:
+                pid, ppid, cmd = parts[0], parts[1], parts[2]
+                if ppid == "1" and ("yt-dlp" in cmd or "yt-dlp_macos" in cmd) and "--version" in cmd:
+                    try:
+                        os.kill(int(pid), signal.SIGKILL)
+                    except Exception:
+                        pass
+    except Exception:
+        pass
+
+
+_BINARY_VERSION_CACHE = {}
+_BINARY_FAILURES = {}
+_binary_version_lock = threading.Lock()
+
+def get_binary_version(binary_path, arg="--version", timeout=35):
     if not binary_path:
         return ""
     try:
-        mtime = os.path.getmtime(binary_path) if os.path.exists(binary_path) else 0
+        if not os.path.exists(binary_path):
+            return ""
+        mtime = os.path.getmtime(binary_path)
         cache_key = (binary_path, arg, mtime)
         if cache_key in _BINARY_VERSION_CACHE:
             return _BINARY_VERSION_CACHE[cache_key]
 
-        if sys.platform != "win32" and os.path.exists(binary_path):
-            mark_executable(binary_path)
+        with _binary_version_lock:
+            if cache_key in _BINARY_VERSION_CACHE:
+                return _BINARY_VERSION_CACHE[cache_key]
 
-        res = subprocess.run([binary_path, arg], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=12, **SUBPROCESS_KWARGS)
-        raw_text = res.stdout.strip() if res.stdout else res.stderr.strip()
-        lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
-        ver = lines[0][:60] if lines else ""
+            last_fail = _BINARY_FAILURES.get(cache_key, 0)
+            if time.time() - last_fail < 30:
+                return ""
 
-        if not ver and sys.platform != "win32" and os.path.exists(binary_path):
+            if sys.platform != "win32":
+                mark_executable(binary_path)
+
+            ver = ""
             try:
-                res_py = subprocess.run([sys.executable, binary_path, arg], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=12, **SUBPROCESS_KWARGS)
-                raw_text_py = res_py.stdout.strip() if res_py.stdout else res_py.stderr.strip()
-                lines_py = [ln.strip() for ln in raw_text_py.splitlines() if ln.strip()]
-                if lines_py:
-                    ver = lines_py[0][:60]
+                rc, stdout, stderr = run_command_with_timeout([binary_path, arg], timeout=timeout)
+                raw_text = stdout.strip() if stdout else stderr.strip()
+                lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
+                if rc == 0 and lines:
+                    ver = lines[0][:60]
             except Exception:
-                pass
+                ver = ""
 
-        if ver:
-            _BINARY_VERSION_CACHE[cache_key] = ver
-        return ver
+            if not ver and sys.platform != "win32":
+                try:
+                    rc_py, stdout_py, stderr_py = run_command_with_timeout([sys.executable, binary_path, arg], timeout=timeout)
+                    raw_text_py = stdout_py.strip() if stdout_py else stderr_py.strip()
+                    lines_py = [ln.strip() for ln in raw_text_py.splitlines() if ln.strip()]
+                    if rc_py == 0 and lines_py:
+                        ver = lines_py[0][:60]
+                except Exception:
+                    pass
+
+            if ver:
+                _BINARY_VERSION_CACHE[cache_key] = ver
+                _BINARY_FAILURES.pop(cache_key, None)
+            else:
+                _BINARY_FAILURES[cache_key] = time.time()
+
+            return ver
     except Exception:
         return ""
 
@@ -248,196 +360,214 @@ TOOLS_INSTALL_STATE = {
 }
 tools_lock = threading.Lock()
 
-def kill_process_tree(proc):
-    if not proc:
-        return
-    try:
-        if proc.poll() is not None:
-            return
-        if sys.platform == "win32":
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **SUBPROCESS_KWARGS)
-        else:
-            try:
-                pgid = os.getpgid(proc.pid)
-                os.killpg(pgid, signal.SIGTERM)
-                time.sleep(0.2)
-                if proc.poll() is None:
-                    os.killpg(pgid, signal.SIGKILL)
-            except Exception:
-                proc.terminate()
-                time.sleep(0.2)
-                if proc.poll() is None:
-                    proc.kill()
-    except Exception:
-        pass
-
-
-def check_tools_installed():
+def check_tools_installed(fetch_versions=True):
     ytdl_p = find_ytdlp()
     ff_p = find_ffmpeg()
     probe_p = find_ffprobe()
+
+    def _ver(path, arg="--version", timeout=35):
+        if not path:
+            return ""
+        if not fetch_versions:
+            mtime = os.path.getmtime(path) if os.path.exists(path) else 0
+            return _BINARY_VERSION_CACHE.get((path, arg, mtime), "")
+        return get_binary_version(path, arg, timeout=timeout)
+
     return {
         "ready": bool(ytdl_p and (ff_p or probe_p)),
         "ytdlp": bool(ytdl_p),
         "ytdlp_path": ytdl_p or "",
-        "ytdlp_version": get_binary_version(ytdl_p) if ytdl_p else "",
+        "ytdlp_version": _ver(ytdl_p, timeout=35) if ytdl_p else "",
         "ffmpeg": bool(ff_p),
         "ffmpeg_path": ff_p or "",
-        "ffmpeg_version": get_binary_version(ff_p, "-version") if ff_p else "",
+        "ffmpeg_version": _ver(ff_p, "-version", timeout=15) if ff_p else "",
         "ffprobe": bool(probe_p),
         "ffprobe_path": probe_p or "",
-        "ffprobe_version": get_binary_version(probe_p, "-version") if probe_p else "",
+        "ffprobe_version": _ver(probe_p, "-version", timeout=15) if probe_p else "",
         "has_custom_cookies": os.path.isfile(USER_COOKIE_FILE) and os.path.getsize(USER_COOKIE_FILE) > 0
     }
 
-def run_tools_health_check():
-    _BINARY_VERSION_CACHE.clear()
-    report = {
-        "ok": True,
-        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "ytdlp": {},
-        "ffmpeg": {},
-        "ffprobe": {},
-        "cookies": {},
-        "summary": ""
-    }
+_health_check_lock = threading.Lock()
+_last_health_report = None
+_last_health_time = 0
 
-    # 1. yt-dlp check
-    ytdl_p = find_ytdlp()
-    if not ytdl_p or not os.path.exists(ytdl_p):
-        report["ok"] = False
-        report["ytdlp"] = {
-            "status": "missing",
-            "message": "Бинарник yt-dlp не найден",
-            "path": "",
-            "version": ""
+def run_tools_health_check():
+    global _last_health_report, _last_health_time
+    with _health_check_lock:
+        now = time.time()
+        if _last_health_report and (now - _last_health_time < 3):
+            return _last_health_report
+
+        cleanup_orphaned_version_procs()
+        _BINARY_VERSION_CACHE.clear()
+        _BINARY_FAILURES.clear()
+        report = {
+            "ok": True,
+            "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "ytdlp": {},
+            "ffmpeg": {},
+            "ffprobe": {},
+            "cookies": {},
+            "summary": ""
         }
-    else:
-        mark_executable(ytdl_p)
-        ver = get_binary_version(ytdl_p)
-        cmd = [ytdl_p, "--version"]
-        try:
-            t0 = time.time()
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10, **SUBPROCESS_KWARGS)
-            dt = round(time.time() - t0, 2)
-            out_ver = res.stdout.strip() or res.stderr.strip()
-            if res.returncode == 0 and out_ver:
-                clean_ver = out_ver.splitlines()[0][:40]
-                report["ytdlp"] = {
-                    "status": "ok",
-                    "version": clean_ver,
-                    "path": ytdl_p,
-                    "message": f"Готов к работе. Версия {clean_ver} подтверждена ({dt} сек)"
-                }
-            else:
-                res_py = subprocess.run([sys.executable, ytdl_p, "--version"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10, **SUBPROCESS_KWARGS)
-                out_ver_py = res_py.stdout.strip() or res_py.stderr.strip()
-                if res_py.returncode == 0 and out_ver_py:
-                    clean_ver = out_ver_py.splitlines()[0][:40]
+
+        # 1. yt-dlp check
+        ytdl_p = find_ytdlp()
+        if not ytdl_p or not os.path.exists(ytdl_p):
+            report["ok"] = False
+            report["ytdlp"] = {
+                "status": "missing",
+                "message": "Бинарник yt-dlp не найден",
+                "path": "",
+                "version": ""
+            }
+        else:
+            mark_executable(ytdl_p)
+            cmd = [ytdl_p, "--version"]
+            clean_ver = ""
+            try:
+                t0 = time.time()
+                rc, stdout, stderr = run_command_with_timeout(cmd, timeout=35)
+                dt = round(time.time() - t0, 2)
+                out_ver = stdout.strip() or stderr.strip()
+                if rc == 0 and out_ver:
+                    clean_ver = out_ver.splitlines()[0][:40]
+                    _BINARY_VERSION_CACHE[(ytdl_p, "--version", os.path.getmtime(ytdl_p))] = clean_ver
                     report["ytdlp"] = {
                         "status": "ok",
                         "version": clean_ver,
                         "path": ytdl_p,
-                        "message": f"Готов к работе (через Python runtime). Версия {clean_ver}"
+                        "message": f"Готов к работе. Версия {clean_ver} подтверждена ({dt} сек)"
                     }
                 else:
-                    err = (res.stderr.strip() or res.stdout.strip() or f"Код {res.returncode}")[:120]
+                    rc_py, stdout_py, stderr_py = run_command_with_timeout([sys.executable, ytdl_p, "--version"], timeout=35)
+                    dt_py = round(time.time() - t0, 2)
+                    out_ver_py = stdout_py.strip() or stderr_py.strip()
+                    if rc_py == 0 and out_ver_py:
+                        clean_ver = out_ver_py.splitlines()[0][:40]
+                        _BINARY_VERSION_CACHE[(ytdl_p, "--version", os.path.getmtime(ytdl_p))] = clean_ver
+                        report["ytdlp"] = {
+                            "status": "ok",
+                            "version": clean_ver,
+                            "path": ytdl_p,
+                            "message": f"Готов к работе (через Python runtime). Версия {clean_ver} ({dt_py} сек)"
+                        }
+                    else:
+                        err = (stderr.strip() or stdout.strip() or f"Код {rc}")[:120]
+                        report["ok"] = False
+                        report["ytdlp"] = {
+                            "status": "error",
+                            "version": "",
+                            "path": ytdl_p,
+                            "message": f"Ошибка выполнения: {err}"
+                        }
+            except subprocess.TimeoutExpired:
+                report["ok"] = False
+                report["ytdlp"] = {
+                    "status": "error",
+                    "version": "",
+                    "path": ytdl_p,
+                    "message": "Превышено время ожидания ответа yt-dlp (35 сек)"
+                }
+            except Exception as e:
+                report["ok"] = False
+                report["ytdlp"] = {
+                    "status": "error",
+                    "version": "",
+                    "path": ytdl_p,
+                    "message": f"Сбой при запуске: {e}"
+                }
+
+        # 2. ffmpeg check
+        ff_p = find_ffmpeg()
+        if not ff_p or not os.path.exists(ff_p):
+            report["ok"] = False
+            report["ffmpeg"] = {
+                "status": "missing",
+                "message": "Бинарник FFmpeg не найден",
+                "path": "",
+                "version": ""
+            }
+        else:
+            mark_executable(ff_p)
+            ver = get_binary_version(ff_p, "-version", timeout=15)
+            test_cmd = [ff_p, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", "0.1", "-f", "null", "-"]
+            try:
+                t0 = time.time()
+                rc, stdout, stderr = run_command_with_timeout(test_cmd, timeout=15)
+                dt = round(time.time() - t0, 2)
+                if rc == 0:
+                    report["ffmpeg"] = {
+                        "status": "ok",
+                        "version": ver or "Готов",
+                        "path": ff_p,
+                        "message": f"Готов к работе. Тест синтеза звука lavfi пройден ({dt} сек)"
+                    }
+                else:
+                    err = (stderr.strip() or f"Код {rc}")[:120]
                     report["ok"] = False
-                    report["ytdlp"] = {
+                    report["ffmpeg"] = {
                         "status": "error",
                         "version": ver,
-                        "path": ytdl_p,
-                        "message": f"Ошибка выполнения: {err}"
+                        "path": ff_p,
+                        "message": f"Ошибка кодеков FFmpeg: {err}"
                     }
-        except Exception as e:
-            report["ok"] = False
-            report["ytdlp"] = {
-                "status": "error",
-                "version": ver,
-                "path": ytdl_p,
-                "message": f"Сбой при запуске: {e}"
-            }
-
-    # 2. ffmpeg check
-    ff_p = find_ffmpeg()
-    if not ff_p or not os.path.exists(ff_p):
-        report["ok"] = False
-        report["ffmpeg"] = {
-            "status": "missing",
-            "message": "Бинарник FFmpeg не найден",
-            "path": "",
-            "version": ""
-        }
-    else:
-        mark_executable(ff_p)
-        ver = get_binary_version(ff_p, "-version")
-        test_cmd = [ff_p, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", "0.1", "-f", "null", "-"]
-        try:
-            t0 = time.time()
-            res = subprocess.run(test_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10, **SUBPROCESS_KWARGS)
-            dt = round(time.time() - t0, 2)
-            if res.returncode == 0:
-                report["ffmpeg"] = {
-                    "status": "ok",
-                    "version": ver or "Готов",
-                    "path": ff_p,
-                    "message": f"Готов к работе. Тест синтеза звука lavfi пройден ({dt} сек)"
-                }
-            else:
-                err = (res.stderr.strip() or f"Код {res.returncode}")[:120]
+            except subprocess.TimeoutExpired:
                 report["ok"] = False
                 report["ffmpeg"] = {
                     "status": "error",
                     "version": ver,
                     "path": ff_p,
-                    "message": f"Ошибка кодеков FFmpeg: {err}"
+                    "message": "Превышено время ожидания теста FFmpeg (15 сек)"
                 }
-        except Exception as e:
-            report["ok"] = False
-            report["ffmpeg"] = {
-                "status": "error",
-                "version": ver,
-                "path": ff_p,
-                "message": f"Сбой при запуске FFmpeg: {e}"
+            except Exception as e:
+                report["ok"] = False
+                report["ffmpeg"] = {
+                    "status": "error",
+                    "version": ver,
+                    "path": ff_p,
+                    "message": f"Сбой при запуске FFmpeg: {e}"
+                }
+
+        # 3. ffprobe check
+        probe_p = find_ffprobe()
+        if not probe_p or not os.path.exists(probe_p):
+            is_mac = (sys.platform == "darwin")
+            report["ffprobe"] = {
+                "status": "warning" if is_mac else "missing",
+                "message": "Не найден (на macOS используется нативный afinfo)" if is_mac else "Бинарник FFprobe не найден",
+                "path": "",
+                "version": ""
+            }
+        else:
+            mark_executable(probe_p)
+            ver = get_binary_version(probe_p, "-version", timeout=15)
+            report["ffprobe"] = {
+                "status": "ok",
+                "version": ver or "Готов",
+                "path": probe_p,
+                "message": "Готов к работе"
             }
 
-    # 3. ffprobe check
-    probe_p = find_ffprobe()
-    if not probe_p or not os.path.exists(probe_p):
-        is_mac = (sys.platform == "darwin")
-        report["ffprobe"] = {
-            "status": "warning" if is_mac else "missing",
-            "message": "Не найден (на macOS используется нативный afinfo)" if is_mac else "Бинарник FFprobe не найден",
-            "path": "",
-            "version": ""
-        }
-    else:
-        mark_executable(probe_p)
-        ver = get_binary_version(probe_p, "-version")
-        report["ffprobe"] = {
-            "status": "ok",
-            "version": ver or "Готов",
-            "path": probe_p,
-            "message": "Готов к работе"
+        # 4. Cookies check
+        has_cookies = os.path.isfile(USER_COOKIE_FILE) and os.path.getsize(USER_COOKIE_FILE) > 0
+        report["cookies"] = {
+            "file_exists": has_cookies,
+            "path": USER_COOKIE_FILE if has_cookies else "",
+            "size_bytes": os.path.getsize(USER_COOKIE_FILE) if has_cookies else 0
         }
 
-    # 4. Cookies check
-    has_cookies = os.path.isfile(USER_COOKIE_FILE) and os.path.getsize(USER_COOKIE_FILE) > 0
-    report["cookies"] = {
-        "file_exists": has_cookies,
-        "path": USER_COOKIE_FILE if has_cookies else "",
-        "size_bytes": os.path.getsize(USER_COOKIE_FILE) if has_cookies else 0
-    }
+        if report["ok"]:
+            report["summary"] = "Все утилиты установлены, проверены и полностью готовы к работе!"
+        else:
+            issues = []
+            if report["ytdlp"].get("status") != "ok": issues.append("yt-dlp")
+            if report["ffmpeg"].get("status") != "ok": issues.append("FFmpeg")
+            report["summary"] = f"Обнаружены проблемы с: {', '.join(issues)}. Рекомендуется переустановить утилиты."
 
-    if report["ok"]:
-        report["summary"] = "Все утилиты установлены, проверены и полностью готовы к работе!"
-    else:
-        issues = []
-        if report["ytdlp"].get("status") != "ok": issues.append("yt-dlp")
-        if report["ffmpeg"].get("status") != "ok": issues.append("FFmpeg")
-        report["summary"] = f"Обнаружены проблемы с: {', '.join(issues)}. Рекомендуется переустановить утилиты."
-
-    return report
+        _last_health_report = report
+        _last_health_time = time.time()
+        return report
 
 def get_secure_ssl_context():
     ctx = ssl.create_default_context()
@@ -564,24 +694,55 @@ def run_tools_installer(force=False):
                         os.remove(p)
                     except Exception:
                         pass
+            internal_p = os.path.join(TOOLS_DIR, "_internal")
+            if os.path.isdir(internal_p):
+                shutil.rmtree(internal_p, ignore_errors=True)
+            ytdl_alt = os.path.join(TOOLS_DIR, "yt-dlp_macos")
+            if os.path.exists(ytdl_alt):
+                try: os.remove(ytdl_alt)
+                except Exception: pass
             _BINARY_VERSION_CACHE.clear()
 
         # 1. yt-dlp
         if not os.path.exists(ytdl_bin_path):
-            ytdl_urls = (
-                ["https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"]
+            ytdl_sources = (
+                [("exe", "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe")]
                 if is_win else
                 [
-                    "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos",
-                    "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
+                    ("zip", "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos.zip"),
+                    ("bin", "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos"),
+                    ("bin", "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp")
                 ]
             )
             download_ok = False
             last_err = None
-            for url in ytdl_urls:
+            for kind, url in ytdl_sources:
                 try:
-                    download_file_to(url, ytdl_bin_path, "yt-dlp")
-                    mark_executable(ytdl_bin_path)
+                    if kind == "zip":
+                        zip_path = os.path.join(TOOLS_DIR, "yt-dlp_macos.zip")
+                        download_file_to(url, zip_path, "yt-dlp (быстрая версия)")
+                        with tools_lock:
+                            TOOLS_INSTALL_STATE["message"] = "Распаковка yt-dlp..."
+                        with zipfile.ZipFile(zip_path, 'r') as z:
+                            z.extractall(TOOLS_DIR)
+                        if os.path.exists(zip_path):
+                            try: os.remove(zip_path)
+                            except Exception: pass
+                        extracted_bin = os.path.join(TOOLS_DIR, "yt-dlp_macos")
+                        if os.path.exists(extracted_bin):
+                            if os.path.exists(ytdl_bin_path) and os.path.abspath(extracted_bin) != os.path.abspath(ytdl_bin_path):
+                                try: os.remove(ytdl_bin_path)
+                                except Exception: pass
+                            os.replace(extracted_bin, ytdl_bin_path)
+                        mark_executable(ytdl_bin_path)
+                        if sys.platform == "darwin":
+                            internal_p = os.path.join(TOOLS_DIR, "_internal")
+                            if os.path.exists(internal_p):
+                                subprocess.run(["xattr", "-rd", "com.apple.quarantine", internal_p], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                subprocess.run(["xattr", "-c", internal_p], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    else:
+                        download_file_to(url, ytdl_bin_path, "yt-dlp")
+                        mark_executable(ytdl_bin_path)
                     download_ok = True
                     break
                 except Exception as e:
@@ -706,23 +867,30 @@ def run_ytdlp_update():
 
     try:
         if binary:
+            # На macOS: если установлена старая однофайловая версия (нет папки _internal), обновляем до быстрой
+            if sys.platform == "darwin" and not os.path.isdir(os.path.join(TOOLS_DIR, "_internal")):
+                with tools_lock:
+                    TOOLS_INSTALL_STATE["message"] = "Переключение на быструю версию yt-dlp..."
+                run_tools_installer(force=True)
+                return
+
             mark_executable(binary)
-            res = subprocess.run([binary, "-U"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=90, **SUBPROCESS_KWARGS)
-            stdout_str = res.stdout.strip()
-            stderr_str = res.stderr.strip()
+            rc, stdout_str, stderr_str = run_command_with_timeout([binary, "-U"], timeout=90)
+            stdout_str = stdout_str.strip()
+            stderr_str = stderr_str.strip()
             msg = stdout_str or stderr_str
 
-            if res.returncode == 0:
+            if rc == 0:
                 _BINARY_VERSION_CACHE.clear()
                 last_line = msg.splitlines()[-1] if msg else "yt-dlp обновлен!"
                 with tools_lock:
                     TOOLS_INSTALL_STATE["status"] = "success"
                     TOOLS_INSTALL_STATE["message"] = last_line
             else:
-                err_line = stderr_str.splitlines()[-1] if stderr_str else (stdout_str.splitlines()[-1] if stdout_str else f"Код завершения {res.returncode}")
-                if any(w in err_line.lower() for w in ("not supported", "installed via", "read-only", "cannot update")):
+                err_line = stderr_str.splitlines()[-1] if stderr_str else (stdout_str.splitlines()[-1] if stdout_str else f"Код завершения {rc}")
+                if any(w in err_line.lower() for w in ("not supported", "installed via", "read-only", "cannot update", "unpackaged")):
                     with tools_lock:
-                        TOOLS_INSTALL_STATE["message"] = "Прямое обновление -U недоступно, скачиваем свежий бинарник..."
+                        TOOLS_INSTALL_STATE["message"] = "Прямое обновление -U недоступно, скачиваем свежий архив..."
                     run_tools_installer(force=True)
                 else:
                     with tools_lock:
@@ -832,7 +1000,7 @@ def get_yandex_cookie_header(browser):
             else:
                 cmd.extend(["--cookies-from-browser", browser])
             cmd.append("https://music.yandex.ru")
-            subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=12, **SUBPROCESS_KWARGS)
+            run_command_with_timeout(cmd, timeout=30)
             if os.path.exists(temp_dump):
                 c_str = parse_cookie_file_yandex(temp_dump)
                 try: os.remove(temp_dump)
@@ -2098,7 +2266,8 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             return
 
         if clean_path == "/api/tools_status":
-            st = check_tools_installed()
+            is_active = bool(TOOLS_INSTALL_STATE.get("active"))
+            st = check_tools_installed(fetch_versions=not is_active)
             st.update(TOOLS_INSTALL_STATE)
             self.send_json(st)
             return
@@ -2861,6 +3030,7 @@ ACTUAL_PORT = None
 def run_server():
     global PORT, ACTUAL_PORT
     os.chdir(BASE_DIR)
+    cleanup_orphaned_version_procs()
     
     import socket
     class ReuseThreadingServer(ThreadingHTTPServer):

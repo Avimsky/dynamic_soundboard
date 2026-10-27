@@ -35,36 +35,46 @@ Dynamic Soundboard is a local desktop audio mixer for tabletop RPGs and streamin
 
 ## 3. Codebase Navigation Map
 
-Use this map to target specific line ranges with `view_file` or `replace_file_content` instead of inspecting full files:
+Use this map to target specific line ranges with `read_file` or `edit_file` instead of inspecting full files (strictly 50–150 lines per read):
 
-### `server.py` (~2,160 lines)
-- **Lines 1–95:** Imports, system paths, user space constants (`LIBRARY_DIR`, `BIN_DIR`, `CONFIG_PATH`), `APP_VERSION`.
-- **Lines 96–265:** Path security (`is_safe_library_path`), binary discovery (`find_ffmpeg`, `find_ytdlp`, `find_ffprobe`).
-- **Lines 266–744:** Tool installer/updater (`run_tools_installer`, `check_tools_updates`, error humanizer).
-- **Lines 745–955:** YouTube download worker (`execute_download_task`), cookie handling.
-- **Lines 956–1057:** Config management (`load_config`, `save_config`).
-- **Lines 1058–1398:** Audio duration probe (`ffprobe`), library and playlist scanning (`get_library_data`).
-- **Lines 1399–2115:** `MultiDeckServer` handler: API endpoints (`/api/...`), HTTP 206 Range streaming.
-- **Lines 2116–end:** Dynamic port binding (`run_server`) and browser launcher (`open_browser`).
+### `server.py` (2 906 lines)
+* **Lines 1–112:** Imports, system paths, user space constants (`~/Music/DynamicSoundboard`), `LIBRARY_DIR`, `BIN_DIR`, `APP_VERSION`.
+* **Lines 113–292:** Dependency discovery (`find_ffmpeg`, `find_ytdlp`, `find_ffprobe`, `find_existing_file_variant`).
+* **Lines 293–491:** Health check and SSL security (`run_tools_health_check`, `get_secure_ssl_context`).
+* **Lines 492–745:** Tool installer and auto-updater (`run_tools_installer`, `run_ytdlp_update`).
+* **Lines 746–1234:** External service integration / Yandex (`get_yandex_cookie_header`, `execute_yandex_download_task`).
+* **Lines 1235–1612:** YouTube / yt-dlp download worker (`execute_download_task`).
+* **Lines 1613–1930:** Audio library and metadata scanner (`run_duration_scanner`, cover parser `get_embedded_cover`, `get_library_data`).
+* **Lines 1931–2860:** `MultiDeckServer` handler (SimpleHTTPRequestHandler):
+  * REST API routes (`/api/...`).
+  * Audio streaming with mandatory **HTTP 206 Partial Content (Range)**.
+* **Lines 2861–end:** Server runner `run_server`, port pool (8000–8024), browser launcher.
 
-### `index.html` (~5,640 lines)
-- **Lines 1–1855:** `<style>`: Deck styling, dark D&D theme, responsive grid, modal dialogs, faders, crests.
-- **Lines 1856–2357:** HTML Structure: 4 Deck boxes, Master controls, Library panel, Playlist modals, Download modal.
-- **Lines 2358–3000:** `<script>`: Web Audio initialization, GainNodes, Volume sliders, Crossfader logic.
-- **Lines 3001–4100:** Library UI rendering, Playlist inspection modal, Search, Favorites, Drag-and-drop.
-- **Lines 4101–4600:** Core playback engine: Track loading, Cue mode, Auto-advance (`onended`), Deck swapping.
-- **Lines 4601–4950:** Keyboard shortcuts (1-4 for play/pause, Q/W/E crossfades, Alt+1..4 mute) and Server shutdown.
-- **Lines 4951–end:** YouTube download modal controller, Cookie upload handler, Background task polling.
+### `index.html` (6 568 lines)
+* **Lines 1–2144: CSS Styles (`<style>`)** — 4 deck styling, responsive grid (4 cols / 2x2), mixers, faders, modal dialogs.
+* **Lines 2145–2721: HTML DOM Markup** — 4 deck containers (A, B, C, D), master section, library panel, download modals.
+* **Lines 2722–3032: Web Audio Initialization & Unlock** — `setupGestureAudioUnlock()`, `resumeAutoplayGesture()`.
+* **Lines 3033–3520: Audio Engine** — `initAudio()`, `GainNode` volume nodes, crossfader logic, and master channel.
+* **Lines 3521–4105: Library UI & Folders** — `renderDropdowns()`, `renderUI()`, folder filtering.
+* **Lines 4106–4659: Playback & Cards** — `handleLibrarySearch()`, `renderCards()`, `playCurrentPlaylistTrack()`, `audio.onended` logic.
+* **Lines 4660–5468: Drag & Drop** — Track drag-and-drop handlers onto decks (`handleDrop`, `initDeckDragAndDrop`).
+* **Lines 5469–5959: System Integration** — MediaSession API, global shortcuts (1–4, Q/W/E, Alt+numbers).
+* **Lines 5960–end: Downloads Module** — Background polling (`startDownloadsPolling`), download queue rendering.
 
 ---
 
 ## 4. Rules for AI Agents Editing This Repository
 
-1. **Minimal Change Discipline:** Deliver the smallest viable diff that solves the problem. Never expand scope silently, refactor unrelated code, or introduce unnecessary abstractions.
-2. **Token Efficiency:** Never dump or read entire `index.html` or `server.py` files. Use the Codebase Navigation Map to view and edit targeted line ranges (50–150 lines).
+1. **Token & Context Efficiency (Strict Prohibition on Full File Dumps):**
+   - Files `index.html` (6 568 lines) and `server.py` (2 906 lines) total over 420 KB. Never perform a full `read_file` on them.
+   - Targeted reads only: strictly 50–150 lines with `StartLine` and `EndLine`.
+   - To locate lines before reading, use:
+     `python3 -c "import re; [print(i+1, l.strip()) for i, l in enumerate(open('server.py')) if 'keyword' in l]"`
+     or `grep -n -C 3 "pattern" server.py`
+2. **Minimal Change Discipline & Surgical Edits:** Deliver the smallest viable diff that solves the problem. Use `edit_file` only on isolated functions. Never reformat large blocks of HTML/JS, expand scope silently, refactor unrelated code, or introduce unnecessary abstractions.
 3. **Never Split `index.html`:** Keep all CSS and JavaScript inline.
 4. **Preserve User Data Path:** Never redirect storage away from `~/Music/DynamicSoundboard/`.
-5. **Preserve Audio Invariants:** Always preserve HTTP Range (206) in `server.py` and native `audio.onended` in `index.html`.
+5. **Preserve Audio Invariants:** Always preserve HTTP Range (206) in `server.py` and native `audio.onended` in `index.html`. Never use `setInterval`/`setTimeout` for audio scheduling.
 6. **Syntax Verification:** Always verify backend syntax (`python3 -m py_compile server.py`) after making modifications.
 7. **Testing & Development Builds (Like local-vtt):**
    - Active development is tested via `python3 server.py`.

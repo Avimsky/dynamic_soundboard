@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Dynamic Soundboard v1.0.4</title>
+    <title>Dynamic Soundboard v1.0.5</title>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800;900&family=Marcellus&display=swap');
 
@@ -95,6 +95,13 @@
             color: #f1f5f9;
             border-color: #94a3b8;
             box-shadow: 0 0 10px rgba(148, 163, 184, 0.3);
+        }
+        .fade-all-btn.fading-out {
+            background: linear-gradient(180deg, #b45309 0%, #78350f 100%) !important;
+            border-color: #f59e0b !important;
+            color: #fff !important;
+            box-shadow: 0 0 16px rgba(245, 158, 11, 0.7) !important;
+            animation: pulse-live 0.5s infinite ease-in-out !important;
         }
         .stop-all-btn {
             background: linear-gradient(180deg, #450a0a 0%, #280707 100%);
@@ -421,6 +428,27 @@
         @keyframes pulse-cue {
             0%, 100% { opacity: 1; transform: scale(1); }
             50% { opacity: 0.7; transform: scale(0.96); }
+        }
+
+        .deck-box.fading-out {
+            border-top: 4px solid #f59e0b !important;
+            border-color: #f59e0b !important;
+            animation: deck-fade-pulse 0.5s infinite ease-in-out !important;
+        }
+
+        @keyframes deck-fade-pulse {
+            0%, 100% {
+                border-top-color: #f59e0b;
+                border-color: #f59e0b;
+                box-shadow: 0 8px 26px rgba(0,0,0,0.8), 0 0 24px rgba(245, 158, 11, 0.65), inset 0 1px 0 rgba(245, 158, 11, 0.5);
+                filter: brightness(1.1);
+            }
+            50% {
+                border-top-color: rgba(245, 158, 11, 0.35);
+                border-color: rgba(245, 158, 11, 0.25);
+                box-shadow: 0 6px 16px rgba(0,0,0,0.6), 0 0 6px rgba(245, 158, 11, 0.15), inset 0 1px 0 rgba(245, 158, 11, 0.15);
+                filter: brightness(0.9);
+            }
         }
 
         .progress-wrapper {
@@ -908,36 +936,6 @@
             align-items: center;
             gap: 8px;
             flex-shrink: 0;
-        }
-        .card-preview-btn {
-            width: 28px;
-            height: 28px;
-            border-radius: 6px;
-            background: rgba(13, 14, 20, 0.85);
-            border: 1px solid rgba(255, 255, 255, 0.15);
-            color: #cbd5e1;
-            font-size: 13px;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            transition: all 0.15s;
-            outline: none;
-            padding: 0;
-            backdrop-filter: blur(2px);
-        }
-        .card-preview-btn:hover {
-            transform: scale(1.15);
-            background: rgba(255, 255, 255, 0.12);
-            border-color: rgba(255, 255, 255, 0.4);
-            color: #fff;
-        }
-        .card-preview-btn.preview-playing {
-            background: rgba(16, 185, 129, 0.25) !important;
-            border-color: #10b981 !important;
-            color: #86efac !important;
-            box-shadow: 0 0 10px rgba(16, 185, 129, 0.5);
-            animation: pulse-live 1.5s infinite ease-in-out;
         }
         .sort-btn {
             background: linear-gradient(180deg, #1b1c27 0%, #12131b 100%);
@@ -2366,7 +2364,7 @@
     <div class="sort-bar">
         <div class="search-box">
             <span class="search-icon">🔍</span>
-            <input type="text" id="librarySearchInput" class="search-input" placeholder="Поиск треков... (нажмите / или ⌘F)" oninput="handleLibrarySearch(this.value)">
+            <input type="text" id="librarySearchInput" class="search-input" placeholder="Поиск треков... (нажмите / или ⌘F)" oninput="handleLibrarySearch(this.value)" onkeydown="if(event.key==='Enter') this.blur();">
             <button id="searchClearBtn" class="search-clear-btn" onclick="clearLibrarySearch()" title="Очистить поиск" style="display:none;">✕</button>
             <span id="searchCountBadge" class="search-count-badge" style="display:none;"></span>
         </div>
@@ -2456,7 +2454,7 @@
                 <div class="master-card-header">
                     <span>⚙️</span>
                     <span>Инструменты</span>
-                    <span style="font-size: 11px; color: var(--dnd-gold); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.0.4</span>
+                    <span style="font-size: 11px; color: var(--dnd-gold); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.0.5</span>
                 </div>
                 <div class="master-field-group">
                     <span class="master-field-label">Действия</span>
@@ -2595,7 +2593,7 @@
     <div class="modal-overlay" id="guideModal" onclick="if(event.target === this) closeGuideModal()">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--dnd-gold); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(212,175,55,0.12); border: 1px solid var(--dnd-border); border-radius: 4px;">v1.0.4</span></h2>
+                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--dnd-gold); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(212,175,55,0.12); border: 1px solid var(--dnd-border); border-radius: 4px;">v1.0.5</span></h2>
                 <button class="modal-close-btn" onclick="closeGuideModal()">✕</button>
             </div>
             <div class="modal-body">
@@ -3046,30 +3044,75 @@
             }
         }
 
+        let fadeOutTimer = null;
+        let isFadingOut = false;
+
+        function setFadeOutVisuals(active) {
+            ALL_DECKS.forEach(d => {
+                const box = document.getElementById(`deckBox_${d}`);
+                if (box) box.classList.toggle('fading-out', Boolean(active));
+            });
+            const fadeBtn = document.querySelector('.fade-all-btn');
+            if (fadeBtn) fadeBtn.classList.toggle('fading-out', Boolean(active));
+        }
+
         function stopAllDecks() {
-            stopPreviewTrack();
+            if (fadeOutTimer) {
+                clearTimeout(fadeOutTimer);
+                fadeOutTimer = null;
+            }
+            isFadingOut = false;
+            setFadeOutVisuals(false);
             ALL_DECKS.forEach(d => {
                 if (decks[d] && decks[d].isPlaying) {
                     stopDeck(d);
                 }
             });
+            if (masterGain && audioCtx) {
+                const t = audioCtx.currentTime;
+                masterGain.gain.cancelScheduledValues(t);
+                masterGain.gain.setValueAtTime(1.0, t);
+            }
             showToast('■ Все деки остановлены', 2000);
         }
 
         function fadeOutAllDecks(duration = 2.0) {
             initAudio();
-            stopPreviewTrack();
             if (!masterGain || !audioCtx) {
                 stopAllDecks();
                 return;
             }
 
+            // If already in middle of fade out, pressing Space again immediately cuts to pause
+            if (isFadingOut) {
+                if (fadeOutTimer) {
+                    clearTimeout(fadeOutTimer);
+                    fadeOutTimer = null;
+                }
+                isFadingOut = false;
+                setFadeOutVisuals(false);
+                ALL_DECKS.forEach(d => {
+                    if (decks[d] && decks[d].isPlaying && !decks[d].isPaused && !decks[d].isCue) {
+                        pauseDeck(d, true);
+                    }
+                });
+                if (masterGain && audioCtx) {
+                    const t = audioCtx.currentTime;
+                    masterGain.gain.cancelScheduledValues(t);
+                    masterGain.gain.setValueAtTime(1.0, t);
+                }
+                showToast('⏸ Быстрая пауза всех дек', 1500);
+                return;
+            }
+
             const anyPlaying = ALL_DECKS.some(deckKey => {
                 const d = decks[deckKey];
-                return d.isPlaying && d.audio && !d.isPaused;
+                return d.isPlaying && d.audio && !d.isPaused && !d.isCue;
             });
 
             if (anyPlaying) {
+                isFadingOut = true;
+                setFadeOutVisuals(true);
                 const now = audioCtx.currentTime;
                 const curVal = masterGain.gain.value;
                 masterGain.gain.cancelScheduledValues(now);
@@ -3078,18 +3121,23 @@
 
                 showToast(`⏳ Плавный увод звука (${duration}с)...`, 2200);
 
-                setTimeout(() => {
+                fadeOutTimer = setTimeout(() => {
+                    isFadingOut = false;
+                    fadeOutTimer = null;
+                    setFadeOutVisuals(false);
                     ALL_DECKS.forEach(d => {
                         if (decks[d] && decks[d].isPlaying && !decks[d].isPaused) {
-                            pauseDeck(d);
+                            pauseDeck(d, true);
                         }
                     });
                     if (masterGain && audioCtx) {
-                        masterGain.gain.setValueAtTime(1.0, audioCtx.currentTime);
+                        const t = audioCtx.currentTime;
+                        masterGain.gain.cancelScheduledValues(t);
+                        masterGain.gain.setValueAtTime(1.0, t);
                     }
                 }, duration * 1000 + 60);
             } else {
-                const decksToResume = ALL_DECKS.filter(k => decks[k].isPlaying && decks[k].isPaused);
+                const decksToResume = ALL_DECKS.filter(k => decks[k].isPlaying && (decks[k].isPaused || decks[k].isCue));
                 if (decksToResume.length > 0) {
                     const now = audioCtx.currentTime;
                     masterGain.gain.cancelScheduledValues(now);
@@ -3768,7 +3816,6 @@
                     ${cueBadgeHtml}
                     <button class="fav-star-btn ${isFav ? 'active' : ''}" type="button" title="${isFav ? 'Открепить из избранного' : 'Закрепить сверху'}">★</button>
                     <div class="card-top-right">
-                        <button class="card-preview-btn" type="button" title="Быстрое предпрослушивание трека">🎧</button>
                         ${moveSelectHtml}
                         <button class="card-del-btn" type="button" title="Удалить трек из библиотеки">🗑</button>
                     </div>
@@ -3804,20 +3851,6 @@
                 e.preventDefault();
                 toggleFavorite(item.folder, item.file, false);
             };
-
-            const prevBtn = card.querySelector('.card-preview-btn');
-            if (prevBtn) {
-                if (previewCurrentItem && previewCurrentItem.file === item.file && previewCurrentItem.folder === item.folder) {
-                    prevBtn.innerText = '⏹';
-                    prevBtn.classList.add('preview-playing');
-                    prevBtn.title = 'Остановить предпрослушивание';
-                }
-                prevBtn.onclick = (e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    togglePreviewTrack(item.folder, item.file, item.title, prevBtn);
-                };
-            }
 
             const delBtn = card.querySelector('.card-del-btn');
             if (delBtn) {
@@ -4051,56 +4084,6 @@
             return card;
         }
 
-        let previewAudio = null;
-        let previewCurrentItem = null;
-
-        function togglePreviewTrack(folder, file, title, btn) {
-            if (previewAudio && previewCurrentItem && previewCurrentItem.file === file && previewCurrentItem.folder === folder) {
-                stopPreviewTrack();
-                return;
-            }
-            stopPreviewTrack();
-
-            previewAudio = new Audio(`/api/stream?folder=${encodeURIComponent(folder)}&file=${encodeURIComponent(file)}`);
-            previewAudio.volume = 0.6;
-            previewCurrentItem = { folder, file, btn };
-
-            btn.innerText = '⏹';
-            btn.classList.add('preview-playing');
-            btn.title = 'Остановить предпрослушивание';
-
-            previewAudio.onended = () => {
-                stopPreviewTrack();
-            };
-            previewAudio.onerror = () => {
-                stopPreviewTrack();
-            };
-
-            previewAudio.play().catch(() => {
-                stopPreviewTrack();
-            });
-        }
-
-        function stopPreviewTrack() {
-            if (previewAudio) {
-                previewAudio.onended = null;
-                previewAudio.onerror = null;
-                previewAudio.pause();
-                previewAudio.src = '';
-                previewAudio = null;
-            }
-            if (previewCurrentItem && previewCurrentItem.btn) {
-                previewCurrentItem.btn.innerText = '🎧';
-                previewCurrentItem.btn.classList.remove('preview-playing');
-                previewCurrentItem.btn.title = 'Быстрое предпрослушивание трека';
-            }
-            previewCurrentItem = null;
-            document.querySelectorAll('.card-preview-btn').forEach(b => {
-                b.innerText = '🎧';
-                b.classList.remove('preview-playing');
-            });
-        }
-
         let currentSearchQuery = '';
 
         function handleLibrarySearch(val) {
@@ -4113,7 +4096,10 @@
         function clearLibrarySearch() {
             currentSearchQuery = '';
             const input = document.getElementById('librarySearchInput');
-            if (input) input.value = '';
+            if (input) {
+                input.value = '';
+                input.blur();
+            }
             const clearBtn = document.getElementById('searchClearBtn');
             if (clearBtn) clearBtn.style.display = 'none';
             const badge = document.getElementById('searchCountBadge');
@@ -4583,27 +4569,28 @@
             const d = decks[deckKey];
             if (!d) return;
             const targetFolder = d.folder || activeTab;
+            const normStr = s => (s || '').normalize('NFC');
 
             let trackList = [];
             if (targetFolder && targetFolder.includes('/')) {
                 const parts = targetFolder.split('/');
                 const cat = parts[0];
                 const plName = parts.slice(1).join('/');
-                const catItems = (libraryData && libraryData.folders && libraryData.folders[cat]) || [];
-                const plItem = catItems.find(it => it.type === 'playlist' && (it.playlist_name === plName || it.title === plName));
+                const catItems = (libraryData && libraryData.folders && (libraryData.folders[cat] || Object.entries(libraryData.folders).find(([k]) => normStr(k) === normStr(cat))?.[1])) || [];
+                const plItem = catItems.find(it => it.type === 'playlist' && (normStr(it.playlist_name) === normStr(plName) || normStr(it.title) === normStr(plName)));
                 if (plItem && plItem.tracks && plItem.tracks.length > 0) {
                     trackList = plItem.tracks;
                 }
             }
 
             if (trackList.length === 0) {
-                const list = (libraryData && libraryData.folders && libraryData.folders[targetFolder]) || [];
+                const list = (libraryData && libraryData.folders && (libraryData.folders[targetFolder] || Object.entries(libraryData.folders).find(([k]) => normStr(k) === normStr(targetFolder))?.[1])) || [];
                 trackList = list.filter(i => i.type !== 'playlist');
             }
             if (trackList.length === 0) return;
 
             const len = trackList.length;
-            let curIdx = trackList.findIndex(t => t.file === d.file);
+            let curIdx = trackList.findIndex(t => normStr(t.file) === normStr(d.file));
             if (curIdx === -1) {
                 curIdx = step > 0 ? 0 : len - 1;
             } else {
@@ -4637,6 +4624,9 @@
         }
 
         function routeToDeck(deckKey, folder, filename, autoPlay = true) {
+            if (document.activeElement && typeof document.activeElement.blur === 'function') {
+                document.activeElement.blur();
+            }
             if (deckPlaylists[deckKey]) deckPlaylists[deckKey].active = false;
             const d = decks[deckKey];
             if (d.folder === folder && d.file === filename && d.isPaused) {
@@ -4730,25 +4720,33 @@
                 const oldGain = d.trackGain;
                 const oldAudio = d.audio;
                 const oldSource = d.sourceNode;
+                oldAudio.onerror = null;
                 oldAudio.onended = null;
                 oldAudio.onplay = null;
+                oldAudio.onpause = null;
+                oldAudio.ontimeupdate = null;
+                oldAudio.onloadedmetadata = null;
                 oldGain.gain.cancelScheduledValues(now);
                 oldGain.gain.setValueAtTime(oldGain.gain.value, now);
                 const fadeDur = autoPlay ? (startTime > 0 ? 0.08 : FADE) : 0.05;
                 oldGain.gain.linearRampToValueAtTime(0.0001, now + fadeDur);
                 setTimeout(() => {
-                    oldAudio.pause();
-                    oldAudio.src = "";
+                    oldAudio.onerror = null;
+                    try { oldAudio.pause(); } catch (e) {}
+                    oldAudio.removeAttribute('src');
+                    try { oldAudio.load(); } catch (e) {}
                     try { if (oldSource) oldSource.disconnect(); } catch (e) {}
                     try { if (oldGain) oldGain.disconnect(); } catch (e) {}
                 }, fadeDur * 1000 + 100);
             }
 
-            const audio = new Audio(`/library/${encodeURIComponent(folder)}/${encodeURIComponent(filename)}`);
+            const encFolder = folder ? folder.split('/').map(encodeURIComponent).join('/') : '';
+            const audio = new Audio(`/library/${encFolder}/${encodeURIComponent(filename)}`);
             audio.preload = "auto";
             audio.loop = false;
 
-            audio.addEventListener('error', (e) => {
+            audio.onerror = (e) => {
+                if (d.audio !== audio || !audio.getAttribute('src')) return;
                 const err = audio.error;
                 console.error(`Audio loading error on deck ${deckKey} for ${filename}:`, err);
                 const msg = (err && err.code === 4) 
@@ -4756,7 +4754,7 @@
                     : `Ошибка воспроизведения: ${filename}`;
                 showToast(msg, 4000);
                 stopDeck(deckKey, true);
-            });
+            };
 
             if (startTime > 0) {
                 const applySeek = () => {
@@ -4839,21 +4837,27 @@
             const knownDur = (libraryData && libraryData.config && libraryData.config.durations && libraryData.config.durations[cfgKey]) || 0;
             if (knownDur > 0) {
                 document.getElementById(`totTime_${deckKey}`).innerText = formatTime(knownDur);
-                if (startTime > 0) {
-                    const pct = Math.min(100, (startTime / knownDur) * 100);
-                    document.getElementById(`progFill_${deckKey}`).style.width = `${pct}%`;
-                }
+                const pct = startTime > 0 ? Math.min(100, (startTime / knownDur) * 100) : 0;
+                document.getElementById(`progFill_${deckKey}`).style.width = `${pct}%`;
             } else {
                 document.getElementById(`progFill_${deckKey}`).style.width = "0%";
             }
 
-            audio.onloadedmetadata = () => {
-                document.getElementById(`totTime_${deckKey}`).innerText = formatTime(audio.duration);
-                if (startTime > 0 && audio.duration) {
-                    document.getElementById(`curTime_${deckKey}`).innerText = formatTime(startTime);
-                    document.getElementById(`progFill_${deckKey}`).style.width = `${Math.min(100, (startTime / audio.duration) * 100)}%`;
+            const applyDur = () => {
+                if (audio.duration) {
+                    document.getElementById(`totTime_${deckKey}`).innerText = formatTime(audio.duration);
+                    const pct = startTime > 0 ? Math.min(100, (startTime / audio.duration) * 100) : 0;
+                    document.getElementById(`progFill_${deckKey}`).style.width = `${pct}%`;
+                    if (startTime > 0) {
+                        document.getElementById(`curTime_${deckKey}`).innerText = formatTime(startTime);
+                    }
                 }
             };
+            if (audio.readyState >= 1) {
+                applyDur();
+            } else {
+                audio.onloadedmetadata = applyDur;
+            }
 
             updateDeckVisuals(deckKey);
             renderCards();
@@ -4871,23 +4875,34 @@
             }
         }
 
-        function pauseDeck(deckKey) {
+        function pauseDeck(deckKey, immediate = false) {
             initAudio();
             const d = decks[deckKey];
             if (!d || !d.isPlaying || !d.audio || d.isPaused) return;
 
-            const now = audioCtx.currentTime;
-            d.trackGain.gain.cancelScheduledValues(now);
-            d.trackGain.gain.setValueAtTime(d.trackGain.gain.value, now);
-            d.trackGain.gain.linearRampToValueAtTime(0.0001, now + 0.3);
+            const now = audioCtx ? audioCtx.currentTime : 0;
+            if (d.trackGain && audioCtx) {
+                d.trackGain.gain.cancelScheduledValues(now);
+                if (immediate) {
+                    d.trackGain.gain.setValueAtTime(0.0001, now);
+                } else {
+                    d.trackGain.gain.setValueAtTime(d.trackGain.gain.value, now);
+                    d.trackGain.gain.linearRampToValueAtTime(0.0001, now + 0.3);
+                }
+            }
 
             d.isPaused = true;
             d.isCue = false;
 
-            setTimeout(() => {
-                if (d.audio && d.isPaused) d.audio.pause();
+            if (immediate) {
+                if (d.audio) d.audio.pause();
                 savePlaybackState();
-            }, 300);
+            } else {
+                setTimeout(() => {
+                    if (d.audio && d.isPaused) d.audio.pause();
+                    savePlaybackState();
+                }, 300);
+            }
 
             updateDeckVisuals(deckKey);
             savePlaybackState();
@@ -5029,11 +5044,17 @@
             const oldAudio = d.audio;
             const oldGain = d.trackGain;
             const oldSource = d.sourceNode;
+            oldAudio.onerror = null;
             oldAudio.onended = null;
             oldAudio.onplay = null;
+            oldAudio.onpause = null;
+            oldAudio.ontimeupdate = null;
+            oldAudio.onloadedmetadata = null;
             setTimeout(() => {
-                oldAudio.pause();
-                oldAudio.src = "";
+                oldAudio.onerror = null;
+                try { oldAudio.pause(); } catch (e) {}
+                oldAudio.removeAttribute('src');
+                try { oldAudio.load(); } catch (e) {}
                 try { if (oldSource) oldSource.disconnect(); } catch (e) {}
                 try { if (oldGain) oldGain.disconnect(); } catch (e) {}
             }, fadeDur * 1000 + (immediate ? 20 : 100));
@@ -5079,20 +5100,24 @@
             const src = decks[sourceKey];
             if (!src || !src.file) return;
 
-            // 1. Capture playback state and position
-            const folder = src.folder;
-            const file = src.file;
-            const wasPlaying = src.isPlaying && !src.isPaused && !src.isCue;
-            const isCue = Boolean(src.isCue);
-            let currentTime = 0;
-            if (src.audio && Number.isFinite(src.audio.currentTime)) {
-                currentTime = src.audio.currentTime;
+            const target = decks[targetKey];
+            if (!target) return;
+
+            initAudio();
+
+            // Fallback to standard reload transfer if Web Audio nodes are missing
+            if (!src.audio || !src.trackGain || !src.sourceNode || !audioCtx) {
+                const folder = src.folder;
+                const file = src.file;
+                const wasPlaying = src.isPlaying && !src.isPaused && !src.isCue;
+                const isCue = Boolean(src.isCue);
+                const currentTime = src.audio?.currentTime || 0;
+                stopDeck(sourceKey, true);
+                await playInDeck(targetKey, folder, file, wasPlaying, currentTime, isCue);
+                return;
             }
 
-            // 2. Capture source volume
-            const sourceVol = getDeckVol(sourceKey);
-
-            // 3. Capture playlist context if active on source
+            // 1. Capture playlist context if active on source
             let playlistData = null;
             if (deckPlaylists[sourceKey] && deckPlaylists[sourceKey].active) {
                 playlistData = {
@@ -5103,35 +5128,161 @@
                 };
             }
 
-            // 4. Stop source deck immediately without click or overlap
-            stopDeck(sourceKey, true);
+            // 2. Capture source volume & mute states
+            const sourceVol = getDeckVol(sourceKey);
+            const sourceMuted = Boolean(src.isMuted);
+            const sourcePreMute = src.preMuteVol;
+            const srcAuto = document.getElementById(`auto_${sourceKey}`);
 
-            // 5. Apply source volume to target deck
+            // 3. Cleanly stop any existing track on target deck first
+            if (target.audio) {
+                stopDeck(targetKey, true);
+            }
+
+            // 4. Set target deck gain to source volume before reconnecting
             changeDeckVol(targetKey, sourceVol);
             const targetFader = document.getElementById(`volFader_${targetKey}`);
             if (targetFader) targetFader.value = sourceVol;
-
-            // 6. Transfer playlist if applicable
-            if (playlistData) {
-                deckPlaylists[targetKey] = playlistData;
-                const autoBox = document.getElementById(`auto_${targetKey}`);
-                if (autoBox) autoBox.checked = true;
-            } else if (deckPlaylists[targetKey]) {
-                deckPlaylists[targetKey].active = false;
-            }
-
-            // 7. Play on target deck with preserved timing
-            await playInDeck(targetKey, folder, file, wasPlaying, currentTime, isCue);
-
-            // 8. Update title if it was a playlist track
-            if (playlistData && playlistData.tracks && playlistData.tracks[playlistData.index]) {
-                const curPlTrack = playlistData.tracks[playlistData.index];
-                const titleElem = document.getElementById(`deckTitle_${targetKey}`);
-                if (titleElem) {
-                    titleElem.innerText = `📁 ${playlistData.title}: ${curPlTrack.title} (${playlistData.index + 1}/${playlistData.tracks.length})`;
-                    titleElem.title = curPlTrack.title;
+            target.isMuted = sourceMuted;
+            target.preMuteVol = sourcePreMute;
+            const targetIcon = document.getElementById(`volIcon_${targetKey}`);
+            if (targetIcon) {
+                if (sourceMuted) {
+                    targetIcon.innerText = "🔇";
+                    targetIcon.classList.add('muted');
+                    targetIcon.title = `Включить звук деки ${targetKey} [Alt+${targetKey}]`;
+                } else {
+                    targetIcon.innerText = sourceVol < 0.35 ? "🔉" : "🔊";
+                    targetIcon.classList.remove('muted');
+                    targetIcon.title = `Заглушить звук деки ${targetKey} [Alt+${targetKey}]`;
                 }
             }
+
+            // 5. Transfer playlist and auto state
+            if (playlistData) {
+                deckPlaylists[targetKey] = playlistData;
+                const targetAuto = document.getElementById(`auto_${targetKey}`);
+                if (targetAuto) targetAuto.checked = true;
+            } else {
+                if (deckPlaylists[targetKey]) deckPlaylists[targetKey].active = false;
+                const targetAuto = document.getElementById(`auto_${targetKey}`);
+                if (targetAuto && srcAuto) targetAuto.checked = srcAuto.checked;
+            }
+            if (deckPlaylists[sourceKey]) {
+                deckPlaylists[sourceKey].active = false;
+            }
+
+            // 6. Seamless Web Audio node transfer:
+            // Disconnect trackGain from source deckGain and connect directly to target deckGain without pausing audio
+            const audio = src.audio;
+            const trackGain = src.trackGain;
+            const sourceNode = src.sourceNode;
+
+            try {
+                trackGain.disconnect();
+            } catch (e) {}
+            trackGain.connect(target.deckGain);
+
+            // Re-point audio event listeners to targetKey
+            audio.onerror = (e) => {
+                if (decks[targetKey].audio !== audio || !audio.getAttribute('src')) return;
+                const err = audio.error;
+                console.error(`Audio loading error on deck ${targetKey} for ${target.file}:`, err);
+                const msg = (err && err.code === 4) 
+                    ? `Файл не найден: ${target.file}` 
+                    : `Ошибка воспроизведения: ${target.file}`;
+                showToast(msg, 4000);
+                stopDeck(targetKey, true);
+            };
+
+            audio.onended = () => {
+                const isAuto = document.getElementById(`auto_${targetKey}`)?.checked;
+                if (isAuto) {
+                    stepTrackDeck(targetKey, 1);
+                } else {
+                    audio.currentTime = 0;
+                    audio.play().catch(() => {});
+                }
+            };
+
+            audio.onplay = () => {
+                target.isPaused = false;
+                target.isCue = false;
+                updateDeckVisuals(targetKey);
+                renderCards();
+            };
+
+            // 7. Transfer state to target deck
+            target.audio = audio;
+            target.sourceNode = sourceNode;
+            target.trackGain = trackGain;
+            target.folder = src.folder;
+            target.file = src.file;
+            target.isPlaying = src.isPlaying;
+            target.isPaused = src.isPaused;
+            target.isCue = src.isCue;
+            target.transitioning = false;
+
+            // 8. Cleanly clear source deck state (WITHOUT stopping or pausing audio)
+            src.audio = null;
+            src.sourceNode = null;
+            src.trackGain = null;
+            src.folder = null;
+            src.file = null;
+            src.isPlaying = false;
+            src.isPaused = false;
+            src.isCue = false;
+            src.transitioning = false;
+
+            // 9. Reset source deck UI
+            const srcTitle = document.getElementById(`deckTitle_${sourceKey}`);
+            if (srcTitle) {
+                srcTitle.innerText = "Свободно";
+                srcTitle.removeAttribute('title');
+            }
+            const srcProg = document.getElementById(`progFill_${sourceKey}`);
+            if (srcProg) srcProg.style.width = "0%";
+            const srcCurT = document.getElementById(`curTime_${sourceKey}`);
+            if (srcCurT) srcCurT.innerText = "0:00";
+            const srcTotT = document.getElementById(`totTime_${sourceKey}`);
+            if (srcTotT) srcTotT.innerText = "0:00";
+            updateDeckVisuals(sourceKey);
+
+            // 10. Update target deck UI
+            const curTime = audio.currentTime || 0;
+            const duration = audio.duration || 0;
+            const cfgKey = `/library/${target.folder}/${target.file}`;
+            const knownDur = (libraryData?.config?.durations?.[cfgKey]) || duration;
+            const total = duration > 0 ? duration : knownDur;
+
+            const targetTitle = document.getElementById(`deckTitle_${targetKey}`);
+            if (targetTitle) {
+                if (playlistData && playlistData.tracks && playlistData.tracks[playlistData.index]) {
+                    const curPlTrack = playlistData.tracks[playlistData.index];
+                    targetTitle.innerText = `📁 ${playlistData.title}: ${curPlTrack.title} (${playlistData.index + 1}/${playlistData.tracks.length})`;
+                    targetTitle.title = curPlTrack.title;
+                } else {
+                    targetTitle.innerText = target.file;
+                    targetTitle.title = target.file;
+                }
+            }
+
+            const targetCurT = document.getElementById(`curTime_${targetKey}`);
+            if (targetCurT) targetCurT.innerText = formatTime(curTime);
+
+            const targetTotT = document.getElementById(`totTime_${targetKey}`);
+            if (targetTotT) targetTotT.innerText = formatTime(total);
+
+            const targetProg = document.getElementById(`progFill_${targetKey}`);
+            if (targetProg) {
+                const pct = total > 0 ? Math.min(100, (curTime / total) * 100) : 0;
+                targetProg.style.width = `${pct}%`;
+            }
+
+            updateDeckVisuals(targetKey);
+            renderCards();
+            updateMediaSession(targetKey, target.file);
+            savePlaybackState();
         }
 
         let dragSourceDeck = null;
@@ -5198,7 +5349,6 @@
                 const folder = dragSourceFolder || activeTab;
                 const file = dragSourceFile;
                 const autoPlay = !e.altKey;
-                stopPreviewTrack();
                 routeToDeck(targetKey, folder, file, autoPlay);
             } else if (dragSourcePlaylist) {
                 const folder = dragSourceFolder || activeTab;
@@ -5206,7 +5356,6 @@
                 const pl = items.find(i => i.type === 'playlist' && i.playlist_name === dragSourcePlaylist);
                 if (pl) {
                     const autoPlay = !e.altKey;
-                    stopPreviewTrack();
                     startPlaylistInDeck(targetKey, pl, autoPlay);
                 }
             }
@@ -5500,10 +5649,10 @@
 
         window.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
+                const s = document.getElementById('librarySearchInput');
+                if (s) s.blur();
                 if (currentSearchQuery) {
                     clearLibrarySearch();
-                    const s = document.getElementById('librarySearchInput');
-                    if (s) s.blur();
                 }
                 closeGuideModal();
                 closeCookieGuideModal();
@@ -5513,9 +5662,18 @@
                 return;
             }
 
-            // Quick focus search shortcut: '/' or Cmd/Ctrl+F
-            const targetTag = (e.target && e.target.tagName) || '';
-            const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(targetTag) || (e.target && e.target.isContentEditable);
+            // Only consider user as typing if focused in an actual text field or contenteditable
+            const isTyping = (() => {
+                if (!e.target) return false;
+                if (e.target.isContentEditable) return true;
+                const tag = e.target.tagName;
+                if (tag === 'TEXTAREA') return true;
+                if (tag === 'INPUT') {
+                    const type = (e.target.type || 'text').toLowerCase();
+                    return ['text', 'search', 'url', 'password', 'email', 'number', 'tel'].includes(type);
+                }
+                return false;
+            })();
 
             if (!isTyping && (e.key === '/' || ((e.metaKey || e.ctrlKey) && (e.code === 'KeyF' || e.key === 'f' || e.key === 'а')))) {
                 e.preventDefault();
@@ -5527,7 +5685,7 @@
                 return;
             }
 
-            // Do not trigger hotkeys if user is focused inside an input/textarea/select
+            // Do not trigger hotkeys if user is focused inside a text input/textarea
             if (isTyping) return;
 
             // Preserve browser system shortcuts like Cmd+R, Ctrl+Shift+I, Cmd+W, etc.
@@ -5535,6 +5693,14 @@
 
             const code = e.code;
             const key = e.key;
+
+            // Spacebar: Fade out all decks (Плавный увод звука) / Pause
+            // Always preventDefault when not typing to stop the page from scrolling down!
+            if (code === 'Space' || key === ' ' || key === 'Spacebar' || e.keyCode === 32) {
+                e.preventDefault();
+                fadeOutAllDecks(2.0);
+                return;
+            }
 
             // 1. Crossfades: Shift + 1/2/3 OR Q/W/E
             if (e.shiftKey) {
@@ -5628,13 +5794,6 @@
                 if (code === 'Digit4' || key === '4') {
                     e.preventDefault();
                     togglePauseDeck('4');
-                    return;
-                }
-
-                // Spacebar: Fade out all decks (Плавный увод звука)
-                if (code === 'Space' || key === ' ') {
-                    e.preventDefault();
-                    fadeOutAllDecks(2.0);
                     return;
                 }
             }
@@ -6315,7 +6474,10 @@
             }
         }
 
+        let isRunningDiagnostic = false;
         async function runToolsDiagnostic() {
+            if (isRunningDiagnostic) return;
+            isRunningDiagnostic = true;
             const btn = document.getElementById('btnTestTools');
             const statusOp = document.getElementById('toolsOpStatus');
             if (btn) btn.disabled = true;
@@ -6379,6 +6541,7 @@
                     statusOp.style.color = '#ef4444';
                 }
             } finally {
+                isRunningDiagnostic = false;
                 if (btn) btn.disabled = false;
             }
         }

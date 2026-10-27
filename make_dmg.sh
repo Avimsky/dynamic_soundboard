@@ -2,7 +2,10 @@
 set -e
 
 APP_NAME="Dynamic Soundboard"
-VERSION="1.0.4"
+VERSION=$(grep 'APP_VERSION = ' server.py | head -n 1 | cut -d '"' -f 2)
+if [ -z "$VERSION" ]; then
+    VERSION="1.0.5"
+fi
 DMG_NAME="DynamicSoundboard.dmg"
 VERSIONED_DMG="DynamicSoundboard-${VERSION}.dmg"
 STAGING_DIR="dmg_staging"
@@ -21,6 +24,12 @@ if [ -f "dist/$APP_NAME.app/Contents/Info.plist" ]; then
     plutil -replace CFBundleShortVersionString -string "$VERSION" "dist/$APP_NAME.app/Contents/Info.plist" 2>/dev/null || true
     plutil -replace CFBundleVersion -string "$VERSION" "dist/$APP_NAME.app/Contents/Info.plist" 2>/dev/null || true
 fi
+
+# Очистка xattr и повторная ad-hoc подпись бандла после модификации Info.plist
+echo "🔏 Проверка и подпись приложения (ad-hoc codesign)..."
+xattr -cr "dist/$APP_NAME.app"
+codesign --force --deep --sign - "dist/$APP_NAME.app"
+codesign --verify --deep --strict "dist/$APP_NAME.app"
 
 cp -R "dist/$APP_NAME.app" "$STAGING_DIR/"
 ln -s /Applications "$STAGING_DIR/Applications"
