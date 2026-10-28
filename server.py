@@ -35,7 +35,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "1.0.5"
+APP_VERSION = "1.1.0"
 __version__ = APP_VERSION
 PORT = 8000
 
@@ -912,43 +912,83 @@ tasks_lock = threading.Lock()
 download_pool = ThreadPoolExecutor(max_workers=3)
 
 def find_yandex_browser_profile():
-    candidates = []
+    user_data_dirs = []
     if sys.platform == "win32":
-        local_app = os.environ.get("LOCALAPPDATA", "")
+        roots = []
+        local_app = os.environ.get("LOCALAPPDATA")
         if local_app:
-            candidates.extend([
-                os.path.join(local_app, "Yandex", "YandexBrowser", "User Data", "Default"),
-                os.path.join(local_app, "Yandex", "YandexBrowser", "User Data"),
-            ])
-        app_data = os.environ.get("APPDATA", "")
-        if app_data:
-            candidates.extend([
-                os.path.join(app_data, "Yandex", "YandexBrowser", "User Data", "Default"),
-                os.path.join(app_data, "Yandex", "YandexBrowser", "User Data"),
-            ])
+            roots.append(local_app)
+        home = os.path.expanduser("~")
+        if home:
+            roots.append(os.path.join(home, "AppData", "Local"))
+        roaming = os.environ.get("APPDATA")
+        if roaming:
+            roots.append(roaming)
+        if home:
+            roots.append(os.path.join(home, "AppData", "Roaming"))
+        for root in roots:
+            for sub in [("Yandex", "YandexBrowser", "User Data"), ("YandexBrowser", "User Data"), ("Yandex", "Browser", "User Data")]:
+                ud = os.path.join(root, *sub)
+                if ud not in user_data_dirs and os.path.isdir(ud):
+                    user_data_dirs.append(ud)
     elif sys.platform == "darwin":
-        candidates.extend([
-            os.path.expanduser("~/Library/Application Support/Yandex/YandexBrowser/Default"),
-            os.path.expanduser("~/Library/Application Support/Yandex/YandexBrowser"),
-        ])
+        app_sup = os.path.expanduser("~/Library/Application Support")
+        for sub in [("Yandex", "YandexBrowser"), ("YandexBrowser",)]:
+            ud = os.path.join(app_sup, *sub)
+            if ud not in user_data_dirs and os.path.isdir(ud):
+                user_data_dirs.append(ud)
     else:
-        candidates.extend([
-            os.path.expanduser("~/.config/yandex-browser/Default"),
-            os.path.expanduser("~/.config/yandex-browser"),
-        ])
-    for p in candidates:
-        if os.path.exists(p):
-            return p
+        for p in [os.path.expanduser("~/.config/yandex-browser"), os.path.expanduser("~/.config/yandex")]:
+            if p not in user_data_dirs and os.path.isdir(p):
+                user_data_dirs.append(p)
+
+    for ud in user_data_dirs:
+        best_prof = None
+        best_mtime = -1
+        try:
+            entries = os.listdir(ud)
+        except Exception:
+            entries = []
+
+        profile_candidates = []
+        for e in entries:
+            cand = os.path.join(ud, e)
+            if os.path.isdir(cand) and (e == "Default" or e.startswith("Profile") or os.path.isfile(os.path.join(cand, "Preferences"))):
+                profile_candidates.append(cand)
+
+        default_dir = os.path.join(ud, "Default")
+        if default_dir not in profile_candidates and os.path.isdir(default_dir):
+            profile_candidates.append(default_dir)
+
+        for cand in profile_candidates:
+            for cookie_sub in [("Network", "Cookies"), ("Cookies",)]:
+                c_path = os.path.join(cand, *cookie_sub)
+                if os.path.isfile(c_path):
+                    try:
+                        mtime = os.path.getmtime(c_path)
+                        if mtime > best_mtime:
+                            best_mtime = mtime
+                            best_prof = cand
+                    except Exception:
+                        pass
+
+        if best_prof:
+            return best_prof
+        if profile_candidates:
+            return profile_candidates[0]
+        if os.path.isdir(default_dir):
+            return default_dir
+
     return None
 
 def humanize_ytdl_error(raw_err):
     low = raw_err.lower()
     if "confirm you're not a bot" in low or "sign in to confirm" in low:
-        return "YouTube запросил подтверждение бота. Выберите ваш браузер в списке куки или загрузите cookies.txt через интерфейс."
-    if "could not copy chrome cookie database" in low or ("cookie" in low and "locked" in low):
-        return "База куки заблокирована Chrome на Windows. Загрузите cookies.txt через кнопку в панели или выберите Edge/Firefox."
+        return "YouTube запросил подтверждение бота. Выберите ваш браузер в списке куки или загрузите файл cookies.txt (расширение «Get cookies.txt LOCALLY»)."
+    if "could not copy chrome cookie database" in low or "winerror 32" in low or "used by another process" in low or ("cookie" in low and any(w in low for w in ("lock", "access is denied", "permission", "cannot access"))):
+        return "База куки заблокирована открытым браузером на Windows. Закройте браузер или загрузите файл cookies.txt (расширение «Get cookies.txt LOCALLY» через «❓ Как получить куки?»)."
     if ("yandex" in low or "yandexmusic" in low) and any(w in low for w in ("unauthorized", "403", "subscription", "preview", "not available", "login")):
-        return "Яндекс.Музыка требует авторизацию с подпиской Яндекс Плюс. Выберите Яндекс.Браузер в списке или загрузите cookies.txt."
+        return "Яндекс.Музыка требует авторизацию с подпиской Яндекс Плюс. Закройте браузер (если база куки заблокирована) или загрузите cookies.txt через расширение «Get cookies.txt LOCALLY»."
     if "private video" in low:
         return "Видео приватное. Доступ ограничен автором."
     if "video unavailable" in low or "this video is unavailable" in low:
@@ -978,7 +1018,7 @@ def parse_cookie_file_yandex(path):
                 parts = line.split('\t')
                 if len(parts) >= 7:
                     domain, name, val = parts[0], parts[5], parts[6]
-                    if (domain.endswith('.yandex.ru') or domain == 'yandex.ru' or domain.endswith('.yandex.net')) and not any(sub in domain for sub in ('market', 'dzen', 'kinopoisk', 'avito', 'disk', 'mail', 'gamespot')):
+                    if (domain.endswith('.yandex.ru') or domain == 'yandex.ru' or domain.endswith('.yandex.net') or domain.endswith('.yandex.com') or domain.endswith('.yandex.by') or domain.endswith('.yandex.kz')) and not any(sub in domain for sub in ('market', 'dzen', 'kinopoisk', 'avito', 'disk', 'mail', 'gamespot')):
                         if name in ESSENTIAL_KEYS:
                             cookies[name] = val
     except Exception:
@@ -994,19 +1034,24 @@ def get_yandex_cookie_header(browser):
         temp_dump = os.path.join(DATA_DIR, f".browser_cookies_{uuid.uuid4().hex[:6]}.txt")
         try:
             cmd = [ytdl, "--simulate", "--cookies", temp_dump]
+            can_run = True
             if browser == "yandex":
                 prof = find_yandex_browser_profile()
-                cmd.extend(["--cookies-from-browser", f"chromium:{prof}" if prof else "yandex"])
+                if prof:
+                    cmd.extend(["--cookies-from-browser", f"chromium:{prof}"])
+                else:
+                    can_run = False
             else:
                 cmd.extend(["--cookies-from-browser", browser])
-            cmd.append("https://music.yandex.ru")
-            run_command_with_timeout(cmd, timeout=30)
-            if os.path.exists(temp_dump):
-                c_str = parse_cookie_file_yandex(temp_dump)
-                try: os.remove(temp_dump)
-                except Exception: pass
-                if c_str:
-                    return c_str
+            if can_run:
+                cmd.append("https://music.yandex.ru")
+                rc, stdout, stderr = run_command_with_timeout(cmd, timeout=30)
+                if os.path.exists(temp_dump):
+                    c_str = parse_cookie_file_yandex(temp_dump)
+                    try: os.remove(temp_dump)
+                    except Exception: pass
+                    if c_str:
+                        return c_str
         except Exception:
             pass
 
@@ -1254,7 +1299,7 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
             if not ok:
                 return
             with tasks_lock:
-                note = " (30с превью: добавьте куки с Яндекс Плюс)" if is_prev else ""
+                note = " (30с превью: база куки заблокирована или нет Плюса. Закройте браузер или загрузите cookies.txt)" if is_prev else ""
                 DOWNLOAD_TASKS[task_id].update({
                     "status": "finished",
                     "percent": 100,
@@ -1314,7 +1359,7 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
                     any_preview = True
 
             with tasks_lock:
-                note = " (превью: добавьте куки с Яндекс Плюс)" if any_preview else ""
+                note = " (превью: база куки заблокирована или нет Плюса. Закройте браузер или загрузите cookies.txt)" if any_preview else ""
                 DOWNLOAD_TASKS[task_id].update({
                     "status": "finished",
                     "percent": 100,
@@ -1373,7 +1418,7 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
                     any_preview = True
 
             with tasks_lock:
-                note = " (превью: добавьте куки с Яндекс Плюс)" if any_preview else ""
+                note = " (превью: база куки заблокирована или нет Плюса. Закройте браузер или загрузите cookies.txt)" if any_preview else ""
                 DOWNLOAD_TASKS[task_id].update({
                     "status": "finished",
                     "percent": 100,
@@ -1490,8 +1535,15 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
         yandex_prof = find_yandex_browser_profile()
         if yandex_prof:
             cmd.extend(["--cookies-from-browser", f"chromium:{yandex_prof}"])
+        elif os.path.exists(USER_COOKIE_FILE):
+            cmd.extend(["--cookies", USER_COOKIE_FILE])
         else:
-            cmd.extend(["--cookies-from-browser", "yandex"])
+            with tasks_lock:
+                DOWNLOAD_TASKS[task_id].update({
+                    "status": "error",
+                    "message": "Профиль Яндекс.Браузера не найден! Закройте браузер или загрузите cookies.txt (расширение «Get cookies.txt LOCALLY»)."
+                })
+            return
     elif browser in ("safari", "chrome", "firefox", "opera", "edge", "brave"):
         cmd.extend(["--cookies-from-browser", browser])
 
@@ -2129,6 +2181,8 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
         clean_path = urllib.parse.unquote(path.split('?', 1)[0].split('#', 1)[0])
         if clean_path in ('/', '/index.html'):
             return os.path.join(BASE_DIR, "index.html")
+        if clean_path in ('/hardware', '/hardware.html', '/index_hardware.html'):
+            return os.path.join(BASE_DIR, "index_hardware.html")
         if clean_path.startswith("/library/"):
             sub_path = clean_path[len("/library/"):].lstrip("/")
             resolved = os.path.abspath(os.path.join(LIBRARY_DIR, sub_path))
@@ -2226,6 +2280,21 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 return
             else:
                 self.send_error(404, "index.html not found")
+                return
+
+        if clean_path in ('/hardware', '/hardware.html', '/index_hardware.html'):
+            idx_file = os.path.join(BASE_DIR, "index_hardware.html")
+            if os.path.isfile(idx_file):
+                with open(idx_file, 'rb') as f:
+                    content = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(content)))
+                self.end_headers()
+                self.wfile.write(content)
+                return
+            else:
+                self.send_error(404, "index_hardware.html not found")
                 return
 
         if clean_path.startswith("/library"):

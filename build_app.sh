@@ -4,7 +4,7 @@ set -e
 APP_NAME="Dynamic Soundboard"
 VERSION=$(grep 'APP_VERSION = ' server.py | head -n 1 | cut -d '"' -f 2)
 if [ -z "$VERSION" ]; then
-    VERSION="1.0.5"
+    VERSION="1.1.0"
 fi
 
 echo "🔨 Сборка $APP_NAME v$VERSION (standalone app без DMG)..."

@@ -2,38 +2,63 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Dynamic Soundboard v1.0.5</title>
+    <title>Dynamic Soundboard v1.1.0</title>
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800;900&family=Marcellus&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Cinzel:wght@600;700;800;900&family=Marcellus&display=swap');
 
         :root {
-            --deck-1: #3b82f6;
-            --deck-2: #f97316;
-            --deck-3: #10b981;
-            --deck-4: #a855f7;
+            /* Teenage Engineering OP-XY / Field Aesthetic Tokens */
+            --deck-1: #00e5ff; /* Electric Cyan (Frequency Meter) */
+            --deck-2: #ff5500; /* Signature Industrial Orange */
+            --deck-3: #00e676; /* Laboratory Acid Mint */
+            --deck-4: #c084fc; /* UV Violet */
             --deck-a: var(--deck-1);
             --deck-b: var(--deck-2);
             --deck-c: var(--deck-3);
             --deck-d: var(--deck-4);
-            --fav-gold: #fbbf24;
-            --pl-purple: #8b5cf6;
+
+            /* Hardware Finish Palette */
+            --hw-black: #000000;
+            --hw-chassis: #131317;
+            --hw-panel: #18181d;
+            --hw-card: #16161b;
+            --hw-key: #232329;
+            --hw-key-hover: #2c2c34;
+            --hw-orange: #ff5500;
+            --hw-cyan: #00e5ff;
+            --hw-green: #00e676;
+            --hw-red: #ff334b;
+            --hw-amber: #f59e0b;
+            --hw-border: rgba(255, 255, 255, 0.08);
+            --hw-border-bright: rgba(255, 255, 255, 0.16);
+            --hw-text-main: #f4f4f5;
+            --hw-text-dim: #a1a1aa;
+            --hw-text-muted: #52525b;
+
+            /* Legacy overrides - purged medieval gold in favor of industrial orange & graphite */
+            --fav-gold: #ff5500;
+            --pl-purple: #c084fc;
             --cue-gold: #f59e0b;
-            --dnd-gold: #d4af37;
-            --dnd-gold-glow: rgba(212, 175, 55, 0.35);
-            --dnd-border: rgba(212, 175, 55, 0.22);
-            --dnd-dark: #090a0f;
-            --dnd-panel: #11121b;
-            --dnd-card: #151622;
-            --font-fantasy: 'Cinzel', 'Palatino Linotype', 'Book Antiqua', 'Palatino', 'Georgia', serif;
-            --font-serif: 'Marcellus', 'Georgia', 'Palatino Linotype', serif;
-            --font-mono: 'SF Mono', Monaco, Consolas, "Courier New", monospace;
+            --dnd-gold: #ff5500;
+            --dnd-gold-glow: rgba(255, 85, 0, 0.25);
+            --dnd-gold-light: #ffaa00;
+            --dnd-border: rgba(255, 255, 255, 0.09);
+            --dnd-dark: #0a0a0d;
+            --dnd-panel: #131317;
+            --dnd-card: #16161b;
+
+            /* Technical Hardware Typography */
+            --font-fantasy: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+            --font-serif: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
         }
 
         body { 
-            background: #090a0f; 
-            background-image: radial-gradient(circle at 50% 0%, #151726 0%, #090a0f 100%);
+            background-color: #0b0b0e; 
+            background-image: radial-gradient(circle, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+            background-size: 14px 14px;
             background-attachment: fixed;
-            color: #f1f5f9; 
+            color: #f4f4f5; 
             font-family: var(--font-serif); 
             text-align: center; 
             padding: 0 0 40px 0; 
@@ -43,15 +68,94 @@
             box-sizing: border-box;
         }
 
+        .hardware-lab-banner {
+            max-width: 1400px;
+            margin: 0 auto 10px auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 6px 14px;
+            background: #09090b;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 8px;
+            font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+            font-size: 11px;
+            letter-spacing: 0.05em;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.6);
+        }
+        .lab-badge {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .lab-led {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #ff5500;
+            box-shadow: 0 0 10px #ff5500;
+            display: inline-block;
+            animation: pulse-lab-led 2s infinite ease-in-out;
+        }
+        @keyframes pulse-lab-led {
+            0%, 100% { opacity: 1; filter: drop-shadow(0 0 5px #ff5500); }
+            50% { opacity: 0.45; filter: drop-shadow(0 0 1px #ff5500); }
+        }
+        .lab-title {
+            color: #ffffff;
+            font-weight: 700;
+            font-size: 12px;
+        }
+        .lab-mode {
+            color: #f59e0b;
+            font-size: 11px;
+            background: rgba(245, 158, 11, 0.12);
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+        .lab-switch-link {
+            color: #d4d4d8;
+            text-decoration: none;
+            padding: 4px 10px;
+            border-radius: 6px;
+            background: #18181b;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            transition: all 0.15s ease;
+            font-size: 11px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .lab-switch-link:hover {
+            color: #ffffff;
+            background: #27272a;
+            border-color: rgba(255, 255, 255, 0.25);
+            transform: translateY(-1px);
+        }
+
+        .hardware-speaker-grill {
+            width: 80px;
+            height: 22px;
+            background-color: #000000;
+            background-image: radial-gradient(circle, #2a2a34 1.5px, transparent 1.5px);
+            background-size: 6px 6px;
+            background-position: center;
+            border-radius: 4px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9);
+            flex-shrink: 0;
+        }
+
         .sticky-top-panel {
             position: sticky;
             top: 0;
             z-index: 800;
-            background: #0d0e17;
-            background-image: linear-gradient(180deg, #131420 0%, #0d0e17 100%);
-            padding: 10px 16px 14px 16px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(212, 175, 55, 0.22);
-            border-bottom: 2px solid #202232;
+            background: #111115;
+            padding: 8px 16px 12px 16px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.08);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.09);
         }
 
         .top-console-bar {
@@ -74,89 +178,120 @@
             padding: 5px 12px;
             border-radius: 6px;
             cursor: pointer;
-            font-family: var(--font-fantasy);
-            font-size: 11px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
             font-weight: 700;
-            letter-spacing: 0.5px;
-            transition: all 0.15s ease;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            transition: background 0.6s ease-out, border-color 0.6s ease-out, color 0.6s ease-out, box-shadow 0.6s ease-out, transform 0.1s ease;
+            box-shadow: 
+                inset 0 1px 0 rgba(255, 255, 255, 0.14),
+                inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+                0 2px 5px rgba(0,0,0,0.4);
             user-select: none;
         }
         .panic-btn:active {
-            transform: translateY(1px);
+            transform: translateY(1.5px);
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.6);
+            transition: transform 0.05s ease;
         }
         .fade-all-btn {
-            background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
-            border: 1px solid #475569;
-            color: #cbd5e1;
+            background: #1e1e24;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #e4e4e7;
         }
         .fade-all-btn:hover {
-            background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
-            color: #f1f5f9;
-            border-color: #94a3b8;
-            box-shadow: 0 0 10px rgba(148, 163, 184, 0.3);
+            background: #282830;
+            color: #ffffff;
+            border-color: rgba(255, 255, 255, 0.22);
         }
         .fade-all-btn.fading-out {
-            background: linear-gradient(180deg, #b45309 0%, #78350f 100%) !important;
-            border-color: #f59e0b !important;
-            color: #fff !important;
-            box-shadow: 0 0 16px rgba(245, 158, 11, 0.7) !important;
-            animation: pulse-live 0.5s infinite ease-in-out !important;
+            animation: fade-btn-ramp 2.0s cubic-bezier(0.2, 0.8, 0.2, 1) forwards !important;
+        }
+
+        @keyframes fade-btn-ramp {
+            0% {
+                background: #271a10;
+                border-color: #f59e0b;
+                color: #fbbf24;
+                box-shadow: 0 0 14px rgba(245, 158, 11, 0.35);
+            }
+            35% {
+                background: #302014;
+                border-color: #f59e0b;
+                color: #fbbf24;
+                box-shadow: 0 0 18px rgba(245, 158, 11, 0.45);
+            }
+            70% {
+                background: #22170f;
+                border-color: rgba(245, 158, 11, 0.4);
+                color: #e4e4e7;
+                box-shadow: 0 0 8px rgba(245, 158, 11, 0.15);
+            }
+            100% {
+                background: #1e1e24;
+                border-color: rgba(255, 255, 255, 0.12);
+                color: #e4e4e7;
+                box-shadow: 0 0 0 rgba(0,0,0,0);
+            }
         }
         .stop-all-btn {
-            background: linear-gradient(180deg, #450a0a 0%, #280707 100%);
-            border: 1px solid #991b1b;
-            color: #fca5a5;
+            background: #241416;
+            border: 1px solid rgba(255, 51, 75, 0.45);
+            color: #ff6b7d;
         }
         .stop-all-btn:hover {
-            background: #b91c1c;
-            border-color: #ef4444;
+            background: #3d1418;
+            border-color: #ff334b;
             color: #fff;
-            box-shadow: 0 0 12px rgba(239, 68, 68, 0.6);
+            box-shadow: 0 0 12px rgba(255, 51, 75, 0.5);
         }
 
         .crossfade-bar {
             display: flex;
             justify-content: center;
             align-items: center;
-            gap: 10px;
+            gap: 8px;
             flex-wrap: wrap;
         }
         .crossfade-label {
-            font-family: var(--font-fantasy);
-            font-size: 11px;
-            letter-spacing: 1.2px;
-            color: var(--dnd-gold);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 0.08em;
+            color: #a1a1aa;
             font-weight: 700;
             text-transform: uppercase;
-            text-shadow: 0 0 10px rgba(212, 175, 55, 0.35);
             margin-right: 4px;
         }
         .crossfade-btn {
-            background: linear-gradient(180deg, #1b1c2b 0%, #12131e 100%);
-            border: 1px solid #383a54;
-            color: #e2e8f0;
-            padding: 5px 12px;
-            border-radius: 6px;
+            background: #1c1c22;
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            color: #f4f4f5;
+            padding: 4px 12px;
+            border-radius: 999px; /* Pill chiclet keys */
             cursor: pointer;
-            font-family: var(--font-fantasy);
+            font-family: 'JetBrains Mono', monospace;
             font-size: 11px;
             font-weight: 700;
-            letter-spacing: 0.6px;
+            letter-spacing: 0.04em;
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.4);
-            transition: all 0.2s ease;
+            box-shadow: 
+                inset 0 1px 0 rgba(255, 255, 255, 0.12),
+                inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+                0 2px 5px rgba(0,0,0,0.4);
+            transition: all 0.1s ease;
         }
         .crossfade-btn:hover {
-            transform: translateY(-2px);
-            border-color: var(--dnd-gold);
-            box-shadow: 0 4px 14px rgba(0,0,0,0.6), 0 0 8px rgba(212, 175, 55, 0.25);
+            background: #26262e;
+            transform: translateY(-0.5px);
+            border-color: rgba(255, 255, 255, 0.22);
             color: #fff;
         }
         .crossfade-btn:active {
-            transform: translateY(1px);
+            transform: translateY(1.5px);
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.6);
         }
         .crossfade-btn.ab, .crossfade-btn.p12 { border-left: 3px solid var(--deck-1); border-right: 3px solid var(--deck-2); }
         .crossfade-btn.ac, .crossfade-btn.p13 { border-left: 3px solid var(--deck-1); border-right: 3px solid var(--deck-3); }
@@ -180,17 +315,19 @@
         }
 
         .deck-box {
-            background: linear-gradient(180deg, #161724 0%, #0f1018 100%);
+            background: #131316;
             border: 1px solid rgba(255, 255, 255, 0.08);
             border-radius: 10px;
-            padding: 8px 12px 10px 12px;
+            padding: 10px 12px 12px 12px;
             text-align: left;
             position: relative;
-            box-shadow: 0 6px 20px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05);
+            box-shadow: 
+                inset 0 1px 0 rgba(255, 255, 255, 0.08),
+                0 6px 20px rgba(0, 0, 0, 0.65);
             display: flex;
             flex-direction: column;
             gap: 7px;
-            transition: border-color 0.2s, box-shadow 0.2s, transform 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            transition: border-color 0.6s ease-out, box-shadow 0.6s ease-out, transform 0.15s cubic-bezier(0.4, 0, 0.2, 1);
             overflow: visible;
             min-width: 0;
             width: 100%;
@@ -202,21 +339,24 @@
             z-index: 1000 !important;
         }
 
-        .deck-box[data-deck="1"], .deck-box[data-deck="A"] { border-top: 4px solid var(--deck-1); box-shadow: 0 6px 20px rgba(0,0,0,0.6), inset 0 1px 0 rgba(59, 130, 246, 0.2); }
-        .deck-box[data-deck="2"], .deck-box[data-deck="B"] { border-top: 4px solid var(--deck-2); box-shadow: 0 6px 20px rgba(0,0,0,0.6), inset 0 1px 0 rgba(249, 115, 22, 0.2); }
-        .deck-box[data-deck="3"], .deck-box[data-deck="C"] { border-top: 4px solid var(--deck-3); box-shadow: 0 6px 20px rgba(0,0,0,0.6), inset 0 1px 0 rgba(16, 185, 129, 0.2); }
-        .deck-box[data-deck="4"], .deck-box[data-deck="D"] { border-top: 4px solid var(--deck-4); box-shadow: 0 6px 20px rgba(0,0,0,0.6), inset 0 1px 0 rgba(168, 85, 247, 0.2); }
+        .deck-box[data-deck="1"], .deck-box[data-deck="A"] { border-top: 3px solid var(--deck-1); box-shadow: 0 8px 24px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+        .deck-box[data-deck="2"], .deck-box[data-deck="B"] { border-top: 3px solid var(--deck-2); box-shadow: 0 8px 24px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+        .deck-box[data-deck="3"], .deck-box[data-deck="C"] { border-top: 3px solid var(--deck-3); box-shadow: 0 8px 24px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+        .deck-box[data-deck="4"], .deck-box[data-deck="D"] { border-top: 3px solid var(--deck-4); box-shadow: 0 8px 24px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
 
         .deck-title-line {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 6px;
-            min-height: 20px;
-            border-radius: 4px;
-            padding: 2px 4px;
-            margin: -2px -4px;
-            transition: background-color 0.15s;
+            gap: 8px;
+            min-height: 26px;
+            border-radius: 6px;
+            padding: 3px 6px;
+            margin: 0;
+            background: #000000;
+            border: 1px solid #1f1f24;
+            box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9);
+            transition: border-color 0.15s;
             user-select: none;
             min-width: 0;
             width: 100%;
@@ -224,20 +364,26 @@
         }
 
         .deck-crest {
-            font-family: var(--font-fantasy);
-            font-weight: 900;
+            font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', monospace;
+            font-weight: 800;
             font-size: 11px;
-            padding: 1px 6px;
-            border-radius: 4px;
-            line-height: 1.4;
-            letter-spacing: 0.5px;
+            width: 22px;
+            height: 22px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            padding: 0;
+            line-height: 1;
+            letter-spacing: 0;
             flex-shrink: 0;
             user-select: none;
+            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.1);
         }
-        .crest-1, .crest-a { background: rgba(59, 130, 246, 0.16); border: 1px solid var(--deck-1); color: #93c5fd; box-shadow: 0 0 8px rgba(59, 130, 246, 0.3); }
-        .crest-2, .crest-b { background: rgba(249, 115, 22, 0.16); border: 1px solid var(--deck-2); color: #fdba74; box-shadow: 0 0 8px rgba(249, 115, 22, 0.3); }
-        .crest-3, .crest-c { background: rgba(16, 185, 129, 0.16); border: 1px solid var(--deck-3); color: #86efac; box-shadow: 0 0 8px rgba(16, 185, 129, 0.3); }
-        .crest-4, .crest-d { background: rgba(168, 85, 247, 0.16); border: 1px solid var(--deck-4); color: #d8b4fe; box-shadow: 0 0 8px rgba(168, 85, 247, 0.3); }
+        .crest-1, .crest-a { background: #15151a; border: 1.5px solid var(--deck-1); color: var(--deck-1); box-shadow: 0 0 8px rgba(0, 229, 255, 0.4); }
+        .crest-2, .crest-b { background: #15151a; border: 1.5px solid var(--deck-2); color: var(--deck-2); box-shadow: 0 0 8px rgba(255, 85, 0, 0.4); }
+        .crest-3, .crest-c { background: #15151a; border: 1.5px solid var(--deck-3); color: var(--deck-3); box-shadow: 0 0 8px rgba(0, 230, 118, 0.4); }
+        .crest-4, .crest-d { background: #15151a; border: 1.5px solid var(--deck-4); color: var(--deck-4); box-shadow: 0 0 8px rgba(192, 132, 252, 0.4); }
 
         .deck-box.has-track .deck-title-line {
             cursor: grab;
@@ -326,30 +472,210 @@
         }
 
         .deck-title {
-            font-family: var(--font-fantasy);
-            font-size: 13px;
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            font-size: 11px;
             font-weight: 700;
-            color: #f1f5f9;
+            color: #f4f4f5;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
             flex: 1 1 0%;
             min-width: 0;
-            letter-spacing: 0.3px;
-            text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+            letter-spacing: 0.02em;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+        }
+
+        /* Dynamic OLED Cassette & Meter Visualizer */
+        .oled-graphic-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+            color: #71717a;
+            transition: color 0.2s ease;
+            user-select: none;
+            padding: 0 4px;
+        }
+        .deck-box[data-deck="1"].is-playing .oled-graphic-badge { color: var(--deck-1); }
+        .deck-box[data-deck="2"].is-playing .oled-graphic-badge { color: var(--deck-2); }
+        .deck-box[data-deck="3"].is-playing .oled-graphic-badge { color: var(--deck-3); }
+        .deck-box[data-deck="4"].is-playing .oled-graphic-badge { color: var(--deck-4); }
+
+        .tape-reel {
+            transform-box: fill-box;
+            transform-origin: center;
+        }
+        .deck-box.is-playing .tape-reel {
+            animation: spin-tape-reel 1.8s linear infinite;
+            transform-box: fill-box;
+            transform-origin: center;
+        }
+        @keyframes spin-tape-reel {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        .oled-meter-bars {
+            display: inline-flex;
+            align-items: flex-end;
+            gap: 2px;
+            height: 14px;
+            width: 13px;
+            padding-bottom: 2px;
+        }
+        .m-bar {
+            width: 2px;
+            background: currentColor;
+            border-radius: 1px;
+            height: 3px;
+            transition: height 0.1s ease;
+            opacity: 0.55;
+        }
+        .deck-box.is-playing .m-bar {
+            opacity: 1;
+        }
+        .deck-box.is-playing .m-bar.mb1 { animation: meter-bounce 0.45s infinite alternate ease-in-out; }
+        .deck-box.is-playing .m-bar.mb2 { animation: meter-bounce 0.65s 0.12s infinite alternate ease-in-out; }
+        .deck-box.is-playing .m-bar.mb3 { animation: meter-bounce 0.5s 0.25s infinite alternate ease-in-out; }
+        .deck-box.is-playing .m-bar.mb4 { animation: meter-bounce 0.58s 0.35s infinite alternate ease-in-out; }
+        @keyframes meter-bounce {
+            0% { height: 3px; opacity: 0.5; }
+            100% { height: 13px; opacity: 1; }
+        }
+
+        /* Shift Legends & Secondary Typography */
+        .btn-sub-legend {
+            display: inline-block;
+            font-size: 8px;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 800;
+            padding: 1px 4px;
+            border-radius: 3px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #a1a1aa;
+            margin-left: 5px;
+            letter-spacing: 0;
+            line-height: 1;
+            vertical-align: middle;
+        }
+        .crossfade-btn:hover .btn-sub-legend,
+        .panic-btn:hover .btn-sub-legend {
+            color: #ffffff;
+            border-color: rgba(255, 255, 255, 0.25);
+            background: rgba(255, 255, 255, 0.18);
+        }
+
+        .deck-btn.pause-btn {
+            position: relative;
+            padding-bottom: 4px;
+        }
+        .deck-box[data-deck="1"] .deck-btn.pause-btn::after {
+            content: '1';
+            position: absolute;
+            bottom: 1px;
+            right: 3px;
+            font-size: 7px;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 800;
+            opacity: 0.55;
+            line-height: 1;
+        }
+        .deck-box[data-deck="2"] .deck-btn.pause-btn::after {
+            content: '2';
+            position: absolute;
+            bottom: 1px;
+            right: 3px;
+            font-size: 7px;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 800;
+            opacity: 0.55;
+            line-height: 1;
+        }
+        .deck-box[data-deck="3"] .deck-btn.pause-btn::after {
+            content: '3';
+            position: absolute;
+            bottom: 1px;
+            right: 3px;
+            font-size: 7px;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 800;
+            opacity: 0.55;
+            line-height: 1;
+        }
+        .deck-box[data-deck="4"] .deck-btn.pause-btn::after {
+            content: '4';
+            position: absolute;
+            bottom: 1px;
+            right: 3px;
+            font-size: 7px;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 800;
+            opacity: 0.55;
+            line-height: 1;
+        }
+        .deck-btn.pause-btn:hover::after {
+            opacity: 1;
+        }
+
+        .vol-icon {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+        }
+        .deck-box[data-deck="1"] .vol-icon::after { content: '⌥1'; font-size: 7.5px; margin-left: 2px; opacity: 0.5; font-family: 'JetBrains Mono', monospace; font-weight: 700; }
+        .deck-box[data-deck="2"] .vol-icon::after { content: '⌥2'; font-size: 7.5px; margin-left: 2px; opacity: 0.5; font-family: 'JetBrains Mono', monospace; font-weight: 700; }
+        .deck-box[data-deck="3"] .vol-icon::after { content: '⌥3'; font-size: 7.5px; margin-left: 2px; opacity: 0.5; font-family: 'JetBrains Mono', monospace; font-weight: 700; }
+        .deck-box[data-deck="4"] .vol-icon::after { content: '⌥4'; font-size: 7.5px; margin-left: 2px; opacity: 0.5; font-family: 'JetBrains Mono', monospace; font-weight: 700; }
+        .vol-icon:hover::after { opacity: 0.9; }
+
+        /* Physical Audio Cartridge Tape Label */
+        .cartridge-label-tape {
+            background: #19191f;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            padding: 3px 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 9px;
+            font-weight: 700;
+            color: #a1a1aa;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            user-select: none;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+        .cartridge-label-tape.playlist {
+            color: #c084fc;
+            background: #191522;
+            border-bottom-color: rgba(192, 132, 252, 0.25);
+        }
+        .cartridge-tag {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 130px;
+        }
+        .cartridge-stripes {
+            width: 16px;
+            height: 5px;
+            background: repeating-linear-gradient(90deg, #3f3f46, #3f3f46 2px, transparent 2px, transparent 4px);
+            opacity: 0.7;
+            flex-shrink: 0;
         }
 
         .cue-deck-pill {
             display: none;
-            background: var(--cue-gold);
+            background: #f59e0b;
             color: #000;
-            font-family: var(--font-fantasy);
-            font-size: 10px;
-            font-weight: 900;
-            padding: 1px 6px;
-            border-radius: 4px;
-            letter-spacing: 0.8px;
-            box-shadow: 0 0 12px rgba(245, 158, 11, 0.5);
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            font-size: 8px;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 3px;
+            letter-spacing: 0.05em;
+            box-shadow: 0 0 10px rgba(245, 158, 11, 0.4);
             animation: pulse-cue 1.4s infinite ease-in-out;
             flex-shrink: 0;
             white-space: nowrap;
@@ -357,12 +683,12 @@
 
         .live-deck-pill {
             display: none;
-            font-family: var(--font-fantasy);
-            font-size: 9px;
-            font-weight: 900;
-            padding: 1px 6px;
-            border-radius: 4px;
-            letter-spacing: 0.8px;
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            font-size: 8px;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 3px;
+            letter-spacing: 0.05em;
             flex-shrink: 0;
             white-space: nowrap;
             text-transform: uppercase;
@@ -378,25 +704,25 @@
             0%, 100% { opacity: 1; transform: scale(1); }
             50% { opacity: 0.75; transform: scale(0.97); }
         }
-        .deck-box[data-deck="1"].is-playing .live-deck-pill { background: rgba(59, 130, 246, 0.2); color: #93c5fd; border: 1px solid var(--deck-1); box-shadow: 0 0 8px rgba(59, 130, 246, 0.4); }
-        .deck-box[data-deck="2"].is-playing .live-deck-pill { background: rgba(249, 115, 22, 0.2); color: #fdba74; border: 1px solid var(--deck-2); box-shadow: 0 0 8px rgba(249, 115, 22, 0.4); }
-        .deck-box[data-deck="3"].is-playing .live-deck-pill { background: rgba(16, 185, 129, 0.2); color: #86efac; border: 1px solid var(--deck-3); box-shadow: 0 0 8px rgba(16, 185, 129, 0.4); }
-        .deck-box[data-deck="4"].is-playing .live-deck-pill { background: rgba(168, 85, 247, 0.2); color: #d8b4fe; border: 1px solid var(--deck-4); box-shadow: 0 0 8px rgba(168, 85, 247, 0.4); }
+        .deck-box[data-deck="1"].is-playing .live-deck-pill { background: rgba(0, 229, 255, 0.15); color: #00e5ff; border: 1px solid var(--deck-1); box-shadow: 0 0 8px rgba(0, 229, 255, 0.4); }
+        .deck-box[data-deck="2"].is-playing .live-deck-pill { background: rgba(255, 85, 0, 0.15); color: #ff5500; border: 1px solid var(--deck-2); box-shadow: 0 0 8px rgba(255, 85, 0, 0.4); }
+        .deck-box[data-deck="3"].is-playing .live-deck-pill { background: rgba(0, 230, 118, 0.15); color: #00e676; border: 1px solid var(--deck-3); box-shadow: 0 0 8px rgba(0, 230, 118, 0.4); }
+        .deck-box[data-deck="4"].is-playing .live-deck-pill { background: rgba(192, 132, 252, 0.15); color: #c084fc; border: 1px solid var(--deck-4); box-shadow: 0 0 8px rgba(192, 132, 252, 0.4); }
 
-        .deck-box.is-playing[data-deck="1"] { border-top: 4px solid var(--deck-1); box-shadow: 0 8px 24px rgba(0,0,0,0.7), 0 0 18px rgba(59, 130, 246, 0.35), inset 0 1px 0 rgba(59, 130, 246, 0.4); }
-        .deck-box.is-playing[data-deck="2"] { border-top: 4px solid var(--deck-2); box-shadow: 0 8px 24px rgba(0,0,0,0.7), 0 0 18px rgba(249, 115, 22, 0.35), inset 0 1px 0 rgba(249, 115, 22, 0.4); }
-        .deck-box.is-playing[data-deck="3"] { border-top: 4px solid var(--deck-3); box-shadow: 0 8px 24px rgba(0,0,0,0.7), 0 0 18px rgba(16, 185, 129, 0.35), inset 0 1px 0 rgba(16, 185, 129, 0.4); }
-        .deck-box.is-playing[data-deck="4"] { border-top: 4px solid var(--deck-4); box-shadow: 0 8px 24px rgba(0,0,0,0.7), 0 0 18px rgba(168, 85, 247, 0.35), inset 0 1px 0 rgba(168, 85, 247, 0.4); }
+        .deck-box.is-playing[data-deck="1"] { border-top: 3px solid var(--deck-1); box-shadow: 0 8px 24px rgba(0,0,0,0.8), 0 0 16px rgba(0, 229, 255, 0.35); }
+        .deck-box.is-playing[data-deck="2"] { border-top: 3px solid var(--deck-2); box-shadow: 0 8px 24px rgba(0,0,0,0.8), 0 0 16px rgba(255, 85, 0, 0.35); }
+        .deck-box.is-playing[data-deck="3"] { border-top: 3px solid var(--deck-3); box-shadow: 0 8px 24px rgba(0,0,0,0.8), 0 0 16px rgba(0, 230, 118, 0.35); }
+        .deck-box.is-playing[data-deck="4"] { border-top: 3px solid var(--deck-4); box-shadow: 0 8px 24px rgba(0,0,0,0.8), 0 0 16px rgba(192, 132, 252, 0.35); }
 
-        .deck-box.is-playing[data-deck="1"] .deck-crest { box-shadow: 0 0 12px rgba(59, 130, 246, 0.6); }
-        .deck-box.is-playing[data-deck="2"] .deck-crest { box-shadow: 0 0 12px rgba(249, 115, 22, 0.6); }
-        .deck-box.is-playing[data-deck="3"] .deck-crest { box-shadow: 0 0 12px rgba(16, 185, 129, 0.6); }
-        .deck-box.is-playing[data-deck="4"] .deck-crest { box-shadow: 0 0 12px rgba(168, 85, 247, 0.6); }
+        .deck-box.is-playing[data-deck="1"] .deck-crest { box-shadow: 0 0 12px rgba(0, 229, 255, 0.6); }
+        .deck-box.is-playing[data-deck="2"] .deck-crest { box-shadow: 0 0 12px rgba(255, 85, 0, 0.6); }
+        .deck-box.is-playing[data-deck="3"] .deck-crest { box-shadow: 0 0 12px rgba(0, 230, 118, 0.6); }
+        .deck-box.is-playing[data-deck="4"] .deck-crest { box-shadow: 0 0 12px rgba(192, 132, 252, 0.6); }
 
-        .deck-box.is-playing[data-deck="1"] .deck-btn.pause-btn { background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%) !important; border-color: #60a5fa !important; color: #fff !important; box-shadow: 0 0 12px rgba(59, 130, 246, 0.7); }
-        .deck-box.is-playing[data-deck="2"] .deck-btn.pause-btn { background: linear-gradient(180deg, #ea580c 0%, #c2410c 100%) !important; border-color: #fb923c !important; color: #fff !important; box-shadow: 0 0 12px rgba(249, 115, 22, 0.7); }
-        .deck-box.is-playing[data-deck="3"] .deck-btn.pause-btn { background: linear-gradient(180deg, #059669 0%, #047857 100%) !important; border-color: #34d399 !important; color: #fff !important; box-shadow: 0 0 12px rgba(16, 185, 129, 0.7); }
-        .deck-box.is-playing[data-deck="4"] .deck-btn.pause-btn { background: linear-gradient(180deg, #9333ea 0%, #7e22ce 100%) !important; border-color: #c084fc !important; color: #fff !important; box-shadow: 0 0 12px rgba(168, 85, 247, 0.7); }
+        .deck-box.is-playing[data-deck="1"] .deck-btn.pause-btn { background: #00e5ff !important; border-color: #38bdf8 !important; color: #000 !important; box-shadow: 0 0 12px rgba(0, 229, 255, 0.6); }
+        .deck-box.is-playing[data-deck="2"] .deck-btn.pause-btn { background: #ff5500 !important; border-color: #ffaa00 !important; color: #fff !important; box-shadow: 0 0 12px rgba(255, 85, 0, 0.6); }
+        .deck-box.is-playing[data-deck="3"] .deck-btn.pause-btn { background: #00e676 !important; border-color: #4ade80 !important; color: #000 !important; box-shadow: 0 0 12px rgba(0, 230, 118, 0.6); }
+        .deck-box.is-playing[data-deck="4"] .deck-btn.pause-btn { background: #c084fc !important; border-color: #d8b4fe !important; color: #000 !important; box-shadow: 0 0 12px rgba(192, 132, 252, 0.6); }
 
         .deck-box.is-paused {
             border-style: solid;
@@ -431,23 +757,25 @@
         }
 
         .deck-box.fading-out {
-            border-top: 4px solid #f59e0b !important;
-            border-color: #f59e0b !important;
-            animation: deck-fade-pulse 0.5s infinite ease-in-out !important;
+            animation: deck-fade-ramp 2.0s cubic-bezier(0.2, 0.8, 0.2, 1) forwards !important;
         }
 
-        @keyframes deck-fade-pulse {
-            0%, 100% {
-                border-top-color: #f59e0b;
-                border-color: #f59e0b;
-                box-shadow: 0 8px 26px rgba(0,0,0,0.8), 0 0 24px rgba(245, 158, 11, 0.65), inset 0 1px 0 rgba(245, 158, 11, 0.5);
-                filter: brightness(1.1);
+        @keyframes deck-fade-ramp {
+            0% {
+                border-color: rgba(245, 158, 11, 0.7);
+                box-shadow: 0 8px 24px rgba(0,0,0,0.7), 0 0 16px rgba(245, 158, 11, 0.35);
             }
-            50% {
-                border-top-color: rgba(245, 158, 11, 0.35);
-                border-color: rgba(245, 158, 11, 0.25);
-                box-shadow: 0 6px 16px rgba(0,0,0,0.6), 0 0 6px rgba(245, 158, 11, 0.15), inset 0 1px 0 rgba(245, 158, 11, 0.15);
-                filter: brightness(0.9);
+            35% {
+                border-color: rgba(245, 158, 11, 0.85);
+                box-shadow: 0 8px 24px rgba(0,0,0,0.7), 0 0 20px rgba(245, 158, 11, 0.45);
+            }
+            70% {
+                border-color: rgba(245, 158, 11, 0.3);
+                box-shadow: 0 8px 24px rgba(0,0,0,0.7), 0 0 8px rgba(245, 158, 11, 0.15);
+            }
+            100% {
+                border-color: rgba(255, 255, 255, 0.08);
+                box-shadow: 0 8px 24px rgba(0,0,0,0.7), 0 0 0 rgba(0,0,0,0);
             }
         }
 
@@ -460,24 +788,25 @@
             box-sizing: border-box;
         }
         .time-label {
-            font-family: var(--font-mono);
+            font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', monospace;
             font-size: 11px;
-            color: #94a3b8;
+            color: #a1a1aa;
             width: 44px;
             font-variant-numeric: tabular-nums;
             flex-shrink: 0;
+            letter-spacing: 0.04em;
         }
         .progress-container {
             flex: 1 1 0%;
             min-width: 0;
             height: 7px;
-            background: #1c1d2b;
-            border: 1px solid rgba(255, 255, 255, 0.08);
+            background: #09090b;
+            border: 1px solid rgba(255, 255, 255, 0.1);
             border-radius: 4px;
             cursor: pointer;
             position: relative;
             overflow: hidden;
-            box-shadow: inset 0 1px 3px rgba(0,0,0,0.8);
+            box-shadow: inset 0 1px 3px rgba(0,0,0,0.9);
             transition: height 0.15s ease, border-color 0.15s ease;
         }
         .progress-container:hover {
@@ -574,80 +903,99 @@
             -webkit-appearance: none;
             appearance: none;
             width: 76px;
-            height: 5px;
-            background: #232435;
-            border-radius: 3px;
+            height: 6px;
+            background: #000000;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 2px;
             outline: none;
             cursor: pointer;
-            box-shadow: inset 0 1px 2px rgba(0,0,0,0.6);
+            box-shadow: inset 0 1px 3px rgba(0,0,0,0.9);
             flex-shrink: 0;
-            transition: background 0.1s ease;
+            transition: border-color 0.1s ease;
         }
         .vol-percent {
-            font-family: var(--font-mono);
+            font-family: 'JetBrains Mono', monospace;
             font-size: 10px;
             font-weight: 700;
-            color: #94a3b8;
-            width: 28px;
+            color: #d4d4d8;
+            width: 32px;
             text-align: right;
             font-variant-numeric: tabular-nums;
             user-select: none;
             flex-shrink: 0;
+            letter-spacing: 0.02em;
         }
         .fader-line input[type="range"]::-webkit-slider-thumb {
             -webkit-appearance: none;
             appearance: none;
-            width: 13px;
-            height: 13px;
-            border-radius: 50%;
-            background: var(--dnd-gold);
-            border: 2px solid #161722;
-            box-shadow: 0 0 6px rgba(212, 175, 55, 0.6);
-            transition: transform 0.12s, box-shadow 0.12s;
+            width: 8px;
+            height: 16px;
+            border-radius: 2px;
+            background: #e4e4e7;
+            border: 1px solid #3f3f46;
+            box-shadow: 
+                inset 0 1px 0 #ffffff,
+                inset 0 -1px 0 #71717a,
+                0 2px 5px rgba(0, 0, 0, 0.8);
+            transition: transform 0.1s, background-color 0.1s;
+            cursor: grab;
         }
         .fader-line input[type="range"]::-webkit-slider-thumb:hover {
-            transform: scale(1.2);
-            box-shadow: 0 0 10px rgba(212, 175, 55, 0.9);
+            background: #ffffff;
+            transform: scaleY(1.1);
         }
         .fader-line input[type="range"]::-moz-range-thumb {
-            width: 13px;
-            height: 13px;
-            border-radius: 50%;
-            background: var(--dnd-gold);
-            border: 2px solid #161722;
-            box-shadow: 0 0 6px rgba(212, 175, 55, 0.6);
-            cursor: pointer;
+            width: 8px;
+            height: 16px;
+            border-radius: 2px;
+            background: #e4e4e7;
+            border: 1px solid #3f3f46;
+            box-shadow: inset 0 1px 0 #ffffff, 0 2px 5px rgba(0, 0, 0, 0.8);
+            cursor: grab;
         }
 
         .deck-auto-label {
             display: inline-flex;
             align-items: center;
-            gap: 5px;
+            gap: 6px;
             cursor: pointer;
-            font-family: var(--font-fantasy);
-            font-size: 11px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
             font-weight: 700;
-            color: #94a3b8;
+            color: #a1a1aa;
             user-select: none;
             transition: color 0.15s;
             flex-shrink: 0;
             white-space: nowrap;
         }
-        .deck-auto-label:hover { color: #f1f5f9; }
+        .deck-auto-label:hover { color: #f4f4f5; }
         .deck-auto-label input[type="checkbox"] {
             -webkit-appearance: none;
             appearance: none;
-            width: 15px;
-            height: 15px;
+            width: 13px;
+            height: 13px;
             border-radius: 3px;
-            background: #191a27;
-            border: 1px solid #3d405a;
+            background: #18181d;
+            border: 1px solid rgba(255, 255, 255, 0.15);
             outline: none;
             cursor: pointer;
             margin: 0;
             display: inline-flex;
             align-items: center;
             justify-content: center;
+            transition: all 0.15s ease;
+        }
+        .deck-auto-label input[type="checkbox"]:checked {
+            background: #ff5500;
+            border-color: #ffaa00;
+            box-shadow: 0 0 8px rgba(255, 85, 0, 0.6);
+        }
+        .deck-auto-label input[type="checkbox"]:checked::after {
+            content: '✓';
+            font-size: 9px;
+            color: #000;
+            font-weight: 900;
+        }
             vertical-align: middle;
             transition: all 0.15s ease;
             box-shadow: inset 0 1px 2px rgba(0,0,0,0.5);
@@ -677,42 +1025,63 @@
             flex-shrink: 0;
         }
         .deck-btn {
-            background: linear-gradient(180deg, #262738 0%, #1a1b28 100%);
-            border: 1px solid #3d3f56;
-            color: #e2e8f0;
+            background: #232328;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: #e4e4e7;
             padding: 0;
-            width: 25px;
-            height: 25px;
-            border-radius: 5px;
+            width: 26px;
+            height: 26px;
+            border-radius: 6px;
             cursor: pointer;
             font-size: 11px;
-            font-weight: 600;
-            transition: all 0.15s;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+            font-weight: 700;
+            transition: all 0.1s ease;
+            box-shadow: 
+                inset 0 1px 0 rgba(255, 255, 255, 0.14),
+                inset 0 -1px 0 rgba(0, 0, 0, 0.4),
+                0 2px 4px rgba(0, 0, 0, 0.4);
             flex-shrink: 0;
             display: inline-flex;
             align-items: center;
             justify-content: center;
         }
         .deck-btn:hover {
-            background: linear-gradient(180deg, #32344a 0%, #222334 100%);
-            border-color: #6366f1;
+            background: #2c2c33;
+            border-color: rgba(255, 255, 255, 0.18);
             color: #fff;
-            transform: translateY(-1px);
+            transform: translateY(-0.5px);
         }
         .deck-btn:active {
-            transform: translateY(1px);
-            box-shadow: 0 1px 2px rgba(0,0,0,0.5);
+            transform: translateY(1.5px);
+            box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.7);
         }
         .deck-btn.pause-btn {
             width: 32px;
             font-size: 12px;
             font-weight: 800;
         }
-        .deck-btn.stop { color: #fca5a5; border-color: #7f1d1d; background: linear-gradient(180deg, #301717 0%, #1f0f0f 100%); }
-        .deck-btn.stop:hover { background: #991b1b; color: #fff; border-color: #ef4444; }
-        .deck-btn.rewind { color: #93c5fd; border-color: #1e3a8a; }
-        .deck-btn.rewind:hover { background: #1d4ed8; color: #fff; border-color: #60a5fa; }
+        .deck-btn.stop { 
+            color: #f87171; 
+            border-color: rgba(239, 68, 68, 0.3); 
+            background: #261818; 
+            box-shadow: inset 0 1px 0 rgba(248, 113, 113, 0.15), 0 2px 4px rgba(0,0,0,0.4);
+        }
+        .deck-btn.stop:hover { 
+            background: #451a1a; 
+            color: #fff; 
+            border-color: #ef4444; 
+        }
+        .deck-btn.rewind { 
+            color: #93c5fd; 
+            border-color: rgba(59, 130, 246, 0.3); 
+            background: #18202e;
+            box-shadow: inset 0 1px 0 rgba(147, 197, 253, 0.15), 0 2px 4px rgba(0,0,0,0.4);
+        }
+        .deck-btn.rewind:hover { 
+            background: #1e3a8a; 
+            color: #fff; 
+            border-color: #60a5fa; 
+        }
 
         .folder-multiselect {
             position: relative;
@@ -722,13 +1091,13 @@
             box-sizing: border-box;
         }
         .multiselect-header {
-            background: #171824;
-            border: 1px solid #35374e;
+            background: #18181d;
+            border: 1px solid rgba(255, 255, 255, 0.1);
             padding: 3px 8px;
             border-radius: 6px;
-            font-family: var(--font-fantasy);
+            font-family: 'JetBrains Mono', monospace;
             font-size: 11px;
-            color: #94a3b8;
+            color: #d4d4d8;
             cursor: pointer;
             display: flex;
             justify-content: space-between;
@@ -740,11 +1109,12 @@
             height: 25px;
             box-sizing: border-box;
             overflow: hidden;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
         }
         .multiselect-header:hover {
-            background: #1f2030;
-            border-color: #555779;
-            color: #f1f5f9;
+            background: #23232a;
+            border-color: rgba(255, 255, 255, 0.2);
+            color: #ffffff;
         }
         .multiselect-header span:first-child {
             white-space: nowrap;
@@ -763,14 +1133,14 @@
             top: 100%;
             left: 0;
             min-width: 100%;
-            background: #131422;
-            border: 1px solid rgba(212, 175, 55, 0.4);
+            background: #121216;
+            border: 1px solid rgba(255, 255, 255, 0.16);
             border-radius: 8px;
             z-index: 1200;
             max-height: 220px;
             overflow-y: auto;
             margin-top: 5px;
-            box-shadow: 0 12px 32px rgba(0,0,0,0.95), 0 0 12px rgba(0,0,0,0.6);
+            box-shadow: 0 16px 36px rgba(0,0,0,0.95);
             padding: 6px 0;
         }
         .multiselect-dropdown.open { display: block; }
@@ -784,21 +1154,22 @@
             align-items: center;
             gap: 9px;
             padding: 6px 12px;
-            font-size: 12px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
             cursor: pointer;
-            color: #cbd5e1;
+            color: #d4d4d8;
             transition: background 0.12s, color 0.12s;
             user-select: none;
         }
         .multiselect-item:hover {
-            background: rgba(212, 175, 55, 0.15);
+            background: rgba(255, 255, 255, 0.08);
             color: #fff;
         }
         .multiselect-item input[type="checkbox"] {
             cursor: pointer;
-            accent-color: var(--dnd-gold);
-            width: 14px;
-            height: 14px;
+            accent-color: #ff5500;
+            width: 13px;
+            height: 13px;
         }
 
         .tabs-wrapper {
@@ -812,41 +1183,47 @@
             box-sizing: border-box;
         }
         .tab-btn {
-            background: linear-gradient(180deg, #1e1f2b 0%, #13141d 100%);
-            border: 1px solid rgba(212, 175, 55, 0.22);
-            color: #cbd5e1;
-            padding: 8px 16px;
-            border-radius: 6px;
-            font-family: var(--font-fantasy);
-            font-size: 12px;
-            font-weight: 600;
-            letter-spacing: 0.5px;
+            background: #1c1c22;
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            color: #d4d4d8;
+            padding: 6px 14px;
+            border-radius: 8px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
             cursor: pointer;
-            transition: all 0.18s ease;
+            transition: all 0.1s ease;
             display: flex;
             align-items: center;
             gap: 7px;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+            box-shadow: 
+                inset 0 1px 0 rgba(255, 255, 255, 0.12),
+                inset 0 -1px 0 rgba(0, 0, 0, 0.4),
+                0 2px 4px rgba(0,0,0,0.4);
             user-select: none;
         }
         .tab-btn:hover {
-            background: linear-gradient(180deg, #282a3d 0%, #1a1c28 100%);
-            border-color: rgba(212, 175, 55, 0.5);
+            background: #26262e;
+            border-color: rgba(255, 255, 255, 0.2);
             color: #fff;
-            transform: translateY(-1px);
-            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            transform: translateY(-0.5px);
+        }
+        .tab-btn:active {
+            transform: translateY(1.5px);
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.6);
         }
         .tab-btn.active {
-            background: linear-gradient(180deg, #2d2618 0%, #1b170e 100%);
-            color: var(--dnd-gold-light);
-            border-color: var(--dnd-gold);
-            font-weight: 700;
-            box-shadow: 0 0 12px rgba(212, 175, 55, 0.3), inset 0 1px 0 rgba(255,255,255,0.1);
+            background: #25252e;
+            color: #ffffff;
+            border-color: #ff5500;
+            font-weight: 800;
+            box-shadow: 0 0 10px rgba(255, 85, 0, 0.4), inset 0 1px 0 rgba(255,255,255,0.2);
         }
         
         .tab-dot-badge {
-            width: 8px;
-            height: 8px;
+            width: 7px;
+            height: 7px;
             border-radius: 50%;
             display: inline-block;
             box-shadow: 0 0 6px currentColor;
@@ -859,11 +1236,11 @@
             justify-content: space-between;
             align-items: center;
             gap: 12px;
-            font-family: var(--font-fantasy);
+            font-family: 'JetBrains Mono', monospace;
             font-size: 11px;
-            color: #94a3b8;
+            color: #a1a1aa;
             padding: 0 24px;
-            letter-spacing: 0.4px;
+            letter-spacing: 0.04em;
             box-sizing: border-box;
             flex-wrap: wrap;
         }
@@ -871,44 +1248,46 @@
             display: flex;
             align-items: center;
             gap: 8px;
-            background: #141520;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 8px;
+            background: #000000;
+            border: 1px solid #27272e;
+            border-radius: 6px;
             padding: 4px 10px;
             width: 320px;
             max-width: 100%;
             transition: all 0.15s ease;
-            box-shadow: inset 0 1px 3px rgba(0,0,0,0.5);
+            box-shadow: inset 0 1px 3px rgba(0,0,0,0.9);
         }
         .search-box:focus-within {
-            border-color: var(--dnd-gold);
-            box-shadow: 0 0 12px rgba(212, 175, 55, 0.35), inset 0 1px 3px rgba(0,0,0,0.6);
-            background: #191b29;
+            border-color: #00e5ff;
+            box-shadow: 0 0 12px rgba(0, 229, 255, 0.4), inset 0 1px 3px rgba(0,0,0,0.9);
+            background: #040406;
         }
         .search-icon {
             font-size: 13px;
             opacity: 0.7;
             user-select: none;
             flex-shrink: 0;
+            color: #00e5ff;
         }
         .search-input {
             background: transparent;
             border: none;
             outline: none;
-            color: #f1f5f9;
-            font-family: var(--font-sans);
-            font-size: 12px;
+            color: #f4f4f5;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
             width: 100%;
             min-width: 0;
+            letter-spacing: 0.02em;
         }
         .search-input::placeholder {
-            color: #64748b;
+            color: #52525b;
             font-size: 11px;
         }
         .search-clear-btn {
             background: transparent;
             border: none;
-            color: #94a3b8;
+            color: #a1a1aa;
             cursor: pointer;
             font-size: 11px;
             padding: 2px 4px;
@@ -917,16 +1296,16 @@
             flex-shrink: 0;
         }
         .search-clear-btn:hover {
-            color: #f87171;
+            color: #ff334b;
         }
         .search-count-badge {
-            background: rgba(212, 175, 55, 0.18);
-            border: 1px solid rgba(212, 175, 55, 0.4);
-            color: var(--dnd-gold-light);
-            font-family: var(--font-mono);
+            background: rgba(0, 229, 255, 0.15);
+            border: 1px solid #00e5ff;
+            color: #00e5ff;
+            font-family: 'JetBrains Mono', monospace;
             font-size: 10px;
             font-weight: 700;
-            padding: 1px 5px;
+            padding: 1px 6px;
             border-radius: 4px;
             white-space: nowrap;
             flex-shrink: 0;
@@ -938,24 +1317,28 @@
             flex-shrink: 0;
         }
         .sort-btn {
-            background: linear-gradient(180deg, #1b1c27 0%, #12131b 100%);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            color: #cbd5e1;
-            padding: 5px 11px;
+            background: #1c1c22;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: #d4d4d8;
+            padding: 5px 12px;
             border-radius: 6px;
             cursor: pointer;
-            font-family: var(--font-fantasy);
-            font-size: 11px;
-            font-weight: 600;
-            letter-spacing: 0.3px;
-            transition: all 0.15s ease;
-            box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            transition: all 0.1s ease;
+            box-shadow: 
+                inset 0 1px 0 rgba(255, 255, 255, 0.1),
+                inset 0 -1px 0 rgba(0, 0, 0, 0.4),
+                0 2px 4px rgba(0,0,0,0.3);
         }
         .sort-btn:hover {
-            background: linear-gradient(180deg, #272839 0%, #191a26 100%);
-            color: var(--dnd-gold-light);
-            border-color: var(--dnd-gold);
-            transform: translateY(-1px);
+            background: #272730;
+            color: #ffffff;
+            border-color: rgba(255, 255, 255, 0.2);
+            transform: translateY(-0.5px);
         }
 
         .content-area {
@@ -972,14 +1355,14 @@
             display: flex;
             align-items: center;
             gap: 12px;
-            font-family: var(--font-fantasy);
-            font-size: 13px;
-            font-weight: 700;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            font-weight: 800;
             text-transform: uppercase;
-            letter-spacing: 1px;
-            color: #cbd5e1;
+            letter-spacing: 0.08em;
+            color: #a1a1aa;
             padding-left: 4px;
-            border-bottom: 1px solid rgba(212, 175, 55, 0.25);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
             padding-bottom: 8px;
             text-align: left;
             position: relative;
@@ -989,39 +1372,39 @@
             position: absolute;
             bottom: -1px;
             left: 0;
-            width: 80px;
+            width: 48px;
             height: 2px;
-            background: linear-gradient(90deg, var(--dnd-gold), transparent);
+            background: #ff5500;
         }
         .section-header.fav-header {
-            color: var(--fav-gold);
-            border-color: rgba(251, 191, 36, 0.35);
+            color: #ffaa00;
+            border-color: rgba(255, 170, 0, 0.25);
         }
         .section-header.fav-header::after {
-            background: linear-gradient(90deg, var(--fav-gold), transparent);
+            background: #ffaa00;
         }
         .section-header.pl-header {
             color: #c084fc;
-            border-color: rgba(168, 85, 247, 0.35);
+            border-color: rgba(192, 132, 252, 0.25);
         }
         .section-header.pl-header::after {
-            background: linear-gradient(90deg, #a855f7, transparent);
+            background: #c084fc;
         }
 
         .cards-grid { 
             display: grid;
             grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-            gap: 16px; 
+            gap: 14px; 
             width: 100%;
             box-sizing: border-box;
         }
 
         .track-card { 
-            background: linear-gradient(180deg, #171822 0%, #101118 100%); 
+            background: #15151a; 
             border: 1px solid rgba(255, 255, 255, 0.08); 
             border-radius: 8px; 
             cursor: pointer; 
-            transition: transform 0.15s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+            transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
             display: flex;
             flex-direction: column;
             overflow: hidden;
@@ -1029,32 +1412,36 @@
             position: relative;
             box-sizing: border-box;
             width: 100%;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+            box-shadow: 
+                inset 0 1px 0 rgba(255, 255, 255, 0.06),
+                0 4px 14px rgba(0,0,0,0.6);
         }
         .track-card:hover { 
-            border-color: rgba(212, 175, 55, 0.45); 
-            transform: translateY(-3px);
-            box-shadow: 0 8px 20px rgba(0,0,0,0.6), 0 0 12px rgba(212, 175, 55, 0.15);
+            border-color: rgba(255, 255, 255, 0.25); 
+            transform: translateY(-2px);
+            box-shadow: 
+                inset 0 1px 0 rgba(255, 255, 255, 0.12),
+                0 8px 24px rgba(0,0,0,0.8);
         }
         
         .track-card.pinned {
-            border-color: rgba(251,191,36,0.4) !important;
-            background: linear-gradient(180deg, #1e1b14 0%, #13120e 100%) !important;
-            box-shadow: 0 0 12px rgba(251, 191, 36, 0.15);
+            border-color: rgba(255, 170, 0, 0.45) !important;
+            background: #181714 !important;
+            box-shadow: 0 0 12px rgba(255, 170, 0, 0.2);
         }
         .track-card.pinned:hover {
-            border-color: var(--fav-gold) !important;
-            box-shadow: 0 0 18px rgba(251, 191, 36, 0.3);
+            border-color: #ffaa00 !important;
+            box-shadow: 0 0 18px rgba(255, 170, 0, 0.35);
         }
 
         .playlist-card {
-            border: 1px solid rgba(168, 85, 247, 0.45);
-            background: linear-gradient(180deg, #191527 0%, #110f1c 100%);
-            box-shadow: 0 4px 14px rgba(168, 85, 247, 0.15);
+            border: 1px solid rgba(192, 132, 252, 0.35);
+            background: #171520;
+            box-shadow: 0 4px 14px rgba(192, 132, 252, 0.15);
         }
         .playlist-card:hover {
             border-color: #c084fc;
-            box-shadow: 0 8px 22px rgba(168, 85, 247, 0.35), 0 0 14px rgba(168, 85, 247, 0.2);
+            box-shadow: 0 8px 22px rgba(192, 132, 252, 0.35), 0 0 14px rgba(192, 132, 252, 0.2);
         }
         .playlist-badge {
             position: absolute;
@@ -1095,47 +1482,104 @@
             pointer-events: none;
         }
 
+        /* Track Card Hardware Micro-Keys (Variant C + B: Laser Ghost + Synth Typography) */
+        .fav-star-btn,
+        .card-del-btn,
+        .card-move-select {
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            font-size: 8.5px;
+            font-weight: 800;
+            letter-spacing: 0.05em;
+            line-height: 1;
+            text-transform: uppercase;
+            height: 20px;
+            padding: 0 6px;
+            border-radius: 3px;
+            background: rgba(12, 12, 16, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: #a1a1aa;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            user-select: none;
+            backdrop-filter: blur(4px);
+            opacity: 0.35;
+            transition: all 0.15s ease;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 4px rgba(0, 0, 0, 0.6);
+            z-index: 30;
+            outline: none;
+            box-sizing: border-box;
+        }
+
         .fav-star-btn {
             position: absolute;
             top: 6px;
             left: 6px;
-            width: 28px;
-            height: 28px;
-            border-radius: 6px;
-            background: rgba(13, 14, 20, 0.85);
-            border: 1px solid rgba(255,255,255,0.15);
-            color: #94a3b8;
-            font-size: 15px;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            transition: all 0.15s;
-            z-index: 30;
-            backdrop-filter: blur(2px);
         }
-        .playlist-card .fav-star-btn {
-            left: auto;
-            right: 6px;
+
+        /* Hover on Card: Reveal Keys as tactile physical hardware */
+        .track-card:hover .fav-star-btn,
+        .track-card:hover .card-del-btn,
+        .track-card:hover .card-move-select,
+        .playlist-card:hover .fav-star-btn,
+        .playlist-card:hover .card-del-btn,
+        .playlist-card:hover .card-move-select {
+            opacity: 0.9;
+            background: rgba(18, 18, 23, 0.92);
+            border-color: rgba(255, 255, 255, 0.22);
+            color: #e4e4e7;
         }
-        .fav-star-btn:hover { transform: scale(1.15); background: rgba(0,0,0,0.95); color: #fff; border-color: rgba(255,255,255,0.4); }
-        .fav-star-btn.active { color: var(--fav-gold); border-color: var(--fav-gold); text-shadow: 0 0 10px rgba(251,191,36,0.9); }
+
+        /* Pin LED dot */
+        .pin-led {
+            display: inline-block;
+            width: 4px;
+            height: 4px;
+            border-radius: 50%;
+            background: #52525b;
+            margin-right: 4px;
+            transition: background-color 0.15s, box-shadow 0.15s;
+        }
+
+        /* Keep PIN always illuminated if active */
+        .fav-star-btn.active {
+            opacity: 1 !important;
+            background: rgba(26, 20, 14, 0.95);
+            border-color: #f59e0b;
+            color: #fbbf24;
+            box-shadow: 0 0 10px rgba(245, 158, 11, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+        }
+        .fav-star-btn.active .pin-led {
+            background: #f59e0b;
+            box-shadow: 0 0 6px #f59e0b;
+        }
+
+        .fav-star-btn:hover {
+            opacity: 1 !important;
+            border-color: #f59e0b;
+            color: #fbbf24;
+            transform: translateY(-1px);
+        }
+        .fav-star-btn:hover .pin-led {
+            background: #fbbf24;
+        }
 
         .card-cue-badge {
             position: absolute;
             top: 6px;
             left: 50%;
             transform: translateX(-50%);
-            background: var(--cue-gold);
+            background: #f59e0b;
             color: #000;
-            font-family: var(--font-fantasy);
-            font-size: 10px;
-            font-weight: 900;
-            padding: 2px 8px;
-            border-radius: 4px;
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            font-size: 8.5px;
+            font-weight: 800;
+            letter-spacing: 0.05em;
+            padding: 2px 7px;
+            border-radius: 3px;
             z-index: 35;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.8), 0 0 10px rgba(245, 158, 11, 0.6);
-            letter-spacing: 0.6px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.8), 0 0 10px rgba(245, 158, 11, 0.5);
             animation: pulse-cue 1.4s infinite ease-in-out;
             white-space: nowrap;
         }
@@ -1150,68 +1594,47 @@
             z-index: 25;
         }
 
-        .card-del-btn {
-            width: 28px;
-            height: 28px;
-            border-radius: 6px;
-            background: rgba(13, 14, 20, 0.85);
-            border: 1px solid rgba(255, 255, 255, 0.15);
-            color: #94a3b8;
-            font-size: 13px;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            transition: all 0.15s;
-            outline: none;
-            padding: 0;
-            backdrop-filter: blur(2px);
-        }
+        /* Clear / Delete Button */
         .card-del-btn:hover {
-            transform: scale(1.15);
-            background: rgba(220, 38, 38, 0.9);
-            border-color: #ef4444;
-            color: #fff;
+            opacity: 1 !important;
+            background: #281014 !important;
+            border-color: #ef4444 !important;
+            color: #ff6b7d !important;
+            box-shadow: 0 0 10px rgba(239, 68, 68, 0.4) !important;
+            transform: translateY(-1px);
         }
 
+        /* Bank Route Select */
         .card-move-select {
-            width: 28px;
-            height: 28px;
-            border-radius: 6px;
-            background: rgba(13, 14, 20, 0.85);
-            border: 1px solid rgba(255, 255, 255, 0.15);
-            color: #cbd5e1;
-            font-size: 13px;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            text-align-last: center;
-            transition: all 0.15s;
-            outline: none;
-            padding: 0;
             -webkit-appearance: none;
             appearance: none;
-            backdrop-filter: blur(2px);
+            outline: none;
+            text-align: center;
+            text-align-last: center;
         }
         .card-move-select:hover {
-            transform: scale(1.15);
-            background: rgba(25, 26, 38, 0.95);
-            border-color: rgba(212, 175, 55, 0.6);
-            color: #fff;
+            opacity: 1 !important;
+            border-color: var(--deck-1);
+            color: var(--deck-1);
+            background: rgba(12, 22, 28, 0.95);
+            box-shadow: 0 0 8px rgba(0, 229, 255, 0.35);
+            transform: translateY(-1px);
         }
         .card-move-select option, .card-move-select optgroup {
-            background: #181926;
-            color: #f1f5f9;
-            font-size: 13px;
+            background: #111115;
+            color: #f4f4f5;
+            font-size: 11px;
+            font-family: 'JetBrains Mono', monospace;
             text-align: left;
         }
         .card-move-select optgroup {
-            color: #94a3b8;
-            font-weight: 600;
-            background: #12131d;
+            color: #71717a;
+            font-weight: 700;
+            background: #09090b;
+        }
+
+        .card-del-btn:active, .fav-star-btn:active, .card-move-select:active {
+            transform: translateY(1px);
         }
 
         .tab-btn.tab-drag-over {
@@ -1231,61 +1654,76 @@
             z-index: 20;
         }
         .send-btn {
-            border: 1px solid rgba(255, 255, 255, 0.25);
-            width: 25px;
-            height: 25px;
-            border-radius: 5px;
-            font-family: var(--font-fantasy);
+            border: 1.5px solid rgba(255, 255, 255, 0.2);
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            font-family: 'JetBrains Mono', monospace;
             font-weight: 800;
             font-size: 11px;
             color: #fff;
             cursor: pointer;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.7);
-            transition: transform 0.12s, box-shadow 0.12s;
+            box-shadow: 
+                inset 0 1px 0 rgba(255, 255, 255, 0.2),
+                0 2px 5px rgba(0,0,0,0.8);
+            transition: transform 0.1s, box-shadow 0.1s, background-color 0.1s;
             display: flex;
             align-items: center;
             justify-content: center;
+            background: #121216;
         }
-        .send-btn:hover { transform: scale(1.18); box-shadow: 0 0 10px currentColor; }
-        .send-1, .send-a { background: linear-gradient(135deg, #1d4ed8, #3b82f6); border-color: #60a5fa; color: #dbeafe; }
-        .send-2, .send-b { background: linear-gradient(135deg, #c2410c, #f97316); border-color: #fdba74; color: #ffedd5; }
-        .send-3, .send-c { background: linear-gradient(135deg, #047857, #10b981); border-color: #6ee7b7; color: #d1fae5; }
-        .send-4, .send-d { background: linear-gradient(135deg, #7e22ce, #a855f7); border-color: #d8b4fe; color: #f3e8ff; }
+        .send-btn:hover { transform: scale(1.15); }
+        .send-btn:active { transform: scale(0.92); }
+        .send-1, .send-a { border-color: var(--deck-1); color: var(--deck-1); }
+        .send-1:hover, .send-a:hover { background: var(--deck-1); color: #000; box-shadow: 0 0 10px var(--deck-1); }
+        .send-2, .send-b { border-color: var(--deck-2); color: var(--deck-2); }
+        .send-2:hover, .send-b:hover { background: var(--deck-2); color: #fff; box-shadow: 0 0 10px var(--deck-2); }
+        .send-3, .send-c { border-color: var(--deck-3); color: var(--deck-3); }
+        .send-3:hover, .send-c:hover { background: var(--deck-3); color: #000; box-shadow: 0 0 10px var(--deck-3); }
+        .send-4, .send-d { border-color: var(--deck-4); color: var(--deck-4); }
+        .send-4:hover, .send-d:hover { background: var(--deck-4); color: #000; box-shadow: 0 0 10px var(--deck-4); }
 
         .card-info { 
+            background: #09090c;
             padding: 8px 10px; 
             display: flex;
             justify-content: space-between;
             align-items: center;
+            border-top: 1px solid #1c1c22;
         }
         .card-title { 
-            font-family: var(--font-serif);
-            font-size: 13px; 
-            font-weight: 600; 
-            color: #f1f5f9;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px; 
+            font-weight: 700; 
+            color: #f4f4f5;
             white-space: nowrap; 
             overflow: hidden; 
             text-overflow: ellipsis; 
             flex-grow: 1;
-            letter-spacing: 0.2px;
+            letter-spacing: 0.02em;
         }
         .card-duration {
-            font-size: 11px;
-            color: #94a3b8;
-            font-family: var(--font-mono);
+            font-size: 10px;
+            color: #00e5ff;
+            background: rgba(0, 229, 255, 0.1);
+            border: 1px solid rgba(0, 229, 255, 0.25);
+            padding: 1px 5px;
+            border-radius: 3px;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 700;
             margin-left: 6px;
             font-variant-numeric: tabular-nums;
         }
 
-        .track-card.playing-in-1, .track-card.playing-in-A { border-color: var(--deck-1) !important; box-shadow: 0 0 14px rgba(59,130,246,0.45); }
-        .track-card.playing-in-2, .track-card.playing-in-B { border-color: var(--deck-2) !important; box-shadow: 0 0 14px rgba(249,115,22,0.45); }
-        .track-card.playing-in-3, .track-card.playing-in-C { border-color: var(--deck-3) !important; box-shadow: 0 0 14px rgba(16,185,129,0.45); }
-        .track-card.playing-in-4, .track-card.playing-in-D { border-color: var(--deck-4) !important; box-shadow: 0 0 14px rgba(168,85,247,0.45); }
+        .track-card.playing-in-1, .track-card.playing-in-A { border-color: var(--deck-1) !important; box-shadow: 0 0 14px rgba(0, 229, 255, 0.45); }
+        .track-card.playing-in-2, .track-card.playing-in-B { border-color: var(--deck-2) !important; box-shadow: 0 0 14px rgba(255, 85, 0, 0.45); }
+        .track-card.playing-in-3, .track-card.playing-in-C { border-color: var(--deck-3) !important; box-shadow: 0 0 14px rgba(0, 230, 118, 0.45); }
+        .track-card.playing-in-4, .track-card.playing-in-D { border-color: var(--deck-4) !important; box-shadow: 0 0 14px rgba(192, 132, 252, 0.45); }
 
-        .track-card.cue-in-1, .track-card.cue-in-A { border: 2px dashed var(--deck-1) !important; box-shadow: 0 0 12px rgba(59,130,246,0.3); }
-        .track-card.cue-in-2, .track-card.cue-in-B { border: 2px dashed var(--deck-2) !important; box-shadow: 0 0 12px rgba(249,115,22,0.3); }
-        .track-card.cue-in-3, .track-card.cue-in-C { border: 2px dashed var(--deck-3) !important; box-shadow: 0 0 12px rgba(16,185,129,0.3); }
-        .track-card.cue-in-4, .track-card.cue-in-D { border: 2px dashed var(--deck-4) !important; box-shadow: 0 0 12px rgba(168,85,247,0.3); }
+        .track-card.cue-in-1, .track-card.cue-in-A { border: 2px dashed var(--deck-1) !important; box-shadow: 0 0 12px rgba(0, 229, 255, 0.3); }
+        .track-card.cue-in-2, .track-card.cue-in-B { border: 2px dashed var(--deck-2) !important; box-shadow: 0 0 12px rgba(255, 85, 0, 0.3); }
+        .track-card.cue-in-3, .track-card.cue-in-C { border: 2px dashed var(--deck-3) !important; box-shadow: 0 0 12px rgba(0, 230, 118, 0.3); }
+        .track-card.cue-in-4, .track-card.cue-in-D { border: 2px dashed var(--deck-4) !important; box-shadow: 0 0 12px rgba(192, 132, 252, 0.3); }
 
         /* Master's Workshop / Bottom Panels */
         .master-panel {
@@ -1293,10 +1731,10 @@
             width: calc(100% - 48px);
             margin: 28px auto 30px auto;
             padding: 20px 24px;
-            background: linear-gradient(180deg, #151622 0%, #0d0e15 100%);
-            border: 1px solid rgba(212, 175, 55, 0.25);
+            background: #131317;
+            border: 1px solid rgba(255, 255, 255, 0.08);
             border-radius: 12px;
-            box-shadow: 0 10px 32px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.06);
+            box-shadow: 0 12px 36px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,255,255,0.08);
             box-sizing: border-box;
             text-align: left;
         }
@@ -1305,14 +1743,15 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            font-family: var(--font-fantasy);
-            font-size: 14px;
-            font-weight: 700;
-            color: var(--dnd-gold-light);
-            letter-spacing: 0.5px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            font-weight: 800;
+            color: #ffffff;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
             margin-bottom: 16px;
             padding-bottom: 8px;
-            border-bottom: 1px solid rgba(212, 175, 55, 0.2);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
         }
 
         .master-grid {
@@ -1329,14 +1768,14 @@
         }
 
         .master-card {
-            background: #10111a;
+            background: #0f0f13;
             border: 1px solid rgba(255, 255, 255, 0.08);
             border-radius: 8px;
             padding: 14px 16px;
             display: flex;
             flex-direction: column;
             gap: 12px;
-            box-shadow: inset 0 1px 3px rgba(0,0,0,0.4);
+            box-shadow: inset 0 1px 3px rgba(0,0,0,0.6);
             box-sizing: border-box;
         }
 
@@ -1344,13 +1783,14 @@
             display: flex;
             align-items: center;
             gap: 8px;
-            font-family: var(--font-fantasy);
-            font-size: 13px;
-            font-weight: 700;
-            color: #f1f5f9;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: #f4f4f5;
             border-bottom: 1px solid rgba(255,255,255,0.06);
             padding-bottom: 8px;
-            letter-spacing: 0.3px;
         }
 
         .master-field-group {
@@ -1375,44 +1815,63 @@
         }
 
         .master-input, .master-select {
-            height: 34px;
+            height: 32px;
             padding: 0 10px;
-            background: #171824;
-            color: #f1f5f9;
-            border: 1px solid #35374e;
+            background: #141419;
+            color: #f4f4f5;
+            border: 1px solid rgba(255, 255, 255, 0.1);
             border-radius: 6px;
-            font-size: 12px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
             box-sizing: border-box;
             outline: none;
             transition: all 0.15s ease;
             flex: 1;
             min-width: 0;
+            box-shadow: inset 0 1px 2px rgba(0,0,0,0.5);
         }
 
         .master-input:focus, .master-select:focus {
-            border-color: var(--dnd-gold);
-            box-shadow: 0 0 8px rgba(212, 175, 55, 0.3);
+            border-color: #00e5ff;
+            box-shadow: 0 0 8px rgba(0, 229, 255, 0.35);
         }
 
         .master-btn {
-            height: 34px;
+            height: 32px;
             padding: 0 12px;
             border-radius: 6px;
-            font-family: var(--font-fantasy);
+            font-family: 'JetBrains Mono', monospace;
             font-size: 11px;
             font-weight: 700;
-            letter-spacing: 0.4px;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
             cursor: pointer;
-            transition: all 0.15s ease;
+            transition: all 0.1s ease;
             display: inline-flex;
             align-items: center;
             justify-content: center;
             gap: 6px;
             white-space: nowrap;
-            border: 1px solid transparent;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: #23232a;
+            color: #f4f4f5;
             box-sizing: border-box;
             user-select: none;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+            box-shadow: 
+                inset 0 1px 0 rgba(255, 255, 255, 0.14),
+                inset 0 -1px 0 rgba(0, 0, 0, 0.4),
+                0 2px 4px rgba(0,0,0,0.4);
+        }
+        .master-btn:hover {
+            background: #2c2c34;
+            color: #fff;
+            border-color: rgba(255, 255, 255, 0.22);
+            transform: translateY(-0.5px);
+        }
+        .master-btn:active {
+            transform: translateY(1.5px);
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.6);
+        }
         }
         .master-btn:hover {
             transform: translateY(-1px);
@@ -1887,26 +2346,28 @@
         }
         .pl-modal-close:hover { color: #fff; }
         .pl-modal-del-btn {
-            width: 28px;
-            height: 28px;
-            border-radius: 6px;
+            height: 22px;
+            padding: 0 8px;
+            border-radius: 3px;
             background: rgba(220, 38, 38, 0.15);
-            border: 1px solid rgba(239, 68, 68, 0.3);
-            color: #f87171;
-            font-size: 13px;
+            border: 1px solid rgba(239, 68, 68, 0.35);
+            color: #ff6b7d;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 8.5px;
+            font-weight: 800;
+            letter-spacing: 0.05em;
             cursor: pointer;
-            display: flex;
+            display: inline-flex;
             align-items: center;
             justify-content: center;
             outline: none;
             transition: all 0.15s;
-            padding: 0;
         }
         .pl-modal-del-btn:hover {
-            background: rgba(220, 38, 38, 0.9);
+            background: #ef4444;
             border-color: #ef4444;
             color: #fff;
-            transform: scale(1.1);
+            box-shadow: 0 0 10px rgba(239, 68, 68, 0.4);
         }
         .pl-modal-body {
             padding: 14px 20px;
@@ -1961,12 +2422,15 @@
             font-weight: 600;
         }
         .pl-del-btn {
-            background: rgba(239, 68, 68, 0.15);
+            background: rgba(239, 68, 68, 0.12);
             border: 1px solid rgba(239, 68, 68, 0.35);
             color: #ef4444;
-            border-radius: 4px;
-            padding: 3px 7px;
-            font-size: 12px;
+            border-radius: 3px;
+            padding: 2px 6px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 8.5px;
+            font-weight: 800;
+            letter-spacing: 0.05em;
             cursor: pointer;
             margin-right: 8px;
             transition: all 0.15s;
@@ -1978,7 +2442,7 @@
             background: #ef4444;
             color: #fff;
             border-color: #ef4444;
-            transform: scale(1.08);
+            box-shadow: 0 0 8px rgba(239, 68, 68, 0.4);
         }
         .pl-mini-btns { display: flex; gap: 4px; }
         .pl-mini-btn {
@@ -2149,18 +2613,31 @@
     </div>
 
     <div class="sticky-top-panel">
+        <div class="hardware-lab-banner">
+            <div class="lab-badge">
+                <span class="lab-led"></span>
+                <span class="lab-title">DYNAMIC SOUNDBOARD</span>
+                <span class="lab-mode">[OP-EDITION]</span>
+            </div>
+            <div class="lab-switch">
+                <span style="font-family:'JetBrains Mono', monospace; font-size:10px; color:#71717a; font-weight:700; letter-spacing:0.06em;">V1.1.0</span>
+            </div>
+        </div>
+
         <div class="top-console-bar">
             <div class="crossfade-bar">
-                <span class="crossfade-label">Кроссфейд (2с):</span>
-                <button class="crossfade-btn p12" onclick="crossfadePair('1', '2')" title="Плавное переключение между деками 1 и 2 [Shift+1 или Q]">⚡ 1 ⇄ 2</button>
-                <button class="crossfade-btn p13" onclick="crossfadePair('1', '3')" title="Плавное переключение между деками 1 и 3 [Shift+2 или W]">⚡ 1 ⇄ 3</button>
-                <button class="crossfade-btn p23" onclick="crossfadePair('2', '3')" title="Плавное переключение между деками 2 и 3 [Shift+3 или E]">⚡ 2 ⇄ 3</button>
-                <button class="crossfade-btn p34" onclick="crossfadePair('3', '4')" title="Плавное переключение между деками 3 и 4 [Shift+4 или R]">⚡ 3 ⇄ 4</button>
+                <span class="crossfade-label">Кроссфейд:</span>
+                <button class="crossfade-btn p12" onclick="crossfadePair('1', '2')" title="Плавное переключение между деками 1 и 2 [Shift+1 или Q]">⚡ 1 ⇄ 2 <span class="btn-sub-legend">Q</span></button>
+                <button class="crossfade-btn p13" onclick="crossfadePair('1', '3')" title="Плавное переключение между деками 1 и 3 [Shift+2 или W]">⚡ 1 ⇄ 3 <span class="btn-sub-legend">W</span></button>
+                <button class="crossfade-btn p23" onclick="crossfadePair('2', '3')" title="Плавное переключение между деками 2 и 3 [Shift+3 или E]">⚡ 2 ⇄ 3 <span class="btn-sub-legend">E</span></button>
+                <button class="crossfade-btn p34" onclick="crossfadePair('3', '4')" title="Плавное переключение между деками 3 и 4 [Shift+4 или R]">⚡ 3 ⇄ 4 <span class="btn-sub-legend">R</span></button>
             </div>
 
+            <div class="hardware-speaker-grill" title="Internal monitor speaker"></div>
+
             <div class="master-panic-section">
-                <button class="panic-btn fade-all-btn" onclick="fadeOutAllDecks(2.0)" title="Плавный увод звука со всех дек за 2 секунды [Пробел]">⏳ Плавный увод [Пробел]</button>
-                <button class="panic-btn stop-all-btn" onclick="stopAllDecks()" title="Экстренная остановка воспроизведения на всех деках">■ Стоп всё</button>
+                <button class="panic-btn fade-all-btn" onclick="fadeOutAllDecks(2.0)" title="Плавный увод звука со всех дек за 2 секунды [Пробел]">⏳ Плавный увод <span class="btn-sub-legend">SPACE</span></button>
+                <button class="panic-btn stop-all-btn" onclick="stopAllDecks()" title="Экстренная остановка воспроизведения на всех деках">■ Стоп всё <span class="btn-sub-legend">ESC</span></button>
             </div>
         </div>
 
@@ -2172,6 +2649,39 @@
                     <span class="deck-crest crest-1">1</span>
                     <span class="deck-drag-handle" title="Зажмите и перетащите на другую деку">⠿</span>
                     <span class="deck-title" id="deckTitle_1">Свободно</span>
+                    <div class="oled-graphic-badge" id="oledTape_1" title="Tape transport monitor">
+                        <svg class="mini-tape-svg" viewBox="0 0 48 22" width="48" height="22">
+                            <rect x="0.5" y="0.5" width="47" height="21" rx="3" fill="#141418" stroke="#27272f" stroke-width="1"/>
+                            <rect x="5" y="3.5" width="38" height="15" rx="2" fill="#08080a" stroke="#1c1c22" stroke-width="0.8"/>
+                            <line x1="11" y1="5.5" x2="37" y2="5.5" stroke="#3f3f46" stroke-width="1.4"/>
+                            <circle cx="14" cy="11" r="5.5" fill="#1c1c24"/>
+                            <circle cx="34" cy="11" r="4.8" fill="#18181f"/>
+                            <g transform="translate(14, 11)">
+                                <g class="tape-reel">
+                                    <circle r="4.5" fill="#141418" stroke="currentColor" stroke-width="1.3"/>
+                                    <line x1="-3.5" y1="0" x2="3.5" y2="0" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <line x1="-1.75" y1="-3" x2="1.75" y2="3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <line x1="-1.75" y1="3" x2="1.75" y2="-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <circle r="1.6" fill="#08080a"/>
+                                </g>
+                            </g>
+                            <g transform="translate(34, 11)">
+                                <g class="tape-reel">
+                                    <circle r="4.5" fill="#141418" stroke="currentColor" stroke-width="1.3"/>
+                                    <line x1="-3.5" y1="0" x2="3.5" y2="0" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <line x1="-1.75" y1="-3" x2="1.75" y2="3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <line x1="-1.75" y1="3" x2="1.75" y2="-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <circle r="1.6" fill="#08080a"/>
+                                </g>
+                            </g>
+                        </svg>
+                        <div class="oled-meter-bars">
+                            <span class="m-bar mb1"></span>
+                            <span class="m-bar mb2"></span>
+                            <span class="m-bar mb3"></span>
+                            <span class="m-bar mb4"></span>
+                        </div>
+                    </div>
                     <span class="live-deck-pill" id="liveBadge_1">● ИГРАЕТ</span>
                     <span class="cue-deck-pill" id="cueBadge_1">✦ НА СТАРТЕ ✦</span>
                 </div>
@@ -2220,6 +2730,39 @@
                     <span class="deck-crest crest-2">2</span>
                     <span class="deck-drag-handle" title="Зажмите и перетащите на другую деку">⠿</span>
                     <span class="deck-title" id="deckTitle_2">Свободно</span>
+                    <div class="oled-graphic-badge" id="oledTape_2" title="Tape transport monitor">
+                        <svg class="mini-tape-svg" viewBox="0 0 48 22" width="48" height="22">
+                            <rect x="0.5" y="0.5" width="47" height="21" rx="3" fill="#141418" stroke="#27272f" stroke-width="1"/>
+                            <rect x="5" y="3.5" width="38" height="15" rx="2" fill="#08080a" stroke="#1c1c22" stroke-width="0.8"/>
+                            <line x1="11" y1="5.5" x2="37" y2="5.5" stroke="#3f3f46" stroke-width="1.4"/>
+                            <circle cx="14" cy="11" r="5.5" fill="#1c1c24"/>
+                            <circle cx="34" cy="11" r="4.8" fill="#18181f"/>
+                            <g transform="translate(14, 11)">
+                                <g class="tape-reel">
+                                    <circle r="4.5" fill="#141418" stroke="currentColor" stroke-width="1.3"/>
+                                    <line x1="-3.5" y1="0" x2="3.5" y2="0" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <line x1="-1.75" y1="-3" x2="1.75" y2="3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <line x1="-1.75" y1="3" x2="1.75" y2="-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <circle r="1.6" fill="#08080a"/>
+                                </g>
+                            </g>
+                            <g transform="translate(34, 11)">
+                                <g class="tape-reel">
+                                    <circle r="4.5" fill="#141418" stroke="currentColor" stroke-width="1.3"/>
+                                    <line x1="-3.5" y1="0" x2="3.5" y2="0" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <line x1="-1.75" y1="-3" x2="1.75" y2="3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <line x1="-1.75" y1="3" x2="1.75" y2="-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <circle r="1.6" fill="#08080a"/>
+                                </g>
+                            </g>
+                        </svg>
+                        <div class="oled-meter-bars">
+                            <span class="m-bar mb1"></span>
+                            <span class="m-bar mb2"></span>
+                            <span class="m-bar mb3"></span>
+                            <span class="m-bar mb4"></span>
+                        </div>
+                    </div>
                     <span class="live-deck-pill" id="liveBadge_2">● ИГРАЕТ</span>
                     <span class="cue-deck-pill" id="cueBadge_2">✦ НА СТАРТЕ ✦</span>
                 </div>
@@ -2268,6 +2811,39 @@
                     <span class="deck-crest crest-3">3</span>
                     <span class="deck-drag-handle" title="Зажмите и перетащите на другую деку">⠿</span>
                     <span class="deck-title" id="deckTitle_3">Свободно</span>
+                    <div class="oled-graphic-badge" id="oledTape_3" title="Tape transport monitor">
+                        <svg class="mini-tape-svg" viewBox="0 0 48 22" width="48" height="22">
+                            <rect x="0.5" y="0.5" width="47" height="21" rx="3" fill="#141418" stroke="#27272f" stroke-width="1"/>
+                            <rect x="5" y="3.5" width="38" height="15" rx="2" fill="#08080a" stroke="#1c1c22" stroke-width="0.8"/>
+                            <line x1="11" y1="5.5" x2="37" y2="5.5" stroke="#3f3f46" stroke-width="1.4"/>
+                            <circle cx="14" cy="11" r="5.5" fill="#1c1c24"/>
+                            <circle cx="34" cy="11" r="4.8" fill="#18181f"/>
+                            <g transform="translate(14, 11)">
+                                <g class="tape-reel">
+                                    <circle r="4.5" fill="#141418" stroke="currentColor" stroke-width="1.3"/>
+                                    <line x1="-3.5" y1="0" x2="3.5" y2="0" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <line x1="-1.75" y1="-3" x2="1.75" y2="3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <line x1="-1.75" y1="3" x2="1.75" y2="-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <circle r="1.6" fill="#08080a"/>
+                                </g>
+                            </g>
+                            <g transform="translate(34, 11)">
+                                <g class="tape-reel">
+                                    <circle r="4.5" fill="#141418" stroke="currentColor" stroke-width="1.3"/>
+                                    <line x1="-3.5" y1="0" x2="3.5" y2="0" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <line x1="-1.75" y1="-3" x2="1.75" y2="3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <line x1="-1.75" y1="3" x2="1.75" y2="-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <circle r="1.6" fill="#08080a"/>
+                                </g>
+                            </g>
+                        </svg>
+                        <div class="oled-meter-bars">
+                            <span class="m-bar mb1"></span>
+                            <span class="m-bar mb2"></span>
+                            <span class="m-bar mb3"></span>
+                            <span class="m-bar mb4"></span>
+                        </div>
+                    </div>
                     <span class="live-deck-pill" id="liveBadge_3">● ИГРАЕТ</span>
                     <span class="cue-deck-pill" id="cueBadge_3">✦ НА СТАРТЕ ✦</span>
                 </div>
@@ -2316,6 +2892,39 @@
                     <span class="deck-crest crest-4">4</span>
                     <span class="deck-drag-handle" title="Зажмите и перетащите на другую деку">⠿</span>
                     <span class="deck-title" id="deckTitle_4">Свободно</span>
+                    <div class="oled-graphic-badge" id="oledTape_4" title="Tape transport monitor">
+                        <svg class="mini-tape-svg" viewBox="0 0 48 22" width="48" height="22">
+                            <rect x="0.5" y="0.5" width="47" height="21" rx="3" fill="#141418" stroke="#27272f" stroke-width="1"/>
+                            <rect x="5" y="3.5" width="38" height="15" rx="2" fill="#08080a" stroke="#1c1c22" stroke-width="0.8"/>
+                            <line x1="11" y1="5.5" x2="37" y2="5.5" stroke="#3f3f46" stroke-width="1.4"/>
+                            <circle cx="14" cy="11" r="5.5" fill="#1c1c24"/>
+                            <circle cx="34" cy="11" r="4.8" fill="#18181f"/>
+                            <g transform="translate(14, 11)">
+                                <g class="tape-reel">
+                                    <circle r="4.5" fill="#141418" stroke="currentColor" stroke-width="1.3"/>
+                                    <line x1="-3.5" y1="0" x2="3.5" y2="0" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <line x1="-1.75" y1="-3" x2="1.75" y2="3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <line x1="-1.75" y1="3" x2="1.75" y2="-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <circle r="1.6" fill="#08080a"/>
+                                </g>
+                            </g>
+                            <g transform="translate(34, 11)">
+                                <g class="tape-reel">
+                                    <circle r="4.5" fill="#141418" stroke="currentColor" stroke-width="1.3"/>
+                                    <line x1="-3.5" y1="0" x2="3.5" y2="0" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <line x1="-1.75" y1="-3" x2="1.75" y2="3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <line x1="-1.75" y1="3" x2="1.75" y2="-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                                    <circle r="1.6" fill="#08080a"/>
+                                </g>
+                            </g>
+                        </svg>
+                        <div class="oled-meter-bars">
+                            <span class="m-bar mb1"></span>
+                            <span class="m-bar mb2"></span>
+                            <span class="m-bar mb3"></span>
+                            <span class="m-bar mb4"></span>
+                        </div>
+                    </div>
                     <span class="live-deck-pill" id="liveBadge_4">● ИГРАЕТ</span>
                     <span class="cue-deck-pill" id="cueBadge_4">✦ НА СТАРТЕ ✦</span>
                 </div>
@@ -2454,7 +3063,7 @@
                 <div class="master-card-header">
                     <span>⚙️</span>
                     <span>Инструменты</span>
-                    <span style="font-size: 11px; color: var(--dnd-gold); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.0.5</span>
+                    <span style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.1.0</span>
                 </div>
                 <div class="master-field-group">
                     <span class="master-field-label">Действия</span>
@@ -2499,7 +3108,7 @@
                     <select id="plModalMoveSelect" class="pl-modal-move-select" title="Перенести этот плейлист в другую папку"></select>
                 </div>
                 <div style="display:flex; align-items:center; gap:8px;">
-                    <button class="pl-modal-del-btn" id="plModalDelBtn" title="Удалить этот плейлист из библиотеки" onclick="deleteCurrentModalPlaylist()">🗑</button>
+                    <button class="pl-modal-del-btn" id="plModalDelBtn" title="Удалить этот плейлист из библиотеки" onclick="deleteCurrentModalPlaylist()">CLR</button>
                     <button class="pl-modal-close" onclick="closePlaylistModal()">✕</button>
                 </div>
             </div>
@@ -2593,7 +3202,7 @@
     <div class="modal-overlay" id="guideModal" onclick="if(event.target === this) closeGuideModal()">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--dnd-gold); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(212,175,55,0.12); border: 1px solid var(--dnd-border); border-radius: 4px;">v1.0.5</span></h2>
+                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v1.1.0</span></h2>
                 <button class="modal-close-btn" onclick="closeGuideModal()">✕</button>
             </div>
             <div class="modal-body">
@@ -2640,7 +3249,7 @@
                     <li>Если при первом запуске горит кнопка <b>⚙️ Установить компоненты</b> — нажмите её, приложение автоматически загрузит необходимые модули.</li>
                     <li><b>🎵 Яндекс.Музыка:</b> поддерживаются ссылки на треки, альбомы, плейлисты и страницы артистов. Для загрузки необходима авторизация с активной подпиской <b>Яндекс Плюс</b>.</li>
                     <li><b>🟡 Яндекс.Браузер / Chrome / Safari / Edge / Firefox:</b> автоматически подтягивает авторизованную сессию из выбранного браузера.</li>
-                    <li><b>📄 Свой файл авторизации:</b> универсальный способ загрузки через кнопку <b>📂 Выбрать файл</b>.</li>
+                    <li><b>📄 Свой файл авторизации:</b> универсальный способ загрузки через кнопку <b>📂 Выбрать файл</b> (с помощью утилиты <a href="https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc" target="_blank" rel="noopener noreferrer" style="color: var(--dnd-gold); text-decoration: underline;">«Get cookies.txt LOCALLY»</a>).</li>
                     <li>Нажмите ссылку <a href="javascript:void(0)" onclick="closeGuideModal(); openCookieGuideModal();" style="color: var(--dnd-gold); text-decoration: underline;">❓ Как настроить авторизацию?</a> в карточке загрузки для пошаговой инструкции.</li>
                 </ul>
 
@@ -2682,7 +3291,7 @@
 
     <!-- Модальное окно: Подробная инструкция по куки -->
     <div class="modal-overlay" id="cookieGuideModal" onclick="if(event.target === this) closeCookieGuideModal()">
-        <div class="modal-content" style="max-width: 640px;">
+        <div class="modal-content" style="max-width: 680px;">
             <div class="modal-header">
                 <h2>🍪 Авторизация: Яндекс.Музыка и YouTube</h2>
                 <button class="modal-close-btn" onclick="closeCookieGuideModal()">✕</button>
@@ -2691,28 +3300,47 @@
                 <div style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 6px; padding: 12px 14px; margin-bottom: 16px;">
                     <div style="color: #fbbf24; font-weight: 700; margin-bottom: 4px; font-size: 13px;">⚠️ Почему для загрузки с Яндекс.Музыки необходима авторизация?</div>
                     <div style="color: #cbd5e1; font-size: 12px; line-height: 1.5;">
-                        Яндекс.Музыка отдаёт полные треки в качестве 320 kbps только пользователям с активной подпиской <b>Яндекс Плюс</b>. Без авторизации отдаётся лишь короткий ознакомительный фрагмент либо возникает ошибка доступа.
+                        Яндекс.Музыка отдаёт полные треки в качестве 320 kbps только пользователям с активной подпиской <b>Яндекс Плюс</b>. Без авторизации сервис отдаёт лишь ознакомительное 30-секундное превью либо возникает ошибка доступа.
                     </div>
                 </div>
 
-                <h3>Способ 1: Прямой выбор браузера (Быстро)</h3>
-                <ul>
-                    <li>Если вы слушаете музыку в браузере, выберите его в выпадающем списке (поддерживаются <b>Яндекс.Браузер</b>, <b>Safari</b>, <b>Chrome</b>, <b>Firefox</b>, <b>Edge</b>, <b>Brave</b> и <b>Opera</b>).</li>
-                    <li><b>Важно:</b> убедитесь, что в выбранном браузере выполнен вход под вашей учётной записью с активной подпиской.</li>
-                    <li><i>Совет:</i> Если файл профиля заблокирован открытым браузером, закройте вкладку с музыкой или используйте Способ 2.</li>
+                <h3>Способ 1: Прямой выбор браузера</h3>
+                <ul style="color: #cbd5e1; font-size: 12.5px; line-height: 1.6; margin-bottom: 14px;">
+                    <li>Выберите ваш браузер в списке: <b>🟡 Яндекс.Браузер</b>, <b>🧭 Safari</b>, <b>🌐 Chrome</b>, <b>🦊 Firefox</b>, <b>🌊 Edge</b>, <b>🦁 Brave</b> или <b>🔴 Opera</b>.</li>
+                    <li>Убедитесь, что в браузере выполнен вход под аккаунтом с активной подпиской.</li>
+                    <li><b style="color: #f59e0b;">Особенность Windows:</b> при запущенном Яндекс.Браузере система Windows эксклюзивно блокирует файл базы куки. Если загрузка выдаёт превью или ошибку доступа — <b>полностью закройте браузер</b> (включая работу в фоновом режиме/трее) либо используйте <b>Способ 2</b>.</li>
                 </ul>
 
-                <h3>Способ 2: Файл авторизации (100% надёжность)</h3>
+                <h3>Способ 2: Файл авторизации через расширение (Рекомендуемый, 100% надёжность)</h3>
+                <p style="color: #cbd5e1; font-size: 12.5px; margin-top: 2px; margin-bottom: 10px; line-height: 1.5;">
+                    Для выгрузки используется проверенная бесплатная утилита с открытым исходным кодом <b>Get cookies.txt LOCALLY</b>. Она работает автономно в браузере, не собирает и никуда не передаёт ваши данные:
+                </p>
+
+                <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
+                    <a href="https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc" target="_blank" rel="noopener noreferrer" class="master-btn teal" style="text-decoration: none; padding: 7px 14px; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; font-weight: 600;" title="Установить расширение для Яндекс.Браузера, Chrome, Edge, Brave, Opera">
+                        🟡 Установить для Яндекс.Браузера / Chrome
+                    </a>
+                    <a href="https://addons.mozilla.org/ru/firefox/addon/get-cookies-txt-locally/" target="_blank" rel="noopener noreferrer" class="master-btn" style="text-decoration: none; background: #334155; padding: 7px 14px; font-size: 12px; display: inline-flex; align-items: center; gap: 6px;" title="Установить расширение для Mozilla Firefox">
+                        🦊 Установить для Firefox
+                    </a>
+                    <a href="https://github.com/kairi003/Get-cookies.txt-LOCALLY" target="_blank" rel="noopener noreferrer" class="master-btn" style="text-decoration: none; background: #1e293b; color: #94a3b8; padding: 7px 11px; font-size: 11.5px;" title="Исходный код утилиты на GitHub">
+                        Исходный код на GitHub ↗
+                    </a>
+                </div>
+
+                <div style="font-size: 11.5px; color: #94a3b8; margin-bottom: 10px; font-style: italic;">
+                    * Яндекс.Браузер построен на базе Chromium и поддерживает прямую установку расширений из Chrome Web Store в один клик.
+                </div>
+
                 <ol style="margin-left: 18px; color: #cbd5e1; font-size: 12.5px; line-height: 1.6;">
-                    <li style="margin-bottom: 6px;">Установите проверенное браузерное расширение для экспорта файлов авторизации сессии (например, расширение экспорта текстовых файлов сессии).</li>
-                    <li style="margin-bottom: 6px;">Откройте сайт сервиса и убедитесь, что вход под вашей учётной записью выполнен.</li>
-                    <li style="margin-bottom: 6px;">Нажмите на значок расширения в верхнем правом углу браузера.</li>
-                    <li style="margin-bottom: 6px;">Экспортируйте текстовый файл авторизации на компьютер.</li>
-                    <li>В панели загрузки выберите пункт <b>📄 Свой файл авторизации</b>, нажмите кнопку <b>📂 Выбрать файл</b> и укажите сохранённый файл.</li>
+                    <li style="margin-bottom: 6px;">Установите расширение <b>«Get cookies.txt LOCALLY»</b> по кнопке выше.</li>
+                    <li style="margin-bottom: 6px;">Откройте сайт <a href="https://music.yandex.ru" target="_blank" rel="noopener noreferrer" style="color: var(--dnd-gold); text-decoration: underline;">music.yandex.ru</a> (или youtube.com) и убедитесь, что вход под вашей учётной записью выполнен.</li>
+                    <li style="margin-bottom: 6px;">Нажмите на значок расширения в верхнем правом углу браузера и нажмите кнопку <b>«Export»</b> (скачается файл куки <code>music.yandex.ru_cookies.txt</code>).</li>
+                    <li style="margin-bottom: 6px;">В панели приложения выберите пункт <b>📄 Свой файл авторизации</b>, нажмите кнопку <b>📂 Выбрать файл</b> и укажите скачанный файл.</li>
                 </ol>
 
-                <div style="margin-top: 16px; padding: 10px 12px; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 6px; font-size: 12px; color: #a7f3d0;">
-                    ✓ Файл сохранится в системной папке медиатеки и будет автоматически использоваться для всех последующих загрузок!
+                <div style="margin-top: 14px; padding: 10px 12px; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 6px; font-size: 12px; color: #a7f3d0;">
+                    ✓ Файл сессии сохранится в системной папке медиатеки навсегда. Все последующие треки будут скачиваться в максимальном качестве 320 kbps даже при открытом браузере!
                 </div>
             </div>
         </div>
@@ -3050,7 +3678,8 @@
         function setFadeOutVisuals(active) {
             ALL_DECKS.forEach(d => {
                 const box = document.getElementById(`deckBox_${d}`);
-                if (box) box.classList.toggle('fading-out', Boolean(active));
+                const isPlaying = decks[d] && decks[d].isPlaying && !decks[d].isPaused && !decks[d].isCue;
+                if (box) box.classList.toggle('fading-out', Boolean(active && isPlaying));
             });
             const fadeBtn = document.querySelector('.fade-all-btn');
             if (fadeBtn) fadeBtn.classList.toggle('fading-out', Boolean(active));
@@ -3514,7 +4143,7 @@
                     if (fader) {
                         fader.value = volVal;
                         const pct = Math.round(volVal * 100);
-                        fader.style.background = `linear-gradient(90deg, var(--deck-${d}, var(--dnd-gold)) ${pct}%, #232435 ${pct}%)`;
+                        fader.style.background = `linear-gradient(90deg, var(--deck-${d}) ${pct}%, #000000 ${pct}%)`;
                     }
                     const pctElem = document.getElementById(`volPercent_${d}`);
                     if (pctElem) pctElem.textContent = `${Math.round(volVal * 100)}%`;
@@ -3787,7 +4416,7 @@
                 }
             }
 
-            let moveOptionsHtml = '<option value="" disabled selected>📁</option>';
+            let moveOptionsHtml = '<option value="" disabled selected>BNK ▾</option>';
             if (targetFolders.length > 0) {
                 moveOptionsHtml += '<optgroup label="Папки">';
                 targetFolders.forEach(f => {
@@ -3812,14 +4441,18 @@
                 : '';
 
             card.innerHTML = `
+                <div class="cartridge-label-tape">
+                    <span class="cartridge-tag">${escapeHtml(item.folder || 'TRACK')}</span>
+                    <span class="cartridge-stripes">///</span>
+                </div>
                 <div class="card-cover" style="${coverStyle}">
                     ${cueBadgeHtml}
-                    <button class="fav-star-btn ${isFav ? 'active' : ''}" type="button" title="${isFav ? 'Открепить из избранного' : 'Закрепить сверху'}">★</button>
+                    <button class="fav-star-btn ${isFav ? 'active' : ''}" type="button" title="${isFav ? 'Открепить из избранного' : 'Закрепить сверху'}"><span class="pin-led"></span>PIN</button>
                     <div class="card-top-right">
                         ${moveSelectHtml}
-                        <button class="card-del-btn" type="button" title="Удалить трек из библиотеки">🗑</button>
+                        <button class="card-del-btn" type="button" title="Удалить трек из библиотеки">CLR</button>
                     </div>
-                    <span class="card-cover-placeholder" style="${item.cover ? 'display:none;' : ''}">🎵</span>
+                    <svg class="card-cover-placeholder" style="${item.cover ? 'display:none;' : ''}" width="44" height="26" viewBox="0 0 44 26" fill="none"><rect x="1" y="1" width="42" height="24" rx="3" stroke="#2a2a34" stroke-width="1.2"/><circle cx="13" cy="13" r="4.5" stroke="#383846" stroke-width="1.2"/><circle cx="31" cy="13" r="4.5" stroke="#383846" stroke-width="1.2"/><line x1="13" y1="8.5" x2="31" y2="8.5" stroke="#383846" stroke-width="1.2"/></svg>
                     <div class="deck-action-overlay">
                         <button class="send-btn send-1" title="Дека 1 (⌥ или Alt: на старт)">1</button>
                         <button class="send-btn send-2" title="Дека 2 (⌥ или Alt: на старт)">2</button>
@@ -3944,7 +4577,7 @@
             const allFolderNames = Object.keys(libraryData.folders || {});
             const targetFolders = allFolderNames.filter(f => f !== item.folder);
 
-            let moveOptionsHtml = '<option value="" disabled selected>📁</option>';
+            let moveOptionsHtml = '<option value="" disabled selected>BNK ▾</option>';
             if (targetFolders.length > 0) {
                 moveOptionsHtml += '<optgroup label="Папки">';
                 targetFolders.forEach(f => {
@@ -3958,15 +4591,18 @@
                 : '';
 
             card.innerHTML = `
-                <div class="playlist-badge">📁 ${item.track_count} треков</div>
+                <div class="cartridge-label-tape playlist">
+                    <span class="cartridge-tag">${escapeHtml(item.folder || 'BANK')} // ${item.track_count} TRK</span>
+                    <span class="cartridge-stripes">///</span>
+                </div>
                 <div class="card-cover" style="${coverStyle}">
                     ${cueBadgeHtml}
-                    <button class="fav-star-btn ${isFav ? 'active' : ''}" type="button" title="${isFav ? 'Открепить плейлист' : 'Закрепить плейлист сверху'}">★</button>
+                    <button class="fav-star-btn ${isFav ? 'active' : ''}" type="button" title="${isFav ? 'Открепить плейлист' : 'Закрепить плейлист сверху'}"><span class="pin-led"></span>PIN</button>
                     <div class="card-top-right">
                         ${moveSelectHtml}
-                        <button class="card-del-btn" type="button" title="Удалить плейлист из библиотеки">🗑</button>
+                        <button class="card-del-btn" type="button" title="Удалить плейлист из библиотеки">CLR</button>
                     </div>
-                    <span class="card-cover-placeholder" style="${item.cover ? 'display:none;' : ''}">📁</span>
+                    <svg class="card-cover-placeholder" style="${item.cover ? 'display:none;' : ''}" width="44" height="26" viewBox="0 0 44 26" fill="none"><rect x="1" y="1" width="42" height="24" rx="3" stroke="#2a2a34" stroke-width="1.2"/><rect x="6" y="5" width="32" height="16" rx="2" stroke="#383846" stroke-width="1"/><line x1="12" y1="9" x2="32" y2="9" stroke="#383846" stroke-width="1"/></svg>
                     <div class="deck-action-overlay">
                         <button class="send-btn send-1" title="Запустить микс в Деку 1 (⌥ или Alt: на старт)">1</button>
                         <button class="send-btn send-2" title="Запустить микс в Деку 2 (⌥ или Alt: на старт)">2</button>
@@ -3976,7 +4612,7 @@
                 </div>
                 <div class="card-info">
                     <div class="card-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div>
-                    <span class="card-duration" style="color:#a855f7;">Плейлист</span>
+                    <span class="card-duration" style="color:var(--deck-4);">Плейлист</span>
                 </div>
             `;
 
@@ -4415,7 +5051,7 @@
                     <select class="pl-move-select" title="Перенести трек в другой плейлист или папку">
                         ${selectOptionsHtml}
                     </select>
-                    <button class="pl-del-btn" title="Удалить трек из библиотеки">🗑</button>
+                    <button class="pl-del-btn" title="Удалить трек из библиотеки">CLR</button>
                     <div class="pl-mini-btns">
                         <button class="pl-mini-btn d1" title="В деку 1 (⌥ или Alt: на старт)">1</button>
                         <button class="pl-mini-btn d2" title="В деку 2 (⌥ или Alt: на старт)">2</button>
@@ -5430,7 +6066,7 @@
             const pct = Math.round(val * 100);
             if (pctElem) pctElem.textContent = `${pct}%`;
             if (fader) {
-                fader.style.background = `linear-gradient(90deg, var(--deck-${deckKey}, var(--dnd-gold)) ${pct}%, #232435 ${pct}%)`;
+                fader.style.background = `linear-gradient(90deg, var(--deck-${deckKey}) ${pct}%, #000000 ${pct}%)`;
             }
 
             const icon = document.getElementById(`volIcon_${deckKey}`);
