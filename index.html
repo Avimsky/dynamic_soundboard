@@ -68,6 +68,30 @@
             box-sizing: border-box;
         }
 
+        /* Custom Hardware Scrollbars for Windows / Chromium / Firefox */
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: #272730 #0c0c0f;
+        }
+        ::-webkit-scrollbar {
+            width: 7px;
+            height: 7px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0c0c0f;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #272730;
+            border-radius: 4px;
+            border: 1px solid #141418;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #3f3f4e;
+        }
+        ::-webkit-scrollbar-corner {
+            background: #0c0c0f;
+        }
+
         .hardware-lab-banner {
             max-width: 1400px;
             margin: 0 auto 10px auto;
@@ -627,6 +651,10 @@
         .deck-box[data-deck="2"] .vol-icon::after { content: '⌥2'; font-size: 7.5px; margin-left: 2px; opacity: 0.5; font-family: 'JetBrains Mono', monospace; font-weight: 700; }
         .deck-box[data-deck="3"] .vol-icon::after { content: '⌥3'; font-size: 7.5px; margin-left: 2px; opacity: 0.5; font-family: 'JetBrains Mono', monospace; font-weight: 700; }
         .deck-box[data-deck="4"] .vol-icon::after { content: '⌥4'; font-size: 7.5px; margin-left: 2px; opacity: 0.5; font-family: 'JetBrains Mono', monospace; font-weight: 700; }
+        .platform-windows .deck-box[data-deck="1"] .vol-icon::after { content: 'Alt+1'; }
+        .platform-windows .deck-box[data-deck="2"] .vol-icon::after { content: 'Alt+2'; }
+        .platform-windows .deck-box[data-deck="3"] .vol-icon::after { content: 'Alt+3'; }
+        .platform-windows .deck-box[data-deck="4"] .vol-icon::after { content: 'Alt+4'; }
         .vol-icon:hover::after { opacity: 0.9; }
 
         /* Physical Audio Cartridge Tape Label */
@@ -3347,6 +3375,22 @@
     </div>
 
     <script>
+        // Platform detection (Windows / Mac adaptation)
+        const isWindowsPlatform = (
+            (typeof navigator !== 'undefined' && (
+                (navigator.userAgentData && navigator.userAgentData.platform && /win/i.test(navigator.userAgentData.platform)) ||
+                (navigator.platform && /win/i.test(navigator.platform)) ||
+                (navigator.userAgent && /windows/i.test(navigator.userAgent))
+            ))
+        );
+        if (isWindowsPlatform) {
+            document.documentElement.classList.add('platform-windows');
+            const searchInput = document.getElementById('librarySearchInput');
+            if (searchInput) {
+                searchInput.placeholder = "Поиск треков... (нажмите / или Ctrl+F)";
+            }
+        }
+
         let audioCtx;
         let masterGain;
         let activeTab = null;

@@ -31,7 +31,7 @@ jobs:
         shell: pwsh
         run: |
           $ver = (Select-String -Path 'server.py' -Pattern 'APP_VERSION\s*=\s*"([^"]+)"').Matches.Groups[1].Value
-          if (-not $ver) { $ver = "1.0.5" }
+          if (-not $ver) { $ver = "1.1.0" }
           echo "APP_VERSION=$ver" >> $env:GITHUB_ENV
 
       - name: Build Executable with PyInstaller
@@ -70,7 +70,7 @@ jobs:
       - name: Determine Version
         run: |
           VER=$(grep 'APP_VERSION = ' server.py | head -n 1 | cut -d '"' -f 2)
-          if [ -z "$VER" ]; then VER="1.0.5"; fi
+          if [ -z "$VER" ]; then VER="1.1.0"; fi
           echo "APP_VERSION=$VER" >> $GITHUB_ENV
 
       - name: Build Standalone App
