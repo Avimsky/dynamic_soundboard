@@ -2275,6 +2275,9 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(content)))
+                self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+                self.send_header("Pragma", "no-cache")
+                self.send_header("Expires", "0")
                 self.end_headers()
                 self.wfile.write(content)
                 return
@@ -2290,6 +2293,9 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(content)))
+                self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+                self.send_header("Pragma", "no-cache")
+                self.send_header("Expires", "0")
                 self.end_headers()
                 self.wfile.write(content)
                 return
@@ -3096,10 +3102,72 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
 
 ACTUAL_PORT = None
 
+def cleanup_previous_instances():
+    """Terminate any lingering background instances of Dynamic Soundboard from previous sessions or folders."""
+    my_pid = os.getpid()
+
+    # 1. Gracefully shutdown any existing Dynamic Soundboard servers on ports 8000..8024
+    for port in range(8000, 8025):
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/api/playback_state")
+            with urllib.request.urlopen(req, timeout=0.25) as resp:
+                if resp.status == 200:
+                    try:
+                        shut_req = urllib.request.Request(
+                            f"http://127.0.0.1:{port}/api/shutdown",
+                            data=b"{}",
+                            headers={"Content-Type": "application/json"}
+                        )
+                        urllib.request.urlopen(shut_req, timeout=0.5)
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+
+    # 2. On Windows: terminate any other 'Dynamic Soundboard.exe' processes
+    if sys.platform == "win32":
+        try:
+            res = subprocess.run(
+                ["tasklist", "/FI", "IMAGENAME eq Dynamic Soundboard.exe", "/FO", "CSV", "/NH"],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=3, **SUBPROCESS_KWARGS
+            )
+            for line in res.stdout.splitlines():
+                line = line.strip()
+                if not line or not line.startswith('"'):
+                    continue
+                parts = [p.strip('"') for p in line.split('","')]
+                if len(parts) >= 2:
+                    try:
+                        p_pid = int(parts[1])
+                        if p_pid != my_pid:
+                            subprocess.run(["taskkill", "/F", "/PID", str(p_pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **SUBPROCESS_KWARGS)
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+    elif sys.platform in ("darwin", "linux") and getattr(sys, 'frozen', False):
+        try:
+            res = subprocess.run(["ps", "-Ao", "pid,command"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=3)
+            for line in res.stdout.splitlines():
+                parts = line.strip().split(None, 1)
+                if len(parts) == 2:
+                    p_pid, cmd = parts[0], parts[1]
+                    if ("Dynamic Soundboard.app" in cmd or "Dynamic Soundboard" in cmd) and "grep" not in cmd:
+                        try:
+                            if int(p_pid) != my_pid:
+                                os.kill(int(p_pid), signal.SIGTERM)
+                        except Exception:
+                            pass
+        except Exception:
+            pass
+
+    time.sleep(0.3)
+
 def run_server():
     global PORT, ACTUAL_PORT
     os.chdir(BASE_DIR)
     cleanup_orphaned_version_procs()
+    cleanup_previous_instances()
     
     import socket
     class ReuseThreadingServer(ThreadingHTTPServer):
