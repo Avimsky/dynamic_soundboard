@@ -31,7 +31,7 @@ jobs:
         shell: pwsh
         run: |
           $ver = (Select-String -Path 'server.py' -Pattern 'APP_VERSION\s*=\s*"([^"]+)"').Matches.Groups[1].Value
-          if (-not $ver) { $ver = "1.1.0" }
+          if (-not $ver) { $ver = "1.1.1" }
           echo "APP_VERSION=$ver" >> $env:GITHUB_ENV
 
       - name: Build Executable with PyInstaller
@@ -42,6 +42,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          Copy-Item "Start.bat", "stop_soundboard.bat", "stop.bat" -Destination "dist\Dynamic Soundboard\" -Force -ErrorAction SilentlyContinue
           Compress-Archive -Path "dist\Dynamic Soundboard\*" -DestinationPath "dist\DynamicSoundboard-$($env:APP_VERSION)-Windows.zip" -Force
 
       - name: Upload Windows Build Artifact (ZIP)
@@ -70,7 +71,7 @@ jobs:
       - name: Determine Version
         run: |
           VER=$(grep 'APP_VERSION = ' server.py | head -n 1 | cut -d '"' -f 2)
-          if [ -z "$VER" ]; then VER="1.1.0"; fi
+          if [ -z "$VER" ]; then VER="1.1.1"; fi
           echo "APP_VERSION=$VER" >> $GITHUB_ENV
 
       - name: Build Standalone App

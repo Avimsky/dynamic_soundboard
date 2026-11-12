@@ -35,7 +35,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.1.1"
 __version__ = APP_VERSION
 PORT = 8000
 
@@ -3103,29 +3103,20 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
 ACTUAL_PORT = None
 
 def cleanup_previous_instances():
-    """Terminate any lingering background instances of Dynamic Soundboard from previous sessions or folders."""
+    """Forcibly terminate any lingering background instances and free occupied ports before startup."""
     my_pid = os.getpid()
-
-    # 1. Gracefully shutdown any existing Dynamic Soundboard servers on ports 8000..8024
-    for port in range(8000, 8025):
+    safe_pids = {my_pid}
+    if hasattr(os, "getppid"):
         try:
-            req = urllib.request.Request(f"http://127.0.0.1:{port}/api/playback_state")
-            with urllib.request.urlopen(req, timeout=0.25) as resp:
-                if resp.status == 200:
-                    try:
-                        shut_req = urllib.request.Request(
-                            f"http://127.0.0.1:{port}/api/shutdown",
-                            data=b"{}",
-                            headers={"Content-Type": "application/json"}
-                        )
-                        urllib.request.urlopen(shut_req, timeout=0.5)
-                    except Exception:
-                        pass
+            ppid = os.getppid()
+            if ppid > 0:
+                safe_pids.add(ppid)
         except Exception:
             pass
 
-    # 2. On Windows: terminate any other 'Dynamic Soundboard.exe' processes
+    # 1. On Windows: terminate other Dynamic Soundboard instances, occupied ports, and helpers
     if sys.platform == "win32":
+        # 1a. Terminate any other 'Dynamic Soundboard.exe' processes
         try:
             res = subprocess.run(
                 ["tasklist", "/FI", "IMAGENAME eq Dynamic Soundboard.exe", "/FO", "CSV", "/NH"],
@@ -3139,13 +3130,48 @@ def cleanup_previous_instances():
                 if len(parts) >= 2:
                     try:
                         p_pid = int(parts[1])
-                        if p_pid != my_pid:
-                            subprocess.run(["taskkill", "/F", "/PID", str(p_pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **SUBPROCESS_KWARGS)
+                        if p_pid not in safe_pids and p_pid > 4:
+                            subprocess.run(["taskkill", "/F", "/T", "/PID", str(p_pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **SUBPROCESS_KWARGS)
                     except Exception:
                         pass
         except Exception:
             pass
-    elif sys.platform in ("darwin", "linux") and getattr(sys, 'frozen', False):
+
+        # 1b. Free up occupied ports 8000..8024 (netstat)
+        try:
+            ns = subprocess.run(
+                ["netstat", "-ano", "-p", "tcp"],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=3, **SUBPROCESS_KWARGS
+            )
+            for line in ns.stdout.splitlines():
+                line = line.strip()
+                if "LISTENING" in line:
+                    parts = line.split()
+                    if len(parts) >= 5:
+                        local_addr = parts[1]
+                        pid_str = parts[4]
+                        port_str = local_addr.rsplit(":", 1)[-1]
+                        if port_str.isdigit():
+                            port_num = int(port_str)
+                            if 8000 <= port_num <= 8024 and pid_str.isdigit():
+                                target_pid = int(pid_str)
+                                if target_pid not in safe_pids and target_pid > 4:
+                                    subprocess.run(
+                                        ["taskkill", "/F", "/T", "/PID", str(target_pid)],
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **SUBPROCESS_KWARGS
+                                    )
+        except Exception:
+            pass
+
+        # 1c. Terminate lingering orphaned downloader and converter processes
+        for bin_name in ("yt-dlp.exe", "ffmpeg.exe", "ffprobe.exe"):
+            try:
+                subprocess.run(["taskkill", "/F", "/IM", bin_name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **SUBPROCESS_KWARGS)
+            except Exception:
+                pass
+
+    elif sys.platform in ("darwin", "linux"):
+        # 2a. On macOS/Linux: terminate any other running Dynamic Soundboard instances
         try:
             res = subprocess.run(["ps", "-Ao", "pid,command"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=3)
             for line in res.stdout.splitlines():
@@ -3154,12 +3180,29 @@ def cleanup_previous_instances():
                     p_pid, cmd = parts[0], parts[1]
                     if ("Dynamic Soundboard.app" in cmd or "Dynamic Soundboard" in cmd) and "grep" not in cmd:
                         try:
-                            if int(p_pid) != my_pid:
-                                os.kill(int(p_pid), signal.SIGTERM)
+                            t_pid = int(p_pid)
+                            if t_pid not in safe_pids:
+                                os.kill(t_pid, signal.SIGKILL)
                         except Exception:
                             pass
         except Exception:
             pass
+
+        # 2b. Release any occupied ports 8000..8024
+        for p in range(8000, 8025):
+            try:
+                lsof_res = subprocess.run(["lsof", "-ti", f"tcp:{p}"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=1)
+                for pid_str in lsof_res.stdout.splitlines():
+                    pid_str = pid_str.strip()
+                    if pid_str.isdigit():
+                        t_pid = int(pid_str)
+                        if t_pid not in safe_pids:
+                            try:
+                                os.kill(t_pid, signal.SIGKILL)
+                            except Exception:
+                                pass
+            except Exception:
+                pass
 
     time.sleep(0.3)
 
@@ -3203,6 +3246,8 @@ def open_browser():
 
 if __name__ == "__main__":
     try:
+        cleanup_orphaned_version_procs()
+        cleanup_previous_instances()
         threading.Thread(target=open_browser, daemon=True).start()
         run_server()
     except Exception as e:

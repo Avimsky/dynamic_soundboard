@@ -10,3 +10,5 @@ __pycache__/
 .DS_Store
 *.zip
 *.dmg
+index_*.html
+0_0.png

@@ -44,6 +44,9 @@ if %ERRORLEVEL% neq 0 (
 
 echo.
 echo [4/4] Упаковка в ZIP-архив...
+copy /y Start.bat "dist\Dynamic Soundboard\" >nul 2>&1
+copy /y stop_soundboard.bat "dist\Dynamic Soundboard\" >nul 2>&1
+copy /y stop.bat "dist\Dynamic Soundboard\" >nul 2>&1
 powershell -Command "$ver = (Select-String -Path 'server.py' -Pattern 'APP_VERSION\s*=\s*\"([^\"]+)\"').Matches.Groups[1].Value; Compress-Archive -Path 'dist\Dynamic Soundboard\*' -DestinationPath 'DynamicSoundboard_Windows.zip' -Force; if ($ver) { Copy-Item 'DynamicSoundboard_Windows.zip' -Destination \"DynamicSoundboard-$ver-Windows.zip\" -Force; Write-Host \"[ZIP] Создан DynamicSoundboard-$ver-Windows.zip\" }"
 
 echo.

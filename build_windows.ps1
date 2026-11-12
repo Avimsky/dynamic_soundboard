@@ -35,8 +35,9 @@ pyinstaller --noconfirm --onedir --windowed `
   server.py
 
 # 5. Упаковка в ZIP
+Copy-Item "Start.bat", "stop_soundboard.bat", "stop.bat" -Destination "dist\Dynamic Soundboard\" -Force -ErrorAction SilentlyContinue
 $verMatch = Select-String -Path "server.py" -Pattern 'APP_VERSION\s*=\s*"([^"]+)"'
-$ver = if ($verMatch) { $verMatch.Matches.Groups[1].Value } else { "1.1.0" }
+$ver = if ($verMatch) { $verMatch.Matches.Groups[1].Value } else { "1.1.1" }
 
 Compress-Archive -Path "dist\Dynamic Soundboard\*" -DestinationPath "DynamicSoundboard_Windows.zip" -Force
 Copy-Item "DynamicSoundboard_Windows.zip" -Destination "DynamicSoundboard-$ver-Windows.zip" -Force
