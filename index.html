@@ -3757,23 +3757,6 @@
         .preset-action-chip:active {
             transform: translateY(1px);
         }
-        .preset-footer-btn {
-            background: #1c1c24;
-            border: 1px solid #2e2e3e;
-            color: #94a3b8;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 10px;
-            font-weight: 600;
-            padding: 5px 8px;
-            border-radius: 4px;
-            cursor: pointer;
-            transition: all 0.15s ease;
-        }
-        .preset-footer-btn:hover {
-            background: #282836;
-            color: #f1f5f9;
-            border-color: #475569;
-        }
         .backup-tabs-nav {
             display: flex;
             gap: 6px;
@@ -4033,7 +4016,7 @@
             <div class="hardware-speaker-grill" title="Internal monitor speaker"></div>
 
             <div class="preset-console-section" id="presetConsoleSection">
-                <button class="panic-btn preset-toggle-btn" id="presetToggleBtn" onclick="togglePresetDropdown(event)" title="Быстрые пресеты дек и бэкап структуры">
+                <button class="panic-btn preset-toggle-btn" id="presetToggleBtn" onclick="togglePresetDropdown(event)" title="Быстрые пресеты дек и миксов">
                     <span class="preset-led" id="presetActiveLed"></span>
                     <span class="preset-title-label">🎭 ПРЕСЕТЫ</span>
                     <span class="btn-sub-legend">▾</span>
@@ -4050,14 +4033,6 @@
                     </div>
                     <div class="preset-slots-grid" id="presetSlotsGrid">
                         <!-- Populated by renderPresetSlots() -->
-                    </div>
-                    <div style="margin-top: 10px; padding-top: 8px; border-top: 1px solid #1f1f2c; display: flex; justify-content: space-between; gap: 6px;">
-                        <button class="preset-footer-btn" onclick="openBackupPresetsModal('export'); closePresetDropdown();" title="Открыть окно резервного копирования и структуры медиатеки">
-                            📦 Бэкап и структура...
-                        </button>
-                        <button class="preset-footer-btn" onclick="downloadBackupJson();" title="Быстро скачать файл бэкапа со всеми настройками и структурой">
-                            📥 Скачать бэкап (.json)
-                        </button>
                     </div>
                 </div>
             </div>
