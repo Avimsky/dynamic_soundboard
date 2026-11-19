@@ -48,8 +48,8 @@
 # 1. Проверка синтаксиса Python-бэкенда
 python3 -m py_compile server.py
 
-# 2. Проверка валидности HTML/JS
-python3 -c "import re, subprocess; m = re.search(r'<script>(.*?)</script>', open('index.html').read(), re.DOTALL); subprocess.run(['/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc', '-e', f'new Function(String.raw\`{m.group(1)}\`)'], check=True)"
+# 2. Проверка валидности HTML/JS и целостности проекта
+./verify.sh
 ```
 
 ### Шаг 2. Поднятие версии в коде (Version Bump)

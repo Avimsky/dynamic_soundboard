@@ -22,8 +22,8 @@ python3 -m py_compile server.py
 # 2. HTML/JS syntax validation (macOS)
 python3 -c "import re, subprocess; m = re.search(r'<script>(.*?)</script>', open('index.html').read(), re.DOTALL); subprocess.run(['/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc', '-e', f'new Function(String.raw\`{m.group(1)}\`)'], check=True)"
 
-# 3. Verify server starts and responds
-python3 server.py &
+# 3. Verify server starts and responds (Headless / No Browser)
+python3 server.py --no-browser &
 SERVER_PID=$!
 sleep 2
 curl -I http://127.0.0.1:8000/api/library || curl -I http://127.0.0.1:8001/api/library

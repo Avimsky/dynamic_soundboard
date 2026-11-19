@@ -23,13 +23,17 @@ python3 -m py_compile server.py
 
 ### 2. Single-File Frontend JS Syntax Integrity (macOS)
 ```bash
-python3 -c "import re, subprocess; m = re.search(r'<script>(.*?)</script>', open('index.html').read(), re.DOTALL); subprocess.run(['/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc', '-e', f'new Function(String.raw\`{m.group(1)}\`)'], check=True)"
+./verify.sh
 ```
-*Validates that all inline JS in `index.html` compiles without syntax flaws.*
-
-### 3. Server Startup & API Probe
+Или изолированная проверка синтаксиса JavaScript через движок JavaScriptCore:
 ```bash
-python3 server.py &
+python3 -c "import re, subprocess, tempfile; m = re.search(r'<script>(.*?)</script>', open('index.html').read(), re.DOTALL); t = tempfile.NamedTemporaryFile('w', suffix='.js', delete=False); t.write('(function() {\n' + m.group(1) + '\n});'); t.close(); subprocess.run(['/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc', t.name], check=True)"
+```
+*Гарантирует, что весь встроенный JS-код в `index.html` компилируется без синтаксических ошибок.*
+
+### 3. Server Startup & API Probe (Headless / No Browser)
+```bash
+python3 server.py --no-browser &
 SERVER_PID=$!
 sleep 2
 curl -s -f http://127.0.0.1:8000/api/library > /dev/null && echo "✅ Library API OK" || echo "❌ Library API FAILED"

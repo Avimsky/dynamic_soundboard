@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Dynamic Soundboard v1.1.1</title>
+    <title>Dynamic Soundboard v1.2.0</title>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Cinzel:wght@600;700;800;900&family=Marcellus&display=swap');
 
@@ -3422,6 +3422,585 @@
         .card-queue-btn:active {
             transform: translateY(1px);
         }
+
+        /* ================= PRESETS & SCENE DECK SYSTEM ================= */
+        .preset-console-section {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+        .preset-toggle-btn {
+            background: #18181f;
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            color: #fbbf24;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .preset-toggle-btn:hover {
+            background: #23201e;
+            border-color: rgba(245, 158, 11, 0.6);
+            color: #fef3c7;
+            box-shadow: 0 0 10px rgba(245, 158, 11, 0.2);
+        }
+        .preset-toggle-btn.scene-active {
+            background: rgba(245, 158, 11, 0.18);
+            border-color: #f59e0b;
+            color: #ffffff;
+            box-shadow: 0 0 14px rgba(245, 158, 11, 0.4);
+        }
+        .preset-led {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #52525b;
+            box-shadow: none;
+            transition: all 0.25s ease;
+        }
+        .preset-toggle-btn.scene-active .preset-led {
+            background: #f59e0b;
+            box-shadow: 0 0 8px #f59e0b, 0 0 14px #d97706;
+            animation: scenePulse 1.4s infinite ease-in-out;
+        }
+        .preset-dropdown-menu {
+            position: absolute;
+            top: calc(100% + 8px);
+            right: 0;
+            width: 360px;
+            background: #121217;
+            border: 1px solid #2a2a38;
+            border-radius: 8px;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.85);
+            padding: 12px;
+            z-index: 1500;
+            backdrop-filter: blur(12px);
+        }
+        .preset-menu-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            padding-bottom: 8px;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #1f1f2c;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .preset-menu-title {
+            font-size: 11px;
+            font-weight: 700;
+            color: #f4f4f5;
+            letter-spacing: 0.08em;
+        }
+        .preset-menu-sub {
+            font-size: 9px;
+            color: #71717a;
+        }
+        .preset-slots-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .preset-slot-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 6px 10px;
+            border-radius: 6px;
+            background: #16161d;
+            border: 1px solid #242432;
+            transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+        }
+        .preset-slot-row:hover {
+            background: #1c1c26;
+            border-color: #36364a;
+        }
+        .preset-slot-row.active {
+            background: rgba(245, 158, 11, 0.14);
+            border-color: #f59e0b;
+            box-shadow: 0 0 10px rgba(245, 158, 11, 0.2);
+        }
+        .preset-slot-row.drag-over {
+            background: rgba(0, 229, 255, 0.18) !important;
+            border-color: #00e5ff !important;
+            box-shadow: 0 0 12px rgba(0, 229, 255, 0.4);
+        }
+        .preset-slot-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex: 1;
+            min-width: 0;
+            cursor: pointer;
+        }
+        .preset-slot-num {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 18px;
+            height: 18px;
+            border-radius: 4px;
+            background: #22222d;
+            color: #a1a1aa;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+        .preset-slot-row.active .preset-slot-num {
+            background: #f59e0b;
+            color: #000000;
+        }
+        .preset-slot-name {
+            font-size: 12px;
+            font-weight: 600;
+            color: #e4e4e7;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            font-family: var(--font-fantasy);
+        }
+        .preset-slot-name.empty {
+            color: #52525b;
+            font-style: italic;
+            font-family: inherit;
+            font-size: 11px;
+        }
+        .preset-slot-count {
+            display: inline-block;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 9px;
+            color: #71717a;
+            padding: 1px 5px;
+            border-radius: 3px;
+            background: #1e1e27;
+            flex-shrink: 0;
+        }
+        .preset-slot-controls {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            flex-shrink: 0;
+        }
+        .preset-icon-btn {
+            background: #20202a;
+            border: 1px solid #2e2e3e;
+            color: #d4d4d8;
+            border-radius: 4px;
+            width: 26px;
+            height: 24px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .preset-icon-btn:hover {
+            background: #2c2c3b;
+            color: #ffffff;
+            border-color: #4a4a60;
+        }
+        .preset-icon-btn.btn-play-preset {
+            color: #f59e0b;
+            font-weight: 700;
+        }
+        .preset-slot-row.active .preset-icon-btn.btn-play-preset {
+            background: #f59e0b;
+            color: #000000;
+            border-color: #d97706;
+        }
+
+        /* Scene Status Strip in Top Panel */
+        .scene-status-strip {
+            max-width: 1400px;
+            margin: 0 auto 10px auto;
+            padding: 6px 14px;
+            border-radius: 8px;
+            background: linear-gradient(90deg, rgba(245, 158, 11, 0.14) 0%, rgba(22, 22, 28, 0.96) 35%, rgba(22, 22, 28, 0.96) 70%, rgba(245, 158, 11, 0.14) 100%);
+            border: 1px solid rgba(245, 158, 11, 0.45);
+            box-shadow: 0 4px 18px rgba(245, 158, 11, 0.12);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            font-family: 'JetBrains Mono', monospace;
+            animation: fadeInStrip 0.3s ease-out;
+        }
+        @keyframes fadeInStrip {
+            from { opacity: 0; transform: translateY(-4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .scene-strip-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+            flex: 1;
+        }
+        .scene-pulse-led {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #f59e0b;
+            box-shadow: 0 0 10px #f59e0b;
+            animation: scenePulse 1.2s infinite ease-in-out;
+            flex-shrink: 0;
+        }
+        @keyframes scenePulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.85); }
+        }
+        .scene-badge {
+            background: #f59e0b;
+            color: #09090b;
+            font-weight: 800;
+            font-size: 10px;
+            letter-spacing: 0.08em;
+            padding: 2px 6px;
+            border-radius: 4px;
+            flex-shrink: 0;
+        }
+        .scene-name {
+            font-weight: 700;
+            font-size: 13px;
+            color: #fef3c7;
+            white-space: nowrap;
+        }
+        .scene-track {
+            font-size: 11px;
+            color: #a1a1aa;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            padding-left: 8px;
+            border-left: 1px solid #333342;
+        }
+        .scene-strip-center {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+        .scene-vol-label {
+            font-size: 10px;
+            color: #71717a;
+            font-weight: 700;
+        }
+        .scene-vol-slider {
+            width: 80px;
+            accent-color: #f59e0b;
+            cursor: pointer;
+        }
+        .scene-vol-val {
+            font-size: 10px;
+            color: #fbbf24;
+            min-width: 28px;
+        }
+        .scene-strip-right {
+            flex-shrink: 0;
+        }
+        .scene-return-btn {
+            background: #18181f;
+            border: 1px solid #f59e0b;
+            color: #fef3c7;
+            padding: 5px 12px;
+            border-radius: 6px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s ease;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 6px rgba(0,0,0,0.5);
+        }
+        .scene-return-btn:hover {
+            background: #f59e0b;
+            color: #000000;
+            box-shadow: 0 0 12px rgba(245, 158, 11, 0.5);
+        }
+        .scene-return-btn:active {
+            transform: translateY(1px);
+        }
+
+        /* ================= BACKUP & PRESETS SYSTEM STYLES ================= */
+        .master-btn.emerald {
+            background: #064e3b;
+            border-color: #059669;
+            color: #6ee7b7;
+        }
+        .master-btn.emerald:hover {
+            background: #047857;
+            border-color: #10b981;
+            color: #ffffff;
+            box-shadow: 0 0 12px rgba(16, 185, 129, 0.4);
+        }
+        .preset-action-chip {
+            padding: 6px 10px;
+            border-radius: 6px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+        .preset-action-chip:hover {
+            filter: brightness(1.15);
+            transform: translateY(-0.5px);
+        }
+        .preset-action-chip:active {
+            transform: translateY(1px);
+        }
+        .preset-footer-btn {
+            background: #1c1c24;
+            border: 1px solid #2e2e3e;
+            color: #94a3b8;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            font-weight: 600;
+            padding: 5px 8px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .preset-footer-btn:hover {
+            background: #282836;
+            color: #f1f5f9;
+            border-color: #475569;
+        }
+        .backup-tabs-nav {
+            display: flex;
+            gap: 6px;
+            margin-bottom: 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            padding-bottom: 10px;
+            flex-wrap: wrap;
+        }
+        .backup-tab-btn {
+            background: #14141c;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #94a3b8;
+            padding: 7px 14px;
+            border-radius: 6px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            user-select: none;
+        }
+        .backup-tab-btn:hover {
+            background: #1c1c26;
+            color: #f8fafc;
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+        .backup-tab-btn.active {
+            background: #1f2937;
+            border-color: #10b981;
+            color: #34d399;
+            box-shadow: 0 0 10px rgba(16, 185, 129, 0.25);
+        }
+        .backup-tab-content {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .backup-card {
+            background: #13141a;
+            border: 1px solid #242533;
+            border-radius: 8px;
+            padding: 14px 16px;
+        }
+        .backup-card-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: #f8fafc;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .backup-card-desc {
+            font-size: 12px;
+            color: #94a3b8;
+            line-height: 1.5;
+            margin-bottom: 12px;
+        }
+        .backup-stats-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .stat-chip {
+            background: #1a1b24;
+            border: 1px solid #2e3042;
+            border-radius: 5px;
+            padding: 4px 10px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            color: #e2e8f0;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .stat-chip strong {
+            color: #38bdf8;
+            font-weight: 700;
+        }
+        .backup-actions-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .backup-preset-card {
+            background: #14151e;
+            border: 1px solid #282a3d;
+            border-radius: 7px;
+            padding: 10px 14px;
+            transition: border-color 0.15s;
+        }
+        .backup-preset-card:hover {
+            border-color: #3f4260;
+        }
+        .backup-preset-card.active-preset {
+            border-color: #f59e0b;
+            background: rgba(245, 158, 11, 0.04);
+        }
+        .preset-card-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 8px;
+        }
+        .preset-card-name {
+            font-size: 13px;
+            font-weight: 700;
+            color: #f8fafc;
+            font-family: var(--font-fantasy);
+        }
+        .preset-card-date {
+            font-size: 10px;
+            color: #64748b;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .preset-decks-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+        .preset-deck-cell {
+            background: #0f1016;
+            border: 1px solid #1e202c;
+            border-radius: 5px;
+            padding: 6px 8px;
+            font-size: 10px;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .preset-deck-cell.cell-1 { border-left: 3px solid var(--deck-1); }
+        .preset-deck-cell.cell-2 { border-left: 3px solid var(--deck-2); }
+        .preset-deck-cell.cell-3 { border-left: 3px solid var(--deck-3); }
+        .preset-deck-cell.cell-4 { border-left: 3px solid var(--deck-4); }
+        .preset-deck-cell-label {
+            font-weight: 700;
+            margin-bottom: 2px;
+            color: #94a3b8;
+        }
+        .preset-deck-cell-track {
+            color: #e2e8f0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .preset-deck-cell-folders {
+            color: #64748b;
+            font-size: 9px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .backup-tree-viewer {
+            max-height: 420px;
+            overflow-y: auto;
+            background: #0b0c11;
+            border: 1px solid #1f202b;
+            border-radius: 6px;
+            padding: 10px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+        }
+        .tree-cat-block {
+            margin-bottom: 10px;
+        }
+        .tree-cat-header {
+            font-weight: 700;
+            color: #38bdf8;
+            padding: 5px 8px;
+            background: #141622;
+            border-radius: 4px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .tree-cat-header:hover {
+            background: #1c2032;
+        }
+        .tree-pl-block {
+            margin-left: 14px;
+            margin-top: 4px;
+            padding-left: 8px;
+            border-left: 1px solid #24283b;
+        }
+        .tree-pl-header {
+            font-weight: 600;
+            color: #fbbf24;
+            padding: 3px 6px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .tree-track-row {
+            margin-left: 16px;
+            padding: 3px 6px;
+            color: #94a3b8;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-radius: 3px;
+        }
+        .tree-track-row:hover {
+            background: rgba(255, 255, 255, 0.04);
+            color: #f1f5f9;
+        }
+        .tree-track-dur {
+            color: #64748b;
+            font-size: 10px;
+        }
+        .snapshot-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 6px 10px;
+            background: #15161f;
+            border: 1px solid #222432;
+            border-radius: 5px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            margin-bottom: 4px;
+        }
+        .snapshot-item:hover {
+            background: #1b1c28;
+            border-color: #303348;
+        }
     </style>
 </head>
 <body>
@@ -3453,11 +4032,62 @@
 
             <div class="hardware-speaker-grill" title="Internal monitor speaker"></div>
 
+            <div class="preset-console-section" id="presetConsoleSection">
+                <button class="panic-btn preset-toggle-btn" id="presetToggleBtn" onclick="togglePresetDropdown(event)" title="Быстрые пресеты дек и бэкап структуры">
+                    <span class="preset-led" id="presetActiveLed"></span>
+                    <span class="preset-title-label">🎭 ПРЕСЕТЫ</span>
+                    <span class="btn-sub-legend">▾</span>
+                </button>
+                <div class="preset-dropdown-menu" id="presetDropdownMenu" style="display: none;">
+                    <div class="preset-menu-header">
+                        <span class="preset-menu-title">ПРЕСЕТЫ ДЕК И МИКСОВ</span>
+                        <span class="preset-menu-sub" id="presetMenuSubText">Назначения 4 дек и треки</span>
+                    </div>
+                    <div style="display: flex; gap: 6px; margin-bottom: 10px;">
+                        <button class="preset-action-chip" onclick="promptSaveCurrentPreset()" title="Сохранить текущие 4 деки (папки, треки, громкость) как пресет" style="flex: 1; background: rgba(245, 158, 11, 0.15); border: 1px solid #f59e0b; color: #fbbf24;">
+                            💾 Сохранить текущий микс
+                        </button>
+                    </div>
+                    <div class="preset-slots-grid" id="presetSlotsGrid">
+                        <!-- Populated by renderPresetSlots() -->
+                    </div>
+                    <div style="margin-top: 10px; padding-top: 8px; border-top: 1px solid #1f1f2c; display: flex; justify-content: space-between; gap: 6px;">
+                        <button class="preset-footer-btn" onclick="openBackupPresetsModal('export'); closePresetDropdown();" title="Открыть окно резервного копирования и структуры медиатеки">
+                            📦 Бэкап и структура...
+                        </button>
+                        <button class="preset-footer-btn" onclick="downloadBackupJson();" title="Быстро скачать файл бэкапа со всеми настройками и структурой">
+                            📥 Скачать бэкап (.json)
+                        </button>
+                    </div>
+                </div>
+            </div>
+
             <div class="master-panic-section">
                 <button class="panic-btn fade-all-btn" onclick="fadeOutAllDecks(2.0)" title="Плавный увод звука со всех дек за 2 секунды [Пробел]">⏳ Плавный увод <span class="btn-sub-legend">SPACE</span></button>
                 <button class="panic-btn stop-all-btn" onclick="stopAllDecks()" title="Экстренная остановка воспроизведения на всех деках">■ Стоп всё <span class="btn-sub-legend">ESC</span></button>
             </div>
         </div>
+
+        <!-- Scene Status Strip (Активная сцена) -->
+        <div class="scene-status-strip" id="sceneStatusStrip" style="display: none;">
+            <div class="scene-strip-left">
+                <span class="scene-pulse-led"></span>
+                <span class="scene-badge">СЦЕНА</span>
+                <span class="scene-name" id="sceneActiveName">Сцена</span>
+                <span class="scene-track" id="sceneActiveTrack">Загрузка...</span>
+            </div>
+            <div class="scene-strip-center">
+                <span class="scene-vol-label">VOL</span>
+                <input type="range" class="scene-vol-slider" id="sceneVolSlider" min="0" max="1" step="0.01" value="0.85" oninput="changeSceneVolume(this.value)">
+                <span class="scene-vol-val" id="sceneVolVal">85%</span>
+            </div>
+            <div class="scene-strip-right">
+                <button class="scene-return-btn" onclick="exitScenePreset(true)" title="Вернуть исходный микс дек [Space]">
+                    <span class="return-arrow">⏎</span> ВЕРНУТЬ СЦЕНУ <span class="btn-sub-legend">SPACE</span>
+                </button>
+            </div>
+        </div>
+        <audio id="sceneAudio" preload="auto" style="display:none;"></audio>
 
         <div class="decks-container">
             <!-- Дека 1 -->
@@ -3843,7 +4473,7 @@
             <div class="master-card">
                 <div class="master-card-header">
                     <span>⬇️</span>
-                    <span>YouTube & Яндекс.Музыка</span>
+                    <span>Spotify, YouTube & Яндекс.Музыка</span>
                 </div>
                 <div class="master-field-group">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
@@ -3851,7 +4481,7 @@
                         <a href="javascript:void(0)" onclick="openCookieGuideModal()" style="font-size: 11px; color: var(--dnd-gold); text-decoration: underline;" title="Пошаговая инструкция по настройке куки">❓ Как получить куки?</a>
                     </div>
                     <div class="master-row">
-                        <select id="ytCookieSelect" class="master-select" title="Источник куки для Яндекс.Музыки и YouTube" onchange="onCookieSelectChange()">
+                        <select id="ytCookieSelect" class="master-select" title="Источник куки для Яндекс.Музыки и YouTube (для Spotify куки не требуются)" onchange="onCookieSelectChange()">
                             <option value="none">🚫 Без куки</option>
                             <option value="yandex">🟡 Яндекс.Браузер</option>
                             <option value="safari">🧭 Safari (Mac)</option>
@@ -3867,9 +4497,9 @@
                     </div>
                 </div>
                 <div class="master-field-group">
-                    <span class="master-field-label">Ссылка на трек, альбом или видео</span>
+                    <span class="master-field-label">Ссылка на трек, альбом или плейлист</span>
                     <div class="master-row">
-                        <input type="text" id="ytUrlInput" class="master-input" placeholder="https://music.yandex.ru/... или https://youtube.com/..." onkeydown="if(event.key==='Enter') downloadFromYoutube()">
+                        <input type="text" id="ytUrlInput" class="master-input" placeholder="Spotify, YouTube или Яндекс.Музыка (трек, альбом, плейлист)..." onkeydown="if(event.key==='Enter') downloadFromYoutube()">
                         <button class="master-btn purple" id="ytDownloadBtn" onclick="downloadFromYoutube()">Скачать</button>
                     </div>
                     <div id="ytStatusText" class="master-status-text"></div>
@@ -3881,7 +4511,7 @@
                 <div class="master-card-header">
                     <span>⚙️</span>
                     <span>Инструменты</span>
-                    <span style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.1.1</span>
+                    <span style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.2.0</span>
                 </div>
                 <div class="master-field-group">
                     <span class="master-field-label">Действия</span>
@@ -3890,6 +4520,7 @@
                         <button class="master-btn cyan" id="openToolsBtn" onclick="openToolsModal()" title="Диагностика и управление yt-dlp и FFmpeg">⚙️ Утилиты</button>
                         <button class="master-btn slate" onclick="openGuideModal()" title="Инструкция и горячие клавиши">❓ Справка</button>
                         <button class="master-btn amber" onclick="resetApp()" title="Остановить все звуки и перезапустить аудио-движок">🔄 Сброс звука</button>
+                        <button class="master-btn emerald" style="grid-column: span 2;" onclick="openBackupPresetsModal()" title="Резервное копирование структуры, пресетов и медиатеки">💾 Бэкап структуры и пресеты</button>
                         <button class="master-btn red" style="grid-column: span 2;" onclick="shutdownApp()" title="Закрыть приложение и освободить порт">⏻ Закрыть приложение</button>
                     </div>
                 </div>
@@ -3948,6 +4579,7 @@
                 <button class="action-btn pl-deck-btn" style="background:var(--deck-2); color:#fff;" onclick="startCurrentModalPlaylist('2')" title="Запустить плейлист в Деку 2 (случайный порядок)">🎲 Дека 2</button>
                 <button class="action-btn pl-deck-btn" style="background:var(--deck-3); color:#000;" onclick="startCurrentModalPlaylist('3')" title="Запустить плейлист в Деку 3 (случайный порядок)">🎲 Дека 3</button>
                 <button class="action-btn pl-deck-btn" style="background:var(--deck-4); color:#000;" onclick="startCurrentModalPlaylist('4')" title="Запустить плейлист в Деку 4 (случайный порядок)">🎲 Дека 4</button>
+                <button class="action-btn pl-deck-btn" id="plModalSceneBtn" style="background:#f59e0b; color:#000; font-weight:700;" onclick="startModalPlaylistAsScene()" title="Запустить этот плейлист как отдельную сцену (5-я дека, Space для возврата)">🎭 Как сцену</button>
             </div>
             <div class="pl-modal-body">
                 <div id="plTracksList" class="pl-cards-grid"></div>
@@ -4033,7 +4665,7 @@
     <div class="modal-overlay" id="guideModal" onclick="if(event.target === this) closeGuideModal()">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v1.1.1</span></h2>
+                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v1.2.0</span></h2>
                 <button class="modal-close-btn" onclick="closeGuideModal()">✕</button>
             </div>
             <div class="modal-body">
@@ -4075,9 +4707,10 @@
                     <li><b>Фоновое управление:</b> мультимедийные клавиши клавиатуры (Воспроизведение/Пауза, Следующий/Предыдущий трек) управляют звуком даже когда браузер свернут или вкладка не активна.</li>
                 </ul>
 
-                <h3>5. Загрузка с сервисов (YouTube и Яндекс.Музыка)</h3>
+                <h3>5. Загрузка с сервисов (Spotify, YouTube и Яндекс.Музыка)</h3>
                 <ul>
                     <li>Если при первом запуске горит кнопка <b>⚙️ Установить компоненты</b> — нажмите её, приложение автоматически загрузит необходимые модули.</li>
+                    <li><b>🎧 Spotify:</b> вставьте ссылку на трек, альбом, плейлист или артиста (<code>open.spotify.com/...</code> или <code>spotify:...</code>). Загрузка происходит автоматически с поиском совпадений аудиопотока и сохранением оригинальных тегов и обложки альбома (куки не требуются).</li>
                     <li><b>🎵 Яндекс.Музыка:</b> поддерживаются ссылки на треки, альбомы, плейлисты и страницы артистов. Для загрузки необходима авторизация с активной подпиской <b>Яндекс Плюс</b>.</li>
                     <li><b>🟡 Яндекс.Браузер / Chrome / Safari / Edge / Firefox:</b> автоматически подтягивает авторизованную сессию из выбранного браузера.</li>
                     <li><b>📄 Свой файл авторизации:</b> универсальный способ загрузки через кнопку <b>📂 Выбрать файл</b> (с помощью утилиты <a href="https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc" target="_blank" rel="noopener noreferrer" style="color: var(--dnd-gold); text-decoration: underline;">«Get cookies.txt LOCALLY»</a>).</li>
@@ -4177,6 +4810,107 @@
         </div>
     </div>
 
+    <!-- Backup, Presets & Structure Modal -->
+    <div class="modal-overlay" id="backupPresetsModal" onclick="if(event.target === this) closeBackupPresetsModal()">
+        <div class="modal-content" style="max-width: 840px;">
+            <div class="modal-header">
+                <h2>📦 Резервное копирование и структура медиатеки</h2>
+                <button class="modal-close-btn" onclick="closeBackupPresetsModal()">✕</button>
+            </div>
+            <div class="modal-body" style="padding: 16px 20px;">
+                <!-- Tabs Navigation -->
+                <div class="backup-tabs-nav">
+                    <button class="backup-tab-btn active" id="btnTabBackupExport" onclick="switchBackupTab('export')">💾 Экспорт и Импорт</button>
+                    <button class="backup-tab-btn" id="btnTabBackupPresets" onclick="switchBackupTab('presets')">⚡ Пресеты сетапов (<span id="backupPresetsBadgeCount">0</span>)</button>
+                    <button class="backup-tab-btn" id="btnTabBackupStructure" onclick="switchBackupTab('structure')">🌳 Дерево структуры (<span id="backupTracksBadgeCount">0</span> треков)</button>
+                </div>
+
+                <!-- Tab 1: Export & Import -->
+                <div id="backupTab_export" class="backup-tab-content">
+                    <div class="backup-card">
+                        <div class="backup-card-title">
+                            <span>📤 Экспорт структуры и пресетов в JSON</span>
+                            <span style="font-size: 11px; font-weight: normal; color: #10b981;">● Актуальный срез данных</span>
+                        </div>
+                        <div class="backup-card-desc">
+                            Сохраняет полную конфигурацию микшера: категории и плейлисты, названия всех аудиофайлов с длительностями, сохранённые пресеты дек (с назначенными папками и громкостью), избранные треки и пользовательский порядок.
+                        </div>
+                        <div class="backup-stats-row">
+                            <div class="stat-chip">📁 Папок-категорий: <strong id="statCategories">0</strong></div>
+                            <div class="stat-chip">📂 Плейлистов: <strong id="statPlaylists">0</strong></div>
+                            <div class="stat-chip">🎵 Всего треков: <strong id="statTracks">0</strong></div>
+                            <div class="stat-chip">⚡ Пресетов сетапов: <strong id="statPresets">0</strong></div>
+                            <div class="stat-chip">★ Избранных: <strong id="statFavorites">0</strong></div>
+                        </div>
+                        <div class="backup-actions-row">
+                            <button class="action-btn" onclick="downloadBackupJson()" style="background: #059669; font-weight: 700;">
+                                📥 Скачать файл бэкапа (.json)
+                            </button>
+                            <button class="action-btn" onclick="copyStructureSummaryToClipboard()" style="background: #0284c7;">
+                                📋 Скопировать структуру в буфер
+                            </button>
+                            <button class="action-btn" onclick="createDiskSnapshotAction()" style="background: #475569;">
+                                💾 Создать снимок на диске
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="backup-card">
+                        <div class="backup-card-title">
+                            <span>📥 Восстановление из бэкапа</span>
+                            <span style="font-size: 11px; font-weight: normal; color: #f59e0b;">Защищено авто-копией</span>
+                        </div>
+                        <div class="backup-card-desc">
+                            Загрузите ранее сохранённый файл <code>.json</code> или выберите локальный снимок на диске. Перед применением сервер автоматически создаёт страховочную копию.
+                        </div>
+                        <div>
+                            <input type="file" id="backupRestoreInput" accept=".json" style="display:none;" onchange="onBackupFileChosen(this)">
+                            <button class="action-btn" onclick="document.getElementById('backupRestoreInput').click()" style="background: #d97706; font-weight: 700;">
+                                📂 Выбрать файл бэкапа (.json)...
+                            </button>
+                        </div>
+                        <div id="restorePreviewBox" style="display: none;"></div>
+
+                        <div style="margin-top: 14px; border-top: 1px solid #1f202b; padding-top: 10px;">
+                            <div style="font-size: 12px; font-weight: 700; color: #94a3b8; margin-bottom: 6px;">
+                                🕒 Локальные снимки на диске (папка backups):
+                            </div>
+                            <div id="diskSnapshotsList">
+                                <div style="color: #64748b; font-size: 11px;">Загрузка снимков...</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab 2: Presets Management -->
+                <div id="backupTab_presets" class="backup-tab-content" style="display:none;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                        <span style="font-size: 12px; color: #94a3b8;">Сохранённые сетапы дек, назначенных папок, уровней громкости и треков:</span>
+                        <button class="action-btn" onclick="promptSaveCurrentPreset()" style="background: #f59e0b; color: #000; font-weight: 700; font-size: 11px; padding: 4px 10px;">
+                            + Сохранить текущий микс
+                        </button>
+                    </div>
+                    <div id="modalPresetsContainer" style="display: flex; flex-direction: column; gap: 8px;">
+                        <!-- Populated by renderModalPresetsList() -->
+                    </div>
+                </div>
+
+                <!-- Tab 3: Structure Tree Viewer -->
+                <div id="backupTab_structure" class="backup-tab-content" style="display:none;">
+                    <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 8px;">
+                        <input type="text" id="structureSearchInput" class="master-input" style="flex: 1; padding: 6px 12px; font-size: 12px;" placeholder="🔍 Поиск по категориям, плейлистам и названиям треков..." oninput="handleStructureSearch(this.value)">
+                        <button class="action-btn" onclick="copyStructureSummaryToClipboard()" style="background: #0284c7; font-size: 11px; padding: 6px 12px;">
+                            📋 Копировать всё
+                        </button>
+                    </div>
+                    <div id="structureTreeViewer" class="backup-tree-viewer">
+                        <!-- Populated by renderStructureTree() -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Staging Rack / Quick Queue Drawer (Очередь треков быстрого доступа) -->
     <aside id="queueDrawer" class="queue-drawer" aria-label="Очередь быстрых треков">
         <!-- Floating tab on right edge (sticks out when drawer is collapsed) -->
@@ -4257,6 +4991,21 @@
         };
 
         let activeModalPlaylist = null;
+        let sceneAudioEl = null;
+        let sceneMediaSource = null;
+        let sceneDeckGain = null;
+        let sceneTrackGain = null;
+        let sceneVolume = 0.85;
+        let sceneState = {
+            active: false,
+            presetId: null,
+            presetName: '',
+            folder: '',
+            tracks: [],
+            lastTrackFile: '',
+            currentTrack: null
+        };
+        let decksSnapshot = null;
         const PLAYBACK_STORAGE_KEY = 'ds_playback_state_v1';
         let currentBootId = null;
         let isRestoringPlayback = false;
@@ -4557,6 +5306,16 @@
                     decks[d].deckGain.gain.setValueAtTime(initVol, audioCtx.currentTime);
                     decks[d].deckGain.connect(masterGain);
                 });
+
+                sceneDeckGain = audioCtx.createGain();
+                sceneDeckGain.gain.setValueAtTime(sceneVolume, audioCtx.currentTime);
+                sceneDeckGain.connect(masterGain);
+
+                sceneTrackGain = audioCtx.createGain();
+                sceneTrackGain.gain.setValueAtTime(1.0, audioCtx.currentTime);
+                sceneTrackGain.connect(sceneDeckGain);
+
+                initSceneAudioElement();
             }
         }
 
@@ -4580,6 +5339,9 @@
             }
             isFadingOut = false;
             setFadeOutVisuals(false);
+            if (typeof sceneState !== 'undefined' && sceneState && sceneState.active) {
+                exitScenePreset(false);
+            }
             ALL_DECKS.forEach(d => {
                 if (decks[d] && decks[d].isPlaying) {
                     stopDeck(d);
@@ -4595,6 +5357,10 @@
 
         function fadeOutAllDecks(duration = 2.0) {
             initAudio();
+            if (typeof sceneState !== 'undefined' && sceneState && sceneState.active) {
+                exitScenePreset(true);
+                return;
+            }
             if (!masterGain || !audioCtx) {
                 stopAllDecks();
                 return;
@@ -4666,6 +5432,550 @@
                     showToast('ℹ️ Нет активных дек для затухания', 1500);
                 }
             }
+        }
+
+        /* ================= SCENE PRESET AUDIO & UX ENGINE ================= */
+        function initSceneAudioElement() {
+            if (!sceneAudioEl) {
+                sceneAudioEl = document.getElementById('sceneAudio');
+                if (!sceneAudioEl) {
+                    sceneAudioEl = document.createElement('audio');
+                    sceneAudioEl.id = 'sceneAudio';
+                    sceneAudioEl.preload = 'auto';
+                    sceneAudioEl.style.display = 'none';
+                    document.body.appendChild(sceneAudioEl);
+                }
+                sceneAudioEl.onended = () => {
+                    if (sceneState.active && sceneState.tracks && sceneState.tracks.length > 0) {
+                        playNextSceneTrack(false);
+                    }
+                };
+            }
+            if (audioCtx && sceneAudioEl && !sceneMediaSource && sceneTrackGain) {
+                try {
+                    sceneMediaSource = audioCtx.createMediaElementSource(sceneAudioEl);
+                    sceneMediaSource.connect(sceneTrackGain);
+                } catch (e) {
+                    console.warn('Scene media source init warning:', e);
+                }
+            }
+        }
+
+        function changeSceneVolume(val) {
+            const v = Math.max(0, Math.min(1, parseFloat(val) || 0));
+            sceneVolume = v;
+            if (sceneDeckGain && audioCtx) {
+                const now = audioCtx.currentTime;
+                sceneDeckGain.gain.cancelScheduledValues(now);
+                sceneDeckGain.gain.setValueAtTime(v, now);
+            }
+            const lbl = document.getElementById('sceneVolVal');
+            if (lbl) lbl.textContent = `${Math.round(v * 100)}%`;
+        }
+
+        function playNextSceneTrack(initial = false) {
+            if (!sceneState.tracks || sceneState.tracks.length === 0) return;
+            initAudio();
+            initSceneAudioElement();
+
+            let nextTrack;
+            if (sceneState.tracks.length === 1) {
+                nextTrack = sceneState.tracks[0];
+            } else {
+                const available = sceneState.tracks.filter(t => t.file !== sceneState.lastTrackFile);
+                const pool = available.length > 0 ? available : sceneState.tracks;
+                nextTrack = pool[Math.floor(Math.random() * pool.length)];
+            }
+
+            sceneState.lastTrackFile = nextTrack.file;
+            sceneState.currentTrack = nextTrack;
+            sceneAudioEl.src = nextTrack.url;
+            sceneAudioEl.currentTime = 0;
+
+            const now = audioCtx.currentTime;
+            const rampDur = initial ? 1.5 : 1.0;
+            if (sceneTrackGain) {
+                sceneTrackGain.gain.cancelScheduledValues(now);
+                sceneTrackGain.gain.setValueAtTime(0.0001, now);
+                sceneTrackGain.gain.linearRampToValueAtTime(1.0, now + rampDur);
+            }
+
+            const playPromise = sceneAudioEl.play();
+            if (playPromise !== undefined) {
+                playPromise.catch(err => {
+                    console.warn('Scene autoplay blocked:', err);
+                });
+            }
+
+            updateSceneVisuals();
+        }
+
+        function startScenePreset(presetId) {
+            initAudio();
+            initSceneAudioElement();
+
+            const presets = (libraryData && libraryData.config && libraryData.config.scene_presets) || [];
+            const slot = presets.find(s => s.id === presetId);
+            if (!slot || !slot.name || !slot.folder) {
+                showToast(`ℹ️ Слот ${presetId} пуст. Задайте имя пресета.`, 2000);
+                editPresetSlot(presetId);
+                return;
+            }
+
+            // Find tracks for this preset
+            let tracks = [];
+            const parts = slot.folder.split('/');
+            const catName = parts[0];
+            const plName = parts.length > 1 ? parts.slice(1).join('/') : '';
+
+            if (libraryData && libraryData.folders) {
+                const catKey = Object.keys(libraryData.folders).find(k => (k || '').normalize('NFC') === catName.normalize('NFC'));
+                const catItems = catKey ? libraryData.folders[catKey] : [];
+                if (plName) {
+                    const pl = (catItems || []).find(it => it.type === 'playlist' && (
+                        (it.playlist_name || '').normalize('NFC') === plName.normalize('NFC') ||
+                        (it.title || '').normalize('NFC') === plName.normalize('NFC')
+                    ));
+                    if (pl && pl.tracks && pl.tracks.length > 0) {
+                        tracks = pl.tracks;
+                    }
+                } else {
+                    tracks = (catItems || []).filter(it => it.type !== 'playlist');
+                }
+            }
+
+            if (!tracks || tracks.length === 0) {
+                showToast(`⚠️ В пресете «${slot.name}» нет треков. Перетащите треки на слот!`, 3000);
+                return;
+            }
+
+            // If this preset is already playing, clicking again exits smoothly
+            if (sceneState.active && sceneState.presetId === presetId) {
+                exitScenePreset(true);
+                return;
+            }
+
+            // If another preset is active, crossfade into the new preset keeping decksSnapshot
+            if (sceneState.active) {
+                const now = audioCtx.currentTime;
+                if (sceneTrackGain) {
+                    sceneTrackGain.gain.cancelScheduledValues(now);
+                    sceneTrackGain.gain.setValueAtTime(sceneTrackGain.gain.value, now);
+                    sceneTrackGain.gain.linearRampToValueAtTime(0.0001, now + 1.0);
+                }
+
+                setTimeout(() => {
+                    sceneState.presetId = presetId;
+                    sceneState.presetName = slot.name;
+                    sceneState.folder = slot.folder;
+                    sceneState.tracks = tracks;
+                    sceneState.lastTrackFile = '';
+                    playNextSceneTrack(true);
+                    showToast(`🎭 Смена сцены: «${slot.name}»`, 2000);
+                }, 1050);
+                return;
+            }
+
+            // First time activating preset: Take snapshot of active decks
+            decksSnapshot = {};
+            ALL_DECKS.forEach(k => {
+                const d = decks[k];
+                if (d && d.isPlaying && !d.isPaused && !d.isCue && d.audio) {
+                    decksSnapshot[k] = {
+                        wasPlaying: true,
+                        currentTime: d.audio.currentTime
+                    };
+                    if (d.deckGain && audioCtx) {
+                        const now = audioCtx.currentTime;
+                        d.deckGain.gain.cancelScheduledValues(now);
+                        d.deckGain.gain.setValueAtTime(d.deckGain.gain.value, now);
+                        d.deckGain.gain.linearRampToValueAtTime(0.0001, now + 1.2);
+                    }
+                    setTimeout(() => {
+                        pauseDeck(k, true);
+                    }, 1250);
+                }
+            });
+
+            sceneState.active = true;
+            sceneState.presetId = presetId;
+            sceneState.presetName = slot.name;
+            sceneState.folder = slot.folder;
+            sceneState.tracks = tracks;
+            sceneState.lastTrackFile = '';
+
+            playNextSceneTrack(true);
+            showToast(`🎭 Включена сцена: «${slot.name}»`, 2200);
+            updateSceneVisuals();
+        }
+
+        function startDirectSceneTracks(title, folder, tracks) {
+            if (!tracks || tracks.length === 0) return;
+            initAudio();
+            initSceneAudioElement();
+
+            if (!sceneState.active) {
+                decksSnapshot = {};
+                ALL_DECKS.forEach(k => {
+                    const d = decks[k];
+                    if (d && d.isPlaying && !d.isPaused && !d.isCue && d.audio) {
+                        decksSnapshot[k] = {
+                            wasPlaying: true,
+                            currentTime: d.audio.currentTime
+                        };
+                        if (d.deckGain && audioCtx) {
+                            const now = audioCtx.currentTime;
+                            d.deckGain.gain.cancelScheduledValues(now);
+                            d.deckGain.gain.setValueAtTime(d.deckGain.gain.value, now);
+                            d.deckGain.gain.linearRampToValueAtTime(0.0001, now + 1.2);
+                        }
+                        setTimeout(() => {
+                            pauseDeck(k, true);
+                        }, 1250);
+                    }
+                });
+            }
+
+            sceneState.active = true;
+            sceneState.presetId = null;
+            sceneState.presetName = title || 'Сцена';
+            sceneState.folder = folder || '';
+            sceneState.tracks = tracks;
+            sceneState.lastTrackFile = '';
+
+            playNextSceneTrack(true);
+            showToast(`🎭 Включена сцена: «${title}»`, 2200);
+            updateSceneVisuals();
+        }
+
+        function exitScenePreset(andResumeDecks = true) {
+            if (!sceneState.active) return;
+            initAudio();
+
+            const now = audioCtx.currentTime;
+            if (sceneTrackGain) {
+                sceneTrackGain.gain.cancelScheduledValues(now);
+                sceneTrackGain.gain.setValueAtTime(sceneTrackGain.gain.value, now);
+                sceneTrackGain.gain.linearRampToValueAtTime(0.0001, now + 1.2);
+            }
+
+            const snap = decksSnapshot;
+            decksSnapshot = null;
+
+            setTimeout(() => {
+                if (sceneAudioEl) {
+                    sceneAudioEl.pause();
+                }
+                sceneState.active = false;
+                sceneState.presetId = null;
+                sceneState.currentTrack = null;
+                sceneState.tracks = [];
+                updateSceneVisuals();
+            }, 1250);
+
+            if (andResumeDecks && snap) {
+                setTimeout(() => {
+                    const resumeNow = audioCtx.currentTime;
+                    let resumedAny = false;
+                    ALL_DECKS.forEach(k => {
+                        if (snap[k] && snap[k].wasPlaying) {
+                            const d = decks[k];
+                            if (d && d.audio) {
+                                const targetVol = libraryData.config.decks[k]?.volume ?? 0.7;
+                                if (d.deckGain) {
+                                    d.deckGain.gain.cancelScheduledValues(resumeNow);
+                                    d.deckGain.gain.setValueAtTime(0.0001, resumeNow);
+                                    d.deckGain.gain.linearRampToValueAtTime(targetVol, resumeNow + 1.5);
+                                }
+                                if (d.isPaused || d.isCue) {
+                                    togglePauseDeck(k);
+                                }
+                                resumedAny = true;
+                            }
+                        }
+                    });
+                    if (resumedAny) {
+                        showToast('▶ Исходный микс дек возвращен', 2000);
+                    }
+                }, 1300);
+            }
+        }
+
+        function updateSceneVisuals() {
+            const strip = document.getElementById('sceneStatusStrip');
+            const toggleBtn = document.getElementById('presetToggleBtn');
+            const activeName = document.getElementById('sceneActiveName');
+            const activeTrack = document.getElementById('sceneActiveTrack');
+            const slider = document.getElementById('sceneVolSlider');
+            const volVal = document.getElementById('sceneVolVal');
+
+            if (sceneState.active) {
+                if (strip) strip.style.display = 'flex';
+                if (toggleBtn) toggleBtn.classList.add('scene-active');
+                if (activeName) activeName.textContent = sceneState.presetName || 'Сцена';
+                if (activeTrack) {
+                    activeTrack.textContent = sceneState.currentTrack ? (sceneState.currentTrack.title || sceneState.currentTrack.file) : 'Воспроизведение...';
+                }
+                if (slider) slider.value = sceneVolume;
+                if (volVal) volVal.textContent = `${Math.round(sceneVolume * 100)}%`;
+            } else {
+                if (strip) strip.style.display = 'none';
+                if (toggleBtn) toggleBtn.classList.remove('scene-active');
+            }
+
+            renderPresetSlots();
+        }
+
+        function togglePresetDropdown(e) {
+            if (e) {
+                e.stopPropagation();
+                e.preventDefault();
+            }
+            const menu = document.getElementById('presetDropdownMenu');
+            if (!menu) return;
+            const isOpen = menu.style.display === 'block';
+            menu.style.display = isOpen ? 'none' : 'block';
+            if (!isOpen) {
+                renderPresetSlots();
+            }
+        }
+
+        document.addEventListener('click', (e) => {
+            const section = document.getElementById('presetConsoleSection');
+            const menu = document.getElementById('presetDropdownMenu');
+            if (section && menu && !section.contains(e.target)) {
+                menu.style.display = 'none';
+            }
+        });
+
+        function renderPresetSlots() {
+            const grid = document.getElementById('presetSlotsGrid');
+            if (!grid) return;
+            grid.innerHTML = '';
+
+            const presets = (libraryData && libraryData.config && libraryData.config.scene_presets) || [];
+
+            for (let i = 1; i <= 6; i++) {
+                let slot = presets.find(s => s.id === i);
+                if (!slot) {
+                    slot = { id: i, name: '', folder: '' };
+                }
+
+                let trackCount = 0;
+                if (slot.folder && libraryData && libraryData.folders) {
+                    const parts = slot.folder.split('/');
+                    const catName = parts[0];
+                    const plName = parts.length > 1 ? parts.slice(1).join('/') : '';
+                    const catKey = Object.keys(libraryData.folders).find(k => (k || '').normalize('NFC') === catName.normalize('NFC'));
+                    const catItems = catKey ? libraryData.folders[catKey] : [];
+                    if (plName) {
+                        const pl = (catItems || []).find(it => it.type === 'playlist' && (
+                            (it.playlist_name || '').normalize('NFC') === plName.normalize('NFC') ||
+                            (it.title || '').normalize('NFC') === plName.normalize('NFC')
+                        ));
+                        if (pl && pl.tracks) trackCount = pl.tracks.length;
+                    } else {
+                        trackCount = (catItems || []).filter(it => it.type !== 'playlist').length;
+                    }
+                }
+
+                const isSlotActive = sceneState.active && sceneState.presetId === i;
+
+                const row = document.createElement('div');
+                row.className = `preset-slot-row ${isSlotActive ? 'active' : ''}`;
+                row.dataset.slotId = i;
+
+                row.ondragover = (e) => {
+                    e.preventDefault();
+                    row.classList.add('drag-over');
+                };
+                row.ondragleave = () => {
+                    row.classList.remove('drag-over');
+                };
+                row.ondrop = async (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    row.classList.remove('drag-over');
+                    if (!slot.folder) {
+                        showToast(`Сначала настройте имя для слота ${i}`, 2500);
+                        editPresetSlot(i);
+                        return;
+                    }
+                    if (dragSourceFile && dragSourceFolder) {
+                        await copyTrackToPreset(dragSourceFolder, dragSourceFile, slot.folder);
+                    } else {
+                        showToast('Не удалось определить перетаскиваемый трек', 2000);
+                    }
+                };
+
+                const slotNameHtml = slot.name 
+                    ? `<span class="preset-slot-name">${escapeHtml(slot.name)}</span>` 
+                    : `<span class="preset-slot-name empty">Слот ${i} (Пусто)</span>`;
+
+                const countBadgeHtml = slot.name 
+                    ? `<span class="preset-slot-count">${trackCount} TRK</span>` 
+                    : '';
+
+                row.innerHTML = `
+                    <div class="preset-slot-left" onclick="startScenePreset(${i})">
+                        <span class="preset-slot-num">${i}</span>
+                        ${slotNameHtml}
+                        ${countBadgeHtml}
+                    </div>
+                    <div class="preset-slot-controls">
+                        <button class="preset-icon-btn btn-play-preset" onclick="startScenePreset(${i})" title="${isSlotActive ? 'Остановить сцену' : 'Запустить сцену'}">
+                            ${isSlotActive ? '■' : '▶'}
+                        </button>
+                        <button class="preset-icon-btn btn-open-preset" onclick="openPresetPlaylistModal(${i})" title="Открыть список треков" ${slot.name ? '' : 'disabled style="opacity:0.3;"'}>
+                            📂
+                        </button>
+                        <button class="preset-icon-btn btn-edit-preset" onclick="editPresetSlot(${i})" title="Настроить / Переименовать слот">
+                            ✎
+                        </button>
+                    </div>
+                `;
+
+                grid.appendChild(row);
+            }
+        }
+
+        async function editPresetSlot(slotId) {
+            if (!libraryData || !libraryData.config) return;
+            if (!Array.isArray(libraryData.config.scene_presets)) {
+                libraryData.config.scene_presets = [];
+            }
+            while (libraryData.config.scene_presets.length < 6) {
+                libraryData.config.scene_presets.push({ id: libraryData.config.scene_presets.length + 1, name: '', folder: '' });
+            }
+
+            const slot = libraryData.config.scene_presets.find(s => s.id === slotId) || libraryData.config.scene_presets[slotId - 1];
+            const oldName = slot.name || '';
+            const newName = prompt(`Название сцены для Слота ${slotId} (например: Таверна, Лавка, Бой):`, oldName);
+            if (newName === null) return;
+            const trimmed = newName.trim();
+            if (!trimmed) {
+                slot.name = '';
+                slot.folder = '';
+                await savePresetConfig();
+                renderPresetSlots();
+                return;
+            }
+
+            const safeName = trimmed.replace(/[/\\:*?"<>|]/g, '_');
+            const targetFolder = `Пресеты/${safeName}`;
+            slot.name = trimmed;
+            slot.folder = targetFolder;
+
+            try {
+                await fetch('/api/create_folder', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: targetFolder })
+                });
+                await savePresetConfig();
+                showToast(`✓ Слот ${slotId} настроен: «${trimmed}»`, 2200);
+                await fetchLibrary();
+                renderCards();
+                renderPresetSlots();
+            } catch (err) {
+                showToast(`Ошибка сохранения: ${err}`, 3000);
+            }
+        }
+
+        async function savePresetConfig() {
+            if (!libraryData || !libraryData.config) return;
+            try {
+                await fetch('/api/save_config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ scene_presets: libraryData.config.scene_presets })
+                });
+            } catch (e) {
+                console.warn('Failed to save preset config:', e);
+            }
+        }
+
+        async function copyTrackToPreset(srcFolder, file, targetFolder) {
+            try {
+                showToast(`⏳ Копирование в ${targetFolder}...`, 1500);
+                const resp = await fetch('/api/copy_track', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        source_folder: srcFolder,
+                        target_folder: targetFolder,
+                        file: file
+                    })
+                });
+                const res = await resp.json();
+                if (res.status === 'ok') {
+                    showToast(`✓ Скопировано в ${targetFolder}`, 2000);
+                    await fetchLibrary();
+                    renderCards();
+                    renderPresetSlots();
+                } else {
+                    showToast(`Ошибка: ${res.message || 'Не удалось скопировать'}`, 3000);
+                }
+            } catch (err) {
+                showToast(`Ошибка сети: ${err}`, 3000);
+            }
+        }
+
+        function openPresetPlaylistModal(slotId) {
+            const presets = (libraryData && libraryData.config && libraryData.config.scene_presets) || [];
+            const slot = presets.find(s => s.id === slotId);
+            if (!slot || !slot.name || !slot.folder) {
+                showToast('Слот еще не настроен. Нажмите ✎ для настройки.', 2000);
+                return;
+            }
+
+            const parts = slot.folder.split('/');
+            const catName = parts[0];
+            const plName = parts.length > 1 ? parts.slice(1).join('/') : '';
+
+            let plItem = null;
+            if (libraryData && libraryData.folders) {
+                const catKey = Object.keys(libraryData.folders).find(k => (k || '').normalize('NFC') === catName.normalize('NFC'));
+                const catItems = catKey ? libraryData.folders[catKey] : [];
+                if (plName) {
+                    plItem = (catItems || []).find(it => it.type === 'playlist' && (
+                        (it.playlist_name || '').normalize('NFC') === plName.normalize('NFC') ||
+                        (it.title || '').normalize('NFC') === plName.normalize('NFC')
+                    ));
+                }
+            }
+
+            if (plItem) {
+                openPlaylistModal(plItem);
+                const menu = document.getElementById('presetDropdownMenu');
+                if (menu) menu.style.display = 'none';
+            } else {
+                showToast(`В папке «${slot.name}» пока нет треков. Перетащите треки на слот!`, 2500);
+            }
+        }
+
+        function startModalPlaylistAsScene() {
+            if (!activeModalPlaylist) return;
+            const tracks = activeModalPlaylist.tracks || [];
+            if (tracks.length === 0) {
+                showToast('В этом плейлисте нет треков', 2000);
+                return;
+            }
+
+            const plName = activeModalPlaylist.playlist_name || activeModalPlaylist.title;
+            const presets = (libraryData && libraryData.config && libraryData.config.scene_presets) || [];
+            const matchedSlot = presets.find(s => s && (
+                s.name === plName || 
+                s.folder === `Пресеты/${plName}` || 
+                s.folder === `${activeModalPlaylist.folder}/${plName}`
+            ));
+
+            if (matchedSlot) {
+                startScenePreset(matchedSlot.id);
+            } else {
+                startDirectSceneTracks(activeModalPlaylist.title, activeModalPlaylist.folder, tracks);
+            }
+            closePlaylistModal();
         }
 
         function formatTime(secs) {
@@ -5003,6 +6313,15 @@
                 if (!libraryData.config.favorites) libraryData.config.favorites = [];
                 if (!libraryData.config.deck_folders) libraryData.config.deck_folders = { '1':[], '2':[], '3':[], '4':[] };
                 if (!libraryData.config.decks) libraryData.config.decks = {};
+                if (!libraryData.config.presets || typeof libraryData.config.presets !== 'object' || Array.isArray(libraryData.config.presets)) {
+                    libraryData.config.presets = {};
+                }
+                if (!Array.isArray(libraryData.config.scene_presets)) {
+                    libraryData.config.scene_presets = [];
+                }
+                while (libraryData.config.scene_presets.length < 6) {
+                    libraryData.config.scene_presets.push({ id: libraryData.config.scene_presets.length + 1, name: '', folder: '' });
+                }
 
                 // Seamless migration: map legacy A, B, C, D to 1, 2, 3, 4
                 const legacyDeckMap = { 'A': '1', 'B': '2', 'C': '3', 'D': '4' };
@@ -5074,6 +6393,10 @@
                 currentBootId = libraryData.boot_id || null;
                 renderDropdowns();
                 renderUI();
+                if (typeof renderPresetSlots === 'function') renderPresetSlots();
+                if (document.getElementById('backupPresetsModal')?.style.display === 'flex') {
+                    if (typeof refreshBackupModalData === 'function') refreshBackupModalData();
+                }
                 if (typeof renderQueue === 'function') renderQueue();
                 if (typeof updateTopPanelHeight === 'function') updateTopPanelHeight();
 
@@ -5346,9 +6669,18 @@
                 moveOptionsHtml += '</optgroup>';
             }
 
-            const canMove = targetFolders.length > 0 || targetPlaylists.length > 0;
+            const configuredPresets = ((libraryData && libraryData.config && libraryData.config.scene_presets) || []).filter(s => s && s.name && s.folder);
+            if (configuredPresets.length > 0) {
+                moveOptionsHtml += '<optgroup label="📋 Скопировать в пресет">';
+                configuredPresets.forEach(s => {
+                    moveOptionsHtml += `<option value="copy:${escapeHtml(s.folder)}">🎭 ${escapeHtml(s.name)} (копия)</option>`;
+                });
+                moveOptionsHtml += '</optgroup>';
+            }
+
+            const canMove = targetFolders.length > 0 || targetPlaylists.length > 0 || configuredPresets.length > 0;
             const moveSelectHtml = canMove 
-                ? `<select class="card-move-select" title="Перенести трек в другую папку или плейлист">${moveOptionsHtml}</select>` 
+                ? `<select class="card-move-select" title="Перенести трек в другую папку или скопировать в пресет">${moveOptionsHtml}</select>` 
                 : '';
 
             card.innerHTML = `
@@ -5427,6 +6759,13 @@
                     const target = e.target.value;
                     if (!target) return;
                     moveSelect.disabled = true;
+                    if (target.startsWith("copy:")) {
+                        const targetFolder = target.substring(5);
+                        await copyTrackToPreset(item.folder, item.file, targetFolder);
+                        moveSelect.disabled = false;
+                        moveSelect.value = '';
+                        return;
+                    }
                     const ok = await moveTrackToFolder(item.folder, target, item.file);
                     if (!ok) {
                         moveSelect.disabled = false;
@@ -5926,6 +7265,15 @@
                 optHtml += `</optgroup>`;
             }
 
+            const configuredPresets = ((libraryData && libraryData.config && libraryData.config.scene_presets) || []).filter(s => s && s.name && s.folder);
+            if (configuredPresets.length > 0) {
+                optHtml += '<optgroup label="📋 Скопировать в пресет">';
+                configuredPresets.forEach(s => {
+                    optHtml += `<option value="copy:${escapeHtml(s.folder)}">🎭 ${escapeHtml(s.name)} (копия)</option>`;
+                });
+                optHtml += '</optgroup>';
+            }
+
             return optHtml;
         }
 
@@ -6028,6 +7376,12 @@
                     const targetFolder = e.target.value;
                     if (!targetFolder) return;
                     moveSelect.disabled = true;
+                    if (targetFolder.startsWith("copy:")) {
+                        await copyTrackToPreset(t.folder, t.file, targetFolder.substring(5));
+                        moveSelect.disabled = false;
+                        moveSelect.value = '';
+                        return;
+                    }
                     const ok = await moveTrackToFolder(t.folder, targetFolder, t.file);
                     if (!ok) {
                         moveSelect.disabled = false;
@@ -8192,6 +9546,10 @@
             // Always preventDefault when not typing to stop the page from scrolling down!
             if (code === 'Space' || key === ' ' || key === 'Spacebar' || e.keyCode === 32) {
                 e.preventDefault();
+                if (typeof sceneState !== 'undefined' && sceneState && sceneState.active) {
+                    exitScenePreset(true);
+                    return;
+                }
                 fadeOutAllDecks(2.0);
                 return;
             }
@@ -8537,7 +9895,7 @@
         async function downloadFromYoutube() {
             const input = document.getElementById('ytUrlInput');
             const url = input.value.trim();
-            if (!url) return alert("Вставьте ссылку на YouTube или Яндекс.Музыку (трек, альбом или плейлист)!");
+            if (!url) return alert("Вставьте ссылку на Spotify, YouTube или Яндекс.Музыку (трек, альбом или плейлист)!");
 
             const folderSelect = document.getElementById('targetFolderSelect');
             const folder = folderSelect.value || activeTab;
@@ -8817,6 +10175,692 @@
             if (manager) {
                 manager.style.display = 'block';
                 manager.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+
+        // =========================================================================
+        // BACKUP & PRESETS SYSTEM (EXPORT, IMPORT, SNAPSHOTS, STRUCTURE TREE)
+        // =========================================================================
+
+        let activeDeckPresetName = null;
+        let cachedStructureManifest = null;
+        let pendingBackupData = null;
+
+        function openBackupPresetsModal(tab = 'export') {
+            const m = document.getElementById('backupPresetsModal');
+            if (!m) return;
+            m.style.display = 'flex';
+            switchBackupTab(tab);
+            refreshBackupModalData();
+        }
+
+        function closeBackupPresetsModal(e) {
+            if (e && e.target !== e.currentTarget && !e.target.classList.contains('modal-close-btn')) return;
+            const m = document.getElementById('backupPresetsModal');
+            if (m) m.style.display = 'none';
+        }
+
+        function switchBackupTab(tabName) {
+            document.querySelectorAll('.backup-tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.backup-tab-content').forEach(c => c.style.display = 'none');
+
+            const btn = document.getElementById(`btnTabBackup${tabName.charAt(0).toUpperCase() + tabName.slice(1)}`);
+            const content = document.getElementById(`backupTab_${tabName}`);
+            if (btn) btn.classList.add('active');
+            if (content) content.style.display = 'flex';
+
+            if (tabName === 'presets') renderModalPresetsList();
+            if (tabName === 'structure') renderStructureTree();
+            if (tabName === 'export') loadSnapshotsList();
+        }
+
+        async function refreshBackupModalData() {
+            try {
+                const res = await fetch('/api/backup/export');
+                const data = await res.json();
+                cachedStructureManifest = data;
+                updateBackupStatBadges(data);
+                loadSnapshotsList();
+            } catch (e) {
+                console.error("Ошибка обновления данных бэкапа:", e);
+            }
+        }
+
+        function updateBackupStatBadges(manifest) {
+            const summary = manifest.summary || {};
+            const presets = (libraryData && libraryData.config && libraryData.config.presets) || {};
+            const pCount = Object.keys(presets).length;
+
+            const elCat = document.getElementById('statCategories');
+            const elPl = document.getElementById('statPlaylists');
+            const elTrk = document.getElementById('statTracks');
+            const elPre = document.getElementById('statPresets');
+            const elFav = document.getElementById('statFavorites');
+
+            if (elCat) elCat.textContent = summary.categories_count || 0;
+            if (elPl) elPl.textContent = summary.playlists_count || 0;
+            if (elTrk) elTrk.textContent = summary.tracks_count || 0;
+            if (elPre) elPre.textContent = pCount + (summary.scene_presets_count ? ` (+${summary.scene_presets_count} сцен)` : '');
+            if (elFav) elFav.textContent = summary.favorites_count || 0;
+
+            const bCount = document.getElementById('backupPresetsBadgeCount');
+            const tCount = document.getElementById('backupTracksBadgeCount');
+            if (bCount) bCount.textContent = pCount + (summary.scene_presets_count || 0);
+            if (tCount) tCount.textContent = summary.tracks_count || 0;
+        }
+
+        async function downloadBackupJson() {
+            try {
+                showToast("⏳ Подготовка файла бэкапа...", 1500);
+                const res = await fetch('/api/backup/export');
+                const data = await res.json();
+                const now = new Date();
+                const dateStr = now.toISOString().slice(0, 10);
+                const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = `dynamic-soundboard-backup-${dateStr}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(a.href);
+                showToast("📥 Файл бэкапа (.json) успешно скачан!", 3000);
+            } catch (e) {
+                alert("Ошибка скачивания бэкапа: " + e.message);
+            }
+        }
+
+        async function copyStructureSummaryToClipboard() {
+            try {
+                if (!cachedStructureManifest) {
+                    const res = await fetch('/api/backup/export');
+                    cachedStructureManifest = await res.json();
+                }
+                const m = cachedStructureManifest;
+                const dateStr = new Date().toISOString().slice(0, 10);
+                let text = `DYNAMIC SOUNDBOARD — СТРУКТУРА МЕДИАТЕКИ И ПРЕСЕТОВ\n`;
+                text += `Версия: ${m.version} | Дата: ${dateStr}\n`;
+                text += `Категорий: ${m.summary?.categories_count || 0} | Плейлистов: ${m.summary?.playlists_count || 0} | Треков: ${m.summary?.tracks_count || 0}\n\n`;
+
+                const sceneList = (m.scene_presets || []).filter(s => s && s.name);
+                if (sceneList.length > 0) {
+                    text += `=== ПРЕСЕТЫ СЦЕН (СЛОТЫ) ===\n`;
+                    sceneList.forEach(s => {
+                        text += `🎭 Слот ${s.id}: [${s.name}] (Папка: ${s.folder})\n`;
+                    });
+                    text += `\n`;
+                }
+
+                const customPresets = m.presets || {};
+                const pKeys = Object.keys(customPresets);
+                if (pKeys.length > 0) {
+                    text += `=== СОХРАНЁННЫЕ СЕТАПЫ ДЕК ===\n`;
+                    pKeys.forEach(pName => {
+                        const p = customPresets[pName];
+                        text += `⚡ [${pName}]:\n`;
+                        ALL_DECKS.forEach(d => {
+                            const trk = p.decks?.[d]?.track?.title || '—';
+                            const fld = (p.deck_folders?.[d] || []).join(', ') || 'нет папок';
+                            text += `   Дека ${d}: [${trk}] (Папки: ${fld})\n`;
+                        });
+                    });
+                    text += `\n`;
+                }
+
+                text += `=== МЕДИАТЕКА И ПЛЕЙЛИСТЫ ===\n`;
+                (m.library_structure || []).forEach(cat => {
+                    text += `📁 ${cat.category} (${cat.tracks?.length || 0} треков, ${cat.playlists?.length || 0} плейлистов)\n`;
+                    (cat.playlists || []).forEach(pl => {
+                        text += `   📂 [PL]: ${pl.name} (${pl.tracks?.length || 0} треков)\n`;
+                        (pl.tracks || []).forEach(tr => {
+                            const durStr = tr.duration ? ` (${formatTime(tr.duration)})` : '';
+                            text += `      🎵 ${tr.title}${durStr}\n`;
+                        });
+                    });
+                    (cat.tracks || []).forEach(tr => {
+                        const durStr = tr.duration ? ` (${formatTime(tr.duration)})` : '';
+                        text += `   🎵 ${tr.title}${durStr}\n`;
+                    });
+                });
+
+                await navigator.clipboard.writeText(text);
+                showToast("📋 Полная структура скопирована в буфер обмена!", 3000);
+            } catch (e) {
+                alert("Ошибка копирования: " + e.message);
+            }
+        }
+
+        async function createDiskSnapshotAction() {
+            try {
+                showToast("⏳ Создание снимка...", 1500);
+                const res = await fetch('/api/backup/create_snapshot', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ label: activeDeckPresetName || '' })
+                });
+                const data = await res.json();
+                if (data.status === 'ok') {
+                    showToast(`💾 Снимок сохранён: ${data.filename}`, 3000);
+                    loadSnapshotsList();
+                } else {
+                    alert("Ошибка создания снимка: " + data.message);
+                }
+            } catch (e) {
+                alert("Ошибка запроса: " + e.message);
+            }
+        }
+
+        function onBackupFileChosen(input) {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    pendingBackupData = parsed;
+                    renderRestorePreview(file.name, parsed);
+                } catch (err) {
+                    alert("Ошибка чтения JSON файла: " + err.message);
+                }
+            };
+            reader.readAsText(file, 'utf-8');
+            input.value = '';
+        }
+
+        function renderRestorePreview(fileName, data) {
+            const box = document.getElementById('restorePreviewBox');
+            if (!box) return;
+
+            const presets = data.presets || data.config?.presets || {};
+            const pCount = Object.keys(presets).length;
+            const scenePresets = data.scene_presets || data.config?.scene_presets || [];
+            const favs = data.config?.favorites || data.favorites || [];
+
+            box.style.display = 'block';
+            box.innerHTML = `
+                <div style="background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 6px; padding: 12px; margin-top: 10px;">
+                    <div style="font-weight: 700; color: #fbbf24; margin-bottom: 6px; font-size: 13px;">
+                        📄 Файл бэкапа: ${escapeHtml(fileName)}
+                    </div>
+                    <div style="font-size: 11px; color: #cbd5e1; margin-bottom: 10px;">
+                        Дата экспорта: ${escapeHtml(data.exported_at || 'не указана')} | Версия: ${escapeHtml(data.version || '1.x')}
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; font-size: 12px; color: #f1f5f9;">
+                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                            <input type="checkbox" id="restoreChkPresets" checked>
+                            <span>Восстановить пресеты и сцены (сетапов: <b>${pCount}</b>, сцен: <b>${scenePresets.length}</b>)</span>
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                            <input type="checkbox" id="restoreChkDecks" checked>
+                            <span>Восстановить назначения папок и громкость дек</span>
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                            <input type="checkbox" id="restoreChkFavs" checked>
+                            <span>Восстановить избранное (найдено: <b>${favs.length}</b>)</span>
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                            <input type="checkbox" id="restoreChkOrder" checked>
+                            <span>Восстановить порядок треков в плейлистах</span>
+                        </label>
+                    </div>
+                    <div style="display: flex; gap: 8px;">
+                        <button class="action-btn" onclick="executePendingRestore()" style="background: #10b981; font-weight: 700;">
+                            🚀 Применить восстановление
+                        </button>
+                        <button class="action-btn" onclick="cancelPendingRestore()" style="background: #334155;">
+                            Отмена
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function cancelPendingRestore() {
+            pendingBackupData = null;
+            const box = document.getElementById('restorePreviewBox');
+            if (box) box.style.display = 'none';
+        }
+
+        async function executePendingRestore() {
+            if (!pendingBackupData) return;
+            const options = {
+                presets: document.getElementById('restoreChkPresets')?.checked ?? true,
+                decks: document.getElementById('restoreChkDecks')?.checked ?? true,
+                favorites: document.getElementById('restoreChkFavs')?.checked ?? true,
+                order: document.getElementById('restoreChkOrder')?.checked ?? true
+            };
+
+            try {
+                showToast("⏳ Восстановление настроек...", 2000);
+                const res = await fetch('/api/backup/import', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        backup: pendingBackupData,
+                        options: options
+                    })
+                });
+                const data = await res.json();
+                if (data.status === 'ok') {
+                    libraryData.config = data.config;
+                    cancelPendingRestore();
+                    renderDropdowns();
+                    renderUI();
+                    renderPresetSlots();
+                    renderModalPresetsList();
+                    refreshBackupModalData();
+                    const r = data.restored || {};
+                    showToast(`✅ Бэкап восстановлен: ${r.presets || 0} сетапов, ${r.favorites || 0} избранных!`, 4000);
+                } else {
+                    alert("Ошибка восстановления: " + data.message);
+                }
+            } catch (e) {
+                alert("Ошибка запроса восстановления: " + e.message);
+            }
+        }
+
+        async function loadSnapshotsList() {
+            const listEl = document.getElementById('diskSnapshotsList');
+            if (!listEl) return;
+            try {
+                const res = await fetch('/api/backups');
+                const data = await res.json();
+                const snaps = data.snapshots || [];
+                listEl.innerHTML = '';
+
+                if (snaps.length === 0) {
+                    listEl.innerHTML = `<div style="color: #64748b; font-size: 11px; padding: 6px 0;">На диске пока нет снимков. Нажмите «Создать снимок на диске» выше.</div>`;
+                    return;
+                }
+
+                snaps.slice(0, 10).forEach(s => {
+                    const row = document.createElement('div');
+                    row.className = 'snapshot-item';
+                    const sizeKb = Math.round(s.size / 1024);
+                    row.innerHTML = `
+                        <div style="min-width: 0;">
+                            <div style="color: #f1f5f9; font-weight: 600;">${escapeHtml(s.filename)}</div>
+                            <div style="color: #64748b; font-size: 10px;">${s.date} · ${sizeKb} KB</div>
+                        </div>
+                        <div>
+                            <button class="preset-icon-btn" onclick="restoreSnapshotFile('${escapeHtml(s.filename)}')" title="Восстановить из этого снимка" style="width: auto; padding: 0 8px; font-size: 10px; background: rgba(16, 185, 129, 0.2); border-color: #10b981; color: #34d399;">
+                                ⚡ Восстановить
+                            </button>
+                        </div>
+                    `;
+                    listEl.appendChild(row);
+                });
+            } catch (e) {
+                console.error("Ошибка загрузки снимков:", e);
+            }
+        }
+
+        async function restoreSnapshotFile(filename) {
+            if (!confirm(`Восстановить настройки и пресеты из снимка «${filename}»?`)) return;
+            try {
+                showToast("⏳ Восстановление из снимка...", 2000);
+                const res = await fetch('/api/backup/restore_snapshot', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ filename: filename })
+                });
+                const data = await res.json();
+                if (data.status === 'ok') {
+                    libraryData.config = data.config;
+                    renderDropdowns();
+                    renderUI();
+                    renderPresetSlots();
+                    renderModalPresetsList();
+                    refreshBackupModalData();
+                    showToast("✅ Настройки успешно восстановлены из снимка на диске!", 3500);
+                } else {
+                    alert("Ошибка: " + data.message);
+                }
+            } catch (e) {
+                alert("Ошибка восстановления снимка: " + e.message);
+            }
+        }
+
+        // ================= Tab 2: Presets & Scenes List =================
+        async function promptSaveCurrentPreset() {
+            if (!libraryData || !libraryData.config) return;
+            if (!libraryData.config.presets || typeof libraryData.config.presets !== 'object') {
+                libraryData.config.presets = {};
+            }
+            const count = Object.keys(libraryData.config.presets).length;
+            const defName = activeDeckPresetName || `Сетап ${count + 1}`;
+            const name = prompt('Введите название сетапа (пресета 4 дек):', defName);
+            if (!name || !name.trim()) return;
+            await saveCurrentMixAsPreset(name.trim());
+        }
+
+        async function saveCurrentMixAsPreset(name) {
+            if (!libraryData.config.presets || typeof libraryData.config.presets !== 'object') {
+                libraryData.config.presets = {};
+            }
+
+            const decksData = {};
+            ALL_DECKS.forEach(d => {
+                const fader = document.querySelector(`#deckBox_${d} input[type="range"]`);
+                const vol = fader ? parseFloat(fader.value) : 0.8;
+                const autoCheck = document.getElementById(`auto_${d}`);
+                const auto = autoCheck ? autoCheck.checked : false;
+                let trk = null;
+                if (decks[d] && decks[d].file && decks[d].folder) {
+                    const titleEl = document.getElementById(`deckTitle_${d}`);
+                    trk = {
+                        folder: decks[d].folder,
+                        file: decks[d].file,
+                        title: (titleEl && titleEl.innerText !== 'Свободно') ? titleEl.innerText : decks[d].file
+                    };
+                }
+                decksData[d] = {
+                    volume: vol,
+                    autoplay: auto,
+                    track: trk
+                };
+            });
+
+            const presetObj = {
+                name: name,
+                created_at: new Date().toISOString(),
+                deck_folders: JSON.parse(JSON.stringify(libraryData.config.deck_folders || {})),
+                decks: decksData
+            };
+
+            libraryData.config.presets[name] = presetObj;
+            activeDeckPresetName = name;
+
+            await fetch('/api/save_config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ presets: libraryData.config.presets })
+            });
+
+            if (document.getElementById('backupPresetsModal')?.style.display === 'flex') {
+                renderModalPresetsList();
+                refreshBackupModalData();
+            }
+            showToast(`💾 Сетап «${name}» успешно сохранён!`, 2500);
+        }
+
+        async function applyDeckPreset(name) {
+            const presets = (libraryData && libraryData.config && libraryData.config.presets) || {};
+            const p = presets[name];
+            if (!p) return;
+
+            initAudio();
+            if (audioCtx.state === 'suspended') await audioCtx.resume();
+
+            activeDeckPresetName = name;
+
+            if (p.deck_folders) {
+                libraryData.config.deck_folders = JSON.parse(JSON.stringify(p.deck_folders));
+            }
+
+            if (p.decks) {
+                ALL_DECKS.forEach(d => {
+                    const cfg = p.decks[d] || {};
+                    if (cfg.volume !== undefined) changeDeckVol(d, cfg.volume);
+                    if (cfg.autoplay !== undefined) {
+                        const check = document.getElementById(`auto_${d}`);
+                        if (check) check.checked = cfg.autoplay;
+                        toggleDeckAuto(d, cfg.autoplay);
+                    }
+                    if (cfg.track && cfg.track.folder && cfg.track.file) {
+                        playInDeck(d, cfg.track.folder, cfg.track.file, false, 0, true);
+                    }
+                });
+            }
+
+            await fetch('/api/save_config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    deck_folders: libraryData.config.deck_folders,
+                    decks: libraryData.config.decks
+                })
+            });
+
+            renderDropdowns();
+            renderUI();
+            if (document.getElementById('backupPresetsModal')?.style.display === 'flex') {
+                renderModalPresetsList();
+            }
+            showToast(`⚡ Сетап «${name}» загружен! Назначены папки и треки.`, 3000);
+        }
+
+        async function deleteDeckPresetAction(name) {
+            if (!confirm(`Удалить пресет сетапа «${name}»?`)) return;
+            if (libraryData.config.presets) {
+                delete libraryData.config.presets[name];
+            }
+            if (activeDeckPresetName === name) activeDeckPresetName = null;
+
+            await fetch('/api/save_config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ presets: libraryData.config.presets })
+            });
+
+            renderModalPresetsList();
+            refreshBackupModalData();
+            showToast(`🗑 Сетап «${name}» удалён`, 2000);
+        }
+
+        function renderModalPresetsList() {
+            const container = document.getElementById('modalPresetsContainer');
+            if (!container) return;
+            container.innerHTML = '';
+
+            const scenePresets = (libraryData && libraryData.config && libraryData.config.scene_presets) || [];
+            const customPresets = (libraryData && libraryData.config && libraryData.config.presets) || {};
+            const customKeys = Object.keys(customPresets);
+
+            // 1. Scene Presets Header & Cards
+            const sceneHeader = document.createElement('div');
+            sceneHeader.style.cssText = 'font-weight: 700; color: #fbbf24; font-size: 12px; margin-top: 4px; display: flex; align-items: center; justify-content: space-between;';
+            sceneHeader.innerHTML = `<span>🎭 Пресеты быстрых сцен (6 слотов)</span><span style="font-size: 10px; color: #71717a; font-weight: normal;">Своя 5-я дека</span>`;
+            container.appendChild(sceneHeader);
+
+            const sceneGrid = document.createElement('div');
+            sceneGrid.style.cssText = 'display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px; margin-bottom: 14px;';
+            scenePresets.forEach(slot => {
+                let trackCount = 0;
+                if (slot.folder && libraryData && libraryData.folders) {
+                    const parts = slot.folder.split('/');
+                    const catName = parts[0];
+                    const plName = parts.length > 1 ? parts.slice(1).join('/') : '';
+                    const catKey = Object.keys(libraryData.folders).find(k => (k || '').normalize('NFC') === catName.normalize('NFC'));
+                    const catItems = catKey ? libraryData.folders[catKey] : [];
+                    if (plName) {
+                        const pl = (catItems || []).find(it => it.type === 'playlist' && (
+                            (it.playlist_name || '').normalize('NFC') === plName.normalize('NFC') ||
+                            (it.title || '').normalize('NFC') === plName.normalize('NFC')
+                        ));
+                        if (pl && pl.tracks) trackCount = pl.tracks.length;
+                    } else {
+                        trackCount = (catItems || []).filter(it => it.type !== 'playlist').length;
+                    }
+                }
+
+                const sCard = document.createElement('div');
+                sCard.className = `backup-preset-card ${sceneState.active && sceneState.presetId === slot.id ? 'active-preset' : ''}`;
+                sCard.style.padding = '8px 10px';
+                sCard.innerHTML = `
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div>
+                            <span class="preset-slot-num" style="display:inline-flex; width:16px; height:16px; font-size:9px; vertical-align:middle; margin-right:4px;">${slot.id}</span>
+                            <span style="font-weight: 600; color: #f1f5f9; font-size: 12px;">${slot.name ? escapeHtml(slot.name) : '<i style="color:#52525b;">Пустой слот</i>'}</span>
+                            ${slot.name ? `<span style="font-size:9px; color:#94a3b8; margin-left:4px;">(${trackCount} TRK)</span>` : ''}
+                        </div>
+                        <div style="display: flex; gap: 4px;">
+                            ${slot.name ? `<button class="action-btn" onclick="startScenePreset(${slot.id}); closeBackupPresetsModal();" style="padding: 2px 7px; font-size: 10px; background: #f59e0b; color: #000; font-weight: 700;">▶ Старт</button>` : ''}
+                            <button class="action-btn" onclick="editPresetSlot(${slot.id})" style="padding: 2px 7px; font-size: 10px; background: #272736;">✎</button>
+                        </div>
+                    </div>
+                    <div style="font-size: 9px; color: #64748b; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                        📁 ${slot.folder ? escapeHtml(slot.folder) : 'Папка не выбрана'}
+                    </div>
+                `;
+                sceneGrid.appendChild(sCard);
+            });
+            container.appendChild(sceneGrid);
+
+            // 2. Custom Deck Mix Presets
+            const deckHeader = document.createElement('div');
+            deckHeader.style.cssText = 'font-weight: 700; color: #38bdf8; font-size: 12px; margin-top: 4px; display: flex; align-items: center; justify-content: space-between;';
+            deckHeader.innerHTML = `<span>🎛 Сохранённые сетапы 4 дек (${customKeys.length})</span>`;
+            container.appendChild(deckHeader);
+
+            if (customKeys.length === 0) {
+                const emptyCard = document.createElement('div');
+                emptyCard.style.cssText = 'padding: 14px; text-align: center; color: #71717a; background: #13141a; border-radius: 6px; border: 1px dashed #282838; font-size: 11px;';
+                emptyCard.innerHTML = `Сетапов дек пока нет. Назначьте папки на деки 1–4 и нажмите «+ Сохранить текущий микс».`;
+                container.appendChild(emptyCard);
+                return;
+            }
+
+            customKeys.forEach(pName => {
+                const p = customPresets[pName];
+                const card = document.createElement('div');
+                const isActive = activeDeckPresetName === pName;
+                card.className = `backup-preset-card ${isActive ? 'active-preset' : ''}`;
+
+                let gridHtml = '';
+                ALL_DECKS.forEach(d => {
+                    const dData = p.decks?.[d] || {};
+                    const folders = (p.deck_folders?.[d] || []).join(', ') || 'нет';
+                    const trkName = dData.track?.title ? `🎵 ${dData.track.title}` : '—';
+                    const volPct = Math.round((dData.volume ?? 0.8) * 100);
+                    gridHtml += `
+                        <div class="preset-deck-cell cell-${d}">
+                            <div class="preset-deck-cell-label">Дека ${d} (${volPct}%)</div>
+                            <div class="preset-deck-cell-track" title="${escapeHtml(trkName)}">${escapeHtml(trkName)}</div>
+                            <div class="preset-deck-cell-folders" title="Папки: ${escapeHtml(folders)}">📁 ${escapeHtml(folders)}</div>
+                        </div>
+                    `;
+                });
+
+                const dateStr = p.created_at ? new Date(p.created_at).toLocaleDateString() : '';
+
+                card.innerHTML = `
+                    <div class="preset-card-head">
+                        <div>
+                            <span class="preset-card-name">${escapeHtml(pName)}</span>
+                            ${isActive ? '<span style="margin-left: 8px; font-size: 9px; background: #f59e0b; color: #000; font-weight: 800; padding: 1px 5px; border-radius: 3px;">АКТИВЕН</span>' : ''}
+                            <span class="preset-card-date" style="margin-left: 8px;">${dateStr}</span>
+                        </div>
+                        <div style="display: flex; gap: 6px;">
+                            <button class="action-btn" onclick="applyDeckPreset('${escapeHtml(pName)}')" style="font-size: 11px; padding: 3px 8px; background: #0284c7; font-weight: 700;" title="Загрузить этот сетап в 4 деки">
+                                ⚡ Загрузить
+                            </button>
+                            <button class="action-btn" onclick="saveCurrentMixAsPreset('${escapeHtml(pName)}')" style="font-size: 11px; padding: 3px 6px; background: #334155;" title="Перезаписать текущим состоянием">
+                                💾 Обновить
+                            </button>
+                            <button class="action-btn" onclick="deleteDeckPresetAction('${escapeHtml(pName)}')" style="font-size: 11px; padding: 3px 6px; background: #7f1d1d; color: #fca5a5;" title="Удалить этот сетап">
+                                🗑
+                            </button>
+                        </div>
+                    </div>
+                    <div class="preset-decks-grid">${gridHtml}</div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // ================= Tab 3: Structure Tree Viewer =================
+        function handleStructureSearch(val) {
+            renderStructureTree(val.trim().toLowerCase());
+        }
+
+        async function renderStructureTree(filterText = '') {
+            const treeEl = document.getElementById('structureTreeViewer');
+            if (!treeEl) return;
+
+            if (!cachedStructureManifest) {
+                treeEl.innerHTML = `<div style="color:#64748b; padding:10px;">Загрузка структуры...</div>`;
+                try {
+                    const res = await fetch('/api/backup/export');
+                    cachedStructureManifest = await res.json();
+                } catch (e) {
+                    treeEl.innerHTML = `<div style="color:#ef4444; padding:10px;">Ошибка загрузки структуры: ${e.message}</div>`;
+                    return;
+                }
+            }
+
+            const struct = cachedStructureManifest.library_structure || [];
+            treeEl.innerHTML = '';
+
+            let matchedCategories = 0;
+
+            struct.forEach(cat => {
+                const catMatches = !filterText || cat.category.toLowerCase().includes(filterText);
+                let plMatchesList = [];
+
+                (cat.playlists || []).forEach(pl => {
+                    const plMatches = !filterText || pl.name.toLowerCase().includes(filterText);
+                    const filteredTracks = (pl.tracks || []).filter(t => !filterText || plMatches || t.title.toLowerCase().includes(filterText) || t.file.toLowerCase().includes(filterText));
+                    if (plMatches || filteredTracks.length > 0) {
+                        plMatchesList.push({ pl: pl, tracks: filteredTracks });
+                    }
+                });
+
+                const looseFiltered = (cat.tracks || []).filter(t => !filterText || catMatches || t.title.toLowerCase().includes(filterText) || t.file.toLowerCase().includes(filterText));
+
+                if (catMatches || plMatchesList.length > 0 || looseFiltered.length > 0) {
+                    matchedCategories++;
+                    const catBlock = document.createElement('div');
+                    catBlock.className = 'tree-cat-block';
+
+                    const totalInCat = (cat.playlists || []).reduce((acc, p) => acc + (p.tracks?.length || 0), 0) + (cat.tracks?.length || 0);
+
+                    let plsHtml = '';
+                    plMatchesList.forEach(item => {
+                        let plTrkHtml = '';
+                        item.tracks.forEach(t => {
+                            const dur = t.duration ? formatTime(t.duration) : '';
+                            plTrkHtml += `
+                                <div class="tree-track-row">
+                                    <span>🎵 ${escapeHtml(t.title)}</span>
+                                    <span class="tree-track-dur">${dur}</span>
+                                </div>
+                            `;
+                        });
+                        plsHtml += `
+                            <div class="tree-pl-block">
+                                <div class="tree-pl-header">
+                                    <span>📂 [PL]: ${escapeHtml(item.pl.name)} (${item.pl.tracks?.length || 0})</span>
+                                </div>
+                                <div>${plTrkHtml}</div>
+                            </div>
+                        `;
+                    });
+
+                    let looseHtml = '';
+                    looseFiltered.forEach(t => {
+                        const dur = t.duration ? formatTime(t.duration) : '';
+                        looseHtml += `
+                            <div class="tree-track-row" style="margin-left: 14px;">
+                                <span>🎵 ${escapeHtml(t.title)}</span>
+                                <span class="tree-track-dur">${dur}</span>
+                            </div>
+                        `;
+                    });
+
+                    catBlock.innerHTML = `
+                        <div class="tree-cat-header">
+                            <span>📁 ${escapeHtml(cat.category)}</span>
+                            <span style="font-size: 10px; color: #94a3b8; font-weight: normal;">${totalInCat} треков</span>
+                        </div>
+                        <div>${plsHtml}${looseHtml}</div>
+                    `;
+                    treeEl.appendChild(catBlock);
+                }
+            });
+
+            if (matchedCategories === 0) {
+                treeEl.innerHTML = `<div style="color: #64748b; padding: 14px; text-align: center;">Ничего не найдено по запросу «${escapeHtml(filterText)}»</div>`;
             }
         }
 

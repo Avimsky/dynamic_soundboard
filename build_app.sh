@@ -4,7 +4,7 @@ set -e
 APP_NAME="Dynamic Soundboard"
 VERSION=$(grep 'APP_VERSION = ' server.py | head -n 1 | cut -d '"' -f 2)
 if [ -z "$VERSION" ]; then
-    VERSION="1.1.1"
+    VERSION="1.2.0"
 fi
 
 echo "🔨 Сборка $APP_NAME v$VERSION (standalone app без DMG)..."
@@ -14,14 +14,18 @@ killall "$APP_NAME" 2>/dev/null || true
 rm -rf build "Dynamic Soundboard.spec"
 
 # 2. Поиск PyInstaller
-PYINSTALLER_BIN="/opt/homebrew/bin/pyinstaller"
-if ! command -v "$PYINSTALLER_BIN" &> /dev/null; then
-    if command -v pyinstaller &> /dev/null; then
-        PYINSTALLER_BIN="pyinstaller"
-    else
-        echo "❌ Ошибка: pyinstaller не найден!" >&2
-        exit 1
-    fi
+PYINSTALLER_BIN=""
+if command -v pyinstaller &> /dev/null; then
+    PYINSTALLER_BIN="pyinstaller"
+elif [ -x "/opt/homebrew/bin/pyinstaller" ]; then
+    PYINSTALLER_BIN="/opt/homebrew/bin/pyinstaller"
+elif [ -x "/usr/local/bin/pyinstaller" ]; then
+    PYINSTALLER_BIN="/usr/local/bin/pyinstaller"
+elif python3 -m PyInstaller --version &> /dev/null; then
+    PYINSTALLER_BIN="python3 -m PyInstaller"
+else
+    echo "❌ Ошибка: pyinstaller не найден! Установите: pip install pyinstaller" >&2
+    exit 1
 fi
 
 # 3. Компиляция standalone бандла

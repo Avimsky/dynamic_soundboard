@@ -35,7 +35,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "1.1.1"
+APP_VERSION = "1.2.0"
 __version__ = APP_VERSION
 PORT = 8000
 
@@ -86,6 +86,8 @@ if os.path.exists(local_lib) and os.path.abspath(local_lib) != os.path.abspath(L
 # Расположение конфигурации строго в DATA_DIR по спецификации AGENTS.md
 CONFIG_FILE = os.path.join(DATA_DIR, "config.json")
 BACKUP_CONFIG_FILE = os.path.join(DATA_DIR, "config.backup.json")
+BACKUPS_DIR = os.path.join(DATA_DIR, "backups")
+os.makedirs(BACKUPS_DIR, exist_ok=True)
 OLD_CONFIG_FILE = os.path.join(LIBRARY_DIR, "config.json")
 if not os.path.exists(CONFIG_FILE) and os.path.exists(OLD_CONFIG_FILE):
     try:
@@ -1445,10 +1447,543 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
                 "message": err_msg
             })
 
+def is_spotify_url(url):
+    if not url:
+        return False
+    u = url.strip().lower()
+    return ("open.spotify.com" in u) or ("spotify.link" in u) or u.startswith("spotify:")
+
+def get_spotify_embed_data(url):
+    raw_url = url.strip()
+    m_uri = re.match(r'spotify:(track|album|playlist|artist|episode):([a-zA-Z0-9]+)', raw_url, re.I)
+    if m_uri:
+        entity_type = m_uri.group(1).lower()
+        entity_id = m_uri.group(2)
+    else:
+        if 'spotify.link/' in raw_url:
+            try:
+                req = urllib.request.Request(raw_url, headers={'User-Agent': 'Mozilla/5.0'})
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    raw_url = resp.geturl()
+            except Exception:
+                pass
+        raw_url = re.sub(r'/intl-[a-zA-Z-]+/', '/', raw_url)
+        raw_url = raw_url.split('?')[0].rstrip('/')
+        m = re.search(r'open\.spotify\.com/(track|album|playlist|artist|episode)/([a-zA-Z0-9]+)', raw_url)
+        if not m:
+            raise RuntimeError("Не удалось распознать ссылку Spotify. Поддерживаются треки, альбомы, плейлисты и страницы артистов.")
+        entity_type = m.group(1).lower()
+        entity_id = m.group(2)
+
+    embed_url = f"https://open.spotify.com/embed/{entity_type}/{entity_id}"
+    req = urllib.request.Request(embed_url, headers={
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9,ru;q=0.8'
+    })
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        html = resp.read().decode('utf-8')
+
+    m_json = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html)
+    if not m_json:
+        raise RuntimeError("Не удалось извлечь данные Spotify из ответа сервиса.")
+
+    data = json.loads(m_json.group(1))
+    page_props = data.get('props', {}).get('pageProps', {})
+    if page_props.get('status') == 404:
+        raise RuntimeError("Материал не найден в каталоге Spotify (404).")
+
+    entity = page_props.get('state', {}).get('data', {}).get('entity')
+    if not entity:
+        raise RuntimeError("Метаданные Spotify недоступны или трек/плейлист скрыт.")
+
+    return entity_type, entity_id, entity
+
+def get_spotify_image_url(entity):
+    imgs = (entity.get('visualIdentity') or {}).get('image') or (entity.get('coverArt') or {}).get('sources') or []
+    if not imgs:
+        return None
+    best = max(imgs, key=lambda x: x.get('maxWidth', 0) or x.get('width', 0) or 0)
+    return best.get('url')
+
+def download_single_spotify_track(task_id, ytdlp_bin, ffmpeg_bin, title, artist, album, year, duration_ms, cover_url, dest_dir, item_curr=1, item_total=1):
+    with tasks_lock:
+        if DOWNLOAD_TASKS.get(task_id, {}).get("status") == "cancelled":
+            return False, f"{artist} - {title}", "cancelled"
+
+    track_display = f"{artist} - {title}"
+    with tasks_lock:
+        t = DOWNLOAD_TASKS.get(task_id)
+        if t:
+            t["title"] = track_display
+            if item_total > 1:
+                t["item_curr"] = item_curr
+                t["item_total"] = item_total
+                t["message"] = f"Трек {item_curr}/{item_total}: поиск {track_display}..."
+            else:
+                t["message"] = f"Поиск на YouTube: {track_display}..."
+
+    # 1. Поиск кандидатов на YouTube через yt-dlp
+    q_artist = re.sub(r'[/\\"\']', ' ', artist).strip()
+    q_title = re.sub(r'[/\\"\']', ' ', title).strip()
+    search_query = f"{q_artist} - {q_title}"
+
+    search_cmd = [
+        ytdlp_bin,
+        "--dump-json",
+        "--flat-playlist",
+        "--socket-timeout", "10",
+        "--default-search", "ytsearch5",
+        f"ytsearch5:{search_query}"
+    ]
+    if ffmpeg_bin:
+        search_cmd.extend(["--ffmpeg-location", os.path.dirname(ffmpeg_bin)])
+
+    candidates = []
+    try:
+        res = subprocess.run(search_cmd, capture_output=True, text=True, timeout=20, **SUBPROCESS_KWARGS)
+        for line in res.stdout.strip().split('\n'):
+            if line:
+                try:
+                    candidates.append(json.loads(line))
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
+    if not candidates:
+        main_artist = q_artist.split(',')[0].strip()
+        fallback_q = f"{main_artist} {q_title} audio"
+        search_cmd[-1] = f"ytsearch5:{fallback_q}"
+        try:
+            res = subprocess.run(search_cmd, capture_output=True, text=True, timeout=20, **SUBPROCESS_KWARGS)
+            for line in res.stdout.strip().split('\n'):
+                if line:
+                    try:
+                        candidates.append(json.loads(line))
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+
+    if not candidates:
+        return False, track_display, "not_found"
+
+    target_dur = (duration_ms / 1000.0) if duration_ms else 0
+    def candidate_score(c):
+        dur = c.get('duration') or 0
+        diff = abs(dur - target_dur) if target_dur > 0 else 0
+        t_low = (c.get('title') or '').lower()
+        penalty = 0
+        if any(w in t_low for w in ['hour', '10 hours', 'loop', 'extended', 'full album']):
+            penalty += 200
+        if 'live' in t_low and 'live' not in title.lower():
+            penalty += 20
+        return diff + penalty
+
+    candidates.sort(key=candidate_score)
+    best = candidates[0]
+    video_id = best.get('id')
+    if not video_id:
+        return False, track_display, "no_video_id"
+
+    video_url = f"https://www.youtube.com/watch?v={video_id}"
+
+    # 2. Загрузка аудиопотока
+    temp_uid = uuid.uuid4().hex[:6]
+    temp_out_tmpl = os.path.join(DATA_DIR, f".temp_sp_{temp_uid}.%(ext)s")
+    dl_cmd = [
+        ytdlp_bin,
+        video_url,
+        "--newline",
+        "--no-playlist",
+        "--socket-timeout", "15",
+        "-x", "--audio-format", "mp3", "--audio-quality", "0",
+    ]
+    if ffmpeg_bin:
+        dl_cmd.extend(["--ffmpeg-location", os.path.dirname(ffmpeg_bin)])
+    dl_cmd.extend(["-o", temp_out_tmpl])
+
+    popen_kwargs = dict(SUBPROCESS_KWARGS)
+    if sys.platform != "win32":
+        popen_kwargs["start_new_session"] = True
+
+    proc = None
+    try:
+        proc = subprocess.Popen(
+            dl_cmd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            **popen_kwargs
+        )
+        with tasks_lock:
+            DOWNLOAD_PROCESSES[task_id] = proc
+
+        for raw_line in proc.stdout:
+            line = raw_line.strip()
+            if not line:
+                continue
+            with tasks_lock:
+                if DOWNLOAD_TASKS.get(task_id, {}).get("status") == "cancelled":
+                    kill_process_tree(proc)
+                    return False, track_display, "cancelled"
+            pct_match = re.search(r"\[download\]\s+([\d\.]+)%", line)
+            if pct_match:
+                raw_pct = float(pct_match.group(1))
+                speed_m = re.search(r"at\s+([\d\.]+[A-Za-z/]+)", line)
+                eta_m = re.search(r"ETA\s+([\d:]+)", line)
+                with tasks_lock:
+                    t = DOWNLOAD_TASKS.get(task_id)
+                    if t and t.get("status") != "cancelled":
+                        if speed_m:
+                            t["speed"] = speed_m.group(1)
+                        if eta_m:
+                            t["eta"] = eta_m.group(1)
+                        t["track_percent"] = min(100, round(raw_pct))
+                        if item_total > 1:
+                            overall = min(99, round(((item_curr - 1) + (raw_pct / 100.0)) / item_total * 100))
+                            t["percent"] = overall
+                            sp_str = f" • {t['speed']}" if t.get("speed") else ""
+                            t["message"] = f"Трек {item_curr}/{item_total} ({round(raw_pct)}%){sp_str}"
+                        else:
+                            t["percent"] = min(99, round(raw_pct))
+                            sp_str = f" • {t['speed']}" if t.get("speed") else ""
+                            t["message"] = f"Загрузка ({round(raw_pct)}%){sp_str}"
+        proc.wait()
+    finally:
+        with tasks_lock:
+            DOWNLOAD_PROCESSES.pop(task_id, None)
+
+    with tasks_lock:
+        if DOWNLOAD_TASKS.get(task_id, {}).get("status") == "cancelled":
+            return False, track_display, "cancelled"
+
+    temp_audio = None
+    for f in os.listdir(DATA_DIR):
+        if f.startswith(f".temp_sp_{temp_uid}") and not f.endswith(".jpg") and not f.endswith(".part"):
+            temp_audio = os.path.join(DATA_DIR, f)
+            break
+
+    if not temp_audio or not os.path.exists(temp_audio):
+        return False, track_display, "download_failed"
+
+    # 3. Скачивание оригинальной обложки Spotify
+    temp_cover = None
+    if cover_url:
+        temp_cover = os.path.join(DATA_DIR, f".temp_cov_{temp_uid}.jpg")
+        try:
+            with urllib.request.urlopen(urllib.request.Request(cover_url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=10) as c_resp:
+                with open(temp_cover, 'wb') as cf:
+                    cf.write(c_resp.read())
+        except Exception:
+            temp_cover = None
+
+    # 4. Встраивание метаданных и обложки через FFmpeg
+    clean_name = sanitize_filename(f"{artist} - {title}")
+    if len(clean_name) > 180:
+        clean_name = clean_name[:180].strip()
+    clean_fname = clean_name + ".mp3"
+    final_path = os.path.join(dest_dir, clean_fname)
+
+    if ffmpeg_bin:
+        ff_cmd = [ffmpeg_bin, "-y", "-i", temp_audio]
+        if temp_cover and os.path.exists(temp_cover):
+            ff_cmd.extend([
+                "-i", temp_cover,
+                "-map", "0:a", "-map", "1:v",
+                "-c:v", "mjpeg",
+                "-metadata:s:v", "title=Album cover",
+                "-metadata:s:v", "comment=Cover (front)"
+            ])
+        else:
+            ff_cmd.extend(["-map", "0:a"])
+
+        if temp_audio.lower().endswith(".mp3"):
+            ff_cmd.extend(["-c:a", "copy"])
+        else:
+            ff_cmd.extend(["-c:a", "libmp3lame", "-b:a", "320k"])
+
+        ff_cmd.extend([
+            "-id3v2_version", "3",
+            "-metadata", f"title={title}",
+            "-metadata", f"artist={artist}"
+        ])
+        if album:
+            ff_cmd.extend(["-metadata", f"album={album}"])
+        if year:
+            ff_cmd.extend(["-metadata", f"date={year}"])
+        ff_cmd.append(final_path)
+
+        res = subprocess.run(ff_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **SUBPROCESS_KWARGS)
+        if res.returncode != 0 or not os.path.exists(final_path):
+            shutil.move(temp_audio, final_path)
+    else:
+        shutil.move(temp_audio, final_path)
+
+    # 5. Очистка временных файлов
+    if temp_audio and os.path.exists(temp_audio):
+        try: os.remove(temp_audio)
+        except Exception: pass
+    if temp_cover and os.path.exists(temp_cover):
+        try: os.remove(temp_cover)
+        except Exception: pass
+    for f in os.listdir(DATA_DIR):
+        if f.startswith(f".temp_sp_{temp_uid}"):
+            try: os.remove(os.path.join(DATA_DIR, f))
+            except Exception: pass
+
+    return True, track_display, "ok"
+
+def execute_spotify_download_task(task_id, url, target_folder, browser, mode="single"):
+    binary = find_ytdlp()
+    if not binary:
+        with tasks_lock:
+            DOWNLOAD_TASKS[task_id].update({
+                "status": "error",
+                "message": "yt-dlp не найден! Нажмите 'Установить софт'."
+            })
+        return
+
+    ffmpeg_bin = find_ffmpeg()
+
+    target_clean = (target_folder or '').strip().lstrip('/\\')
+    dest_folder = os.path.abspath(os.path.join(LIBRARY_DIR, target_clean)) if target_clean else os.path.join(LIBRARY_DIR, "_INCOMING")
+    if not is_safe_library_path(dest_folder):
+        dest_folder = os.path.join(LIBRARY_DIR, "_INCOMING")
+    os.makedirs(dest_folder, exist_ok=True)
+
+    with tasks_lock:
+        DOWNLOAD_TASKS[task_id].update({
+            "status": "downloading",
+            "message": "Подключение к каталогу Spotify...",
+            "percent": 0
+        })
+
+    try:
+        entity_type, entity_id, entity = get_spotify_embed_data(url)
+        default_cover = get_spotify_image_url(entity)
+
+        # 1. Одиночный трек или подкаст-эпизод
+        if entity_type in ("track", "episode"):
+            title = entity.get('title') or entity.get('name') or f"Track_{entity_id}"
+            artists_list = [a.get('name', '') for a in entity.get('artists', []) if a.get('name')]
+            artists = ', '.join(artists_list) or entity.get('subtitle') or 'Unknown Artist'
+            duration_ms = entity.get('duration') or 0
+            rel_date = (entity.get('releaseDate') or {}).get('isoString', '')
+            year = rel_date[:4] if len(rel_date) >= 4 else ""
+
+            ok, name, reason = download_single_spotify_track(
+                task_id, binary, ffmpeg_bin,
+                title=title, artist=artists, album="", year=year,
+                duration_ms=duration_ms, cover_url=default_cover,
+                dest_dir=dest_folder, item_curr=1, item_total=1
+            )
+            if not ok:
+                if reason != "cancelled":
+                    with tasks_lock:
+                        DOWNLOAD_TASKS[task_id].update({
+                            "status": "error",
+                            "message": f"Не удалось скачать трек Spotify: {reason}"
+                        })
+                return
+
+            with tasks_lock:
+                DOWNLOAD_TASKS[task_id].update({
+                    "status": "finished",
+                    "percent": 100,
+                    "track_percent": 100,
+                    "speed": "",
+                    "eta": "",
+                    "message": f"Готово! {name}"
+                })
+            return
+
+        # 2. Альбом
+        if entity_type == "album":
+            alb_title = entity.get('name') or entity.get('title') or f"Album_{entity_id}"
+            alb_artist = (entity.get('subtitle') or '').replace('\xa0', ' ').strip()
+            if not alb_artist and entity.get('artists'):
+                alb_artist = ', '.join(a.get('name', '') for a in entity.get('artists', []) if a.get('name'))
+            alb_artist = alb_artist or 'Unknown Artist'
+            rel_date = (entity.get('releaseDate') or {}).get('isoString', '')
+            year = rel_date[:4] if len(rel_date) >= 4 else ""
+
+            folder_name = sanitize_filename(f"{alb_artist} - {alb_title}")
+            album_dest_dir = os.path.join(dest_folder, folder_name)
+            os.makedirs(album_dest_dir, exist_ok=True)
+
+            raw_tracks = entity.get('trackList', [])
+            if not raw_tracks:
+                raise RuntimeError("В альбоме Spotify не найдено треков для загрузки")
+
+            total = len(raw_tracks)
+            with tasks_lock:
+                DOWNLOAD_TASKS[task_id].update({
+                    "title": f"{alb_artist} — {alb_title}",
+                    "item_total": total,
+                    "item_curr": 1
+                })
+
+            downloaded_count = 0
+            for idx, trk in enumerate(raw_tracks, 1):
+                with tasks_lock:
+                    if DOWNLOAD_TASKS.get(task_id, {}).get("status") == "cancelled":
+                        return
+
+                t_title = trk.get('title') or f"Track {idx}"
+                t_sub = (trk.get('subtitle') or '').replace('\xa0', ' ').strip()
+                t_artist = t_sub if t_sub else alb_artist
+                t_dur = trk.get('duration') or 0
+
+                ok, trk_name, _ = download_single_spotify_track(
+                    task_id, binary, ffmpeg_bin,
+                    title=t_title, artist=t_artist, album=alb_title, year=year,
+                    duration_ms=t_dur, cover_url=default_cover,
+                    dest_dir=album_dest_dir, item_curr=idx, item_total=total
+                )
+                if ok:
+                    downloaded_count += 1
+
+            if downloaded_count == 0:
+                raise RuntimeError("Не удалось загрузить треки альбома из источника")
+
+            with tasks_lock:
+                DOWNLOAD_TASKS[task_id].update({
+                    "status": "finished",
+                    "percent": 100,
+                    "track_percent": 100,
+                    "speed": "",
+                    "eta": "",
+                    "message": f"Альбом Spotify загружен ({downloaded_count}/{total} треков)! Папка: {folder_name}"
+                })
+            return
+
+        # 3. Плейлист
+        if entity_type == "playlist":
+            pl_title = entity.get('title') or entity.get('name') or f"Playlist_{entity_id}"
+            folder_name = sanitize_filename(pl_title)
+            pl_dest_dir = os.path.join(dest_folder, folder_name)
+            os.makedirs(pl_dest_dir, exist_ok=True)
+
+            raw_tracks = entity.get('trackList', [])
+            if not raw_tracks:
+                raise RuntimeError("В плейлисте Spotify не найдено треков для загрузки")
+
+            total = len(raw_tracks)
+            with tasks_lock:
+                DOWNLOAD_TASKS[task_id].update({
+                    "title": pl_title,
+                    "item_total": total,
+                    "item_curr": 1
+                })
+
+            downloaded_count = 0
+            for idx, trk in enumerate(raw_tracks, 1):
+                with tasks_lock:
+                    if DOWNLOAD_TASKS.get(task_id, {}).get("status") == "cancelled":
+                        return
+
+                t_title = trk.get('title') or f"Track {idx}"
+                t_sub = (trk.get('subtitle') or '').replace('\xa0', ' ').strip()
+                t_artist = t_sub if t_sub else 'Unknown Artist'
+                t_dur = trk.get('duration') or 0
+
+                ok, trk_name, _ = download_single_spotify_track(
+                    task_id, binary, ffmpeg_bin,
+                    title=t_title, artist=t_artist, album=pl_title, year="",
+                    duration_ms=t_dur, cover_url=default_cover,
+                    dest_dir=pl_dest_dir, item_curr=idx, item_total=total
+                )
+                if ok:
+                    downloaded_count += 1
+
+            if downloaded_count == 0:
+                raise RuntimeError("Не удалось загрузить треки плейлиста из источника")
+
+            with tasks_lock:
+                DOWNLOAD_TASKS[task_id].update({
+                    "status": "finished",
+                    "percent": 100,
+                    "track_percent": 100,
+                    "speed": "",
+                    "eta": "",
+                    "message": f"Плейлист Spotify загружен ({downloaded_count}/{total} треков)! Папка: {folder_name}"
+                })
+            return
+
+        # 4. Страница артиста (популярные треки)
+        if entity_type == "artist":
+            art_name = entity.get('name') or entity.get('title') or f"Artist_{entity_id}"
+            folder_name = sanitize_filename(f"{art_name} - Top Tracks")
+            art_dest_dir = os.path.join(dest_folder, folder_name)
+            os.makedirs(art_dest_dir, exist_ok=True)
+
+            raw_tracks = entity.get('trackList', [])
+            if not raw_tracks:
+                raise RuntimeError("У артиста Spotify не найдено треков для загрузки")
+
+            total = len(raw_tracks)
+            with tasks_lock:
+                DOWNLOAD_TASKS[task_id].update({
+                    "title": f"{art_name} — Популярное",
+                    "item_total": total,
+                    "item_curr": 1
+                })
+
+            downloaded_count = 0
+            for idx, trk in enumerate(raw_tracks, 1):
+                with tasks_lock:
+                    if DOWNLOAD_TASKS.get(task_id, {}).get("status") == "cancelled":
+                        return
+
+                t_title = trk.get('title') or f"Track {idx}"
+                t_sub = (trk.get('subtitle') or '').replace('\xa0', ' ').strip()
+                t_artist = t_sub if t_sub else art_name
+                t_dur = trk.get('duration') or 0
+
+                ok, trk_name, _ = download_single_spotify_track(
+                    task_id, binary, ffmpeg_bin,
+                    title=t_title, artist=t_artist, album="Top Tracks", year="",
+                    duration_ms=t_dur, cover_url=default_cover,
+                    dest_dir=art_dest_dir, item_curr=idx, item_total=total
+                )
+                if ok:
+                    downloaded_count += 1
+
+            if downloaded_count == 0:
+                raise RuntimeError("Не удалось загрузить треки артиста из источника")
+
+            with tasks_lock:
+                DOWNLOAD_TASKS[task_id].update({
+                    "status": "finished",
+                    "percent": 100,
+                    "track_percent": 100,
+                    "speed": "",
+                    "eta": "",
+                    "message": f"Треки артиста Spotify загружены ({downloaded_count}/{total} треков)! Папка: {folder_name}"
+                })
+            return
+
+        raise RuntimeError(f"Неподдерживаемый тип материала Spotify: {entity_type}")
+
+    except Exception as e:
+        err_msg = str(e)
+        with tasks_lock:
+            DOWNLOAD_TASKS[task_id].update({
+                "status": "error",
+                "message": f"Spotify: {err_msg}"
+            })
+
 def execute_download_task(task_id, url, target_folder, browser, mode="single"):
     is_yandex_url = ("music.yandex." in url) or ("yandex.ru/album/" in url) or ("yandex.ru/artist/" in url) or ("yandex.ru/track/" in url)
     if is_yandex_url:
         execute_yandex_download_task(task_id, url, target_folder, browser, mode)
+        return
+
+    if is_spotify_url(url):
+        execute_spotify_download_task(task_id, url, target_folder, browser, mode)
         return
 
     binary = find_ytdlp()
@@ -1738,13 +2273,30 @@ def load_config():
             "deck_folders": {"1": [], "2": [], "3": [], "4": []},
             "durations": {},
             "durations_mtime": {},
-            "favorites": []
+            "favorites": [],
+            "presets": {},
+            "scene_presets": [
+                {"id": 1, "name": "", "folder": ""},
+                {"id": 2, "name": "", "folder": ""},
+                {"id": 3, "name": "", "folder": ""},
+                {"id": 4, "name": "", "folder": ""},
+                {"id": 5, "name": "", "folder": ""},
+                {"id": 6, "name": "", "folder": ""},
+            ]
         }
 
         cfg = data if isinstance(data, dict) else default_cfg.copy()
         for k, v in default_cfg.items():
             if k not in cfg:
                 cfg[k] = v
+
+        if "scene_presets" not in cfg or not isinstance(cfg.get("scene_presets"), list) or len(cfg["scene_presets"]) < 6:
+            cur_presets = cfg.get("scene_presets", [])
+            if not isinstance(cur_presets, list):
+                cur_presets = []
+            while len(cur_presets) < 6:
+                cur_presets.append({"id": len(cur_presets) + 1, "name": "", "folder": ""})
+            cfg["scene_presets"] = cur_presets[:6]
 
         # Миграция старых буквенных дек A, B, C, D -> 1, 2, 3, 4
         deck_map = {"A": "1", "B": "2", "C": "3", "D": "4"}
@@ -1772,6 +2324,8 @@ def load_config():
                     cfg["favorites"] = fallback["favorites"]
                 if not any(cfg.get("deck_folders", {}).values()) and any(fallback.get("deck_folders", {}).values()):
                     cfg["deck_folders"] = fallback["deck_folders"]
+                if not cfg.get("presets") and fallback.get("presets"):
+                    cfg["presets"] = fallback["presets"]
                 if not cfg.get("order") and fallback.get("order"):
                     cfg["order"] = fallback["order"]
 
@@ -2127,6 +2681,182 @@ def get_library_data():
         "playback_state": state_copy
     }
 
+def generate_backup_manifest():
+    with config_lock:
+        cfg = load_config()
+    lib = get_library_data()
+    folders = lib.get("folders", {})
+
+    structure = []
+    total_tracks = 0
+    total_playlists = 0
+
+    for cat_name, items in sorted(folders.items()):
+        cat_obj = {
+            "category": cat_name,
+            "playlists": [],
+            "tracks": []
+        }
+        for item in items:
+            if item.get("type") == "playlist":
+                total_playlists += 1
+                pl_tracks = []
+                for t in item.get("tracks", []):
+                    total_tracks += 1
+                    pl_tracks.append({
+                        "title": t.get("title", ""),
+                        "file": t.get("file", ""),
+                        "duration": t.get("duration", 0),
+                        "folder": t.get("folder", "")
+                    })
+                cat_obj["playlists"].append({
+                    "name": item.get("title", item.get("playlist_name", "")),
+                    "folder": item.get("folder", ""),
+                    "track_count": len(pl_tracks),
+                    "tracks": pl_tracks
+                })
+            elif item.get("type") == "track":
+                total_tracks += 1
+                cat_obj["tracks"].append({
+                    "title": item.get("title", ""),
+                    "file": item.get("file", ""),
+                    "duration": item.get("duration", 0),
+                    "folder": item.get("folder", "")
+                })
+        structure.append(cat_obj)
+
+    presets = cfg.get("presets", {})
+    scene_presets = cfg.get("scene_presets", [])
+    favorites = cfg.get("favorites", [])
+
+    now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    return {
+        "app": "Dynamic Soundboard",
+        "version": APP_VERSION,
+        "exported_at": now_iso,
+        "summary": {
+            "categories_count": len(structure),
+            "playlists_count": total_playlists,
+            "tracks_count": total_tracks,
+            "presets_count": len(presets),
+            "scene_presets_count": len([s for s in scene_presets if isinstance(s, dict) and s.get("name")]),
+            "favorites_count": len(favorites)
+        },
+        "presets": presets,
+        "scene_presets": scene_presets,
+        "config": {
+            "deck_folders": cfg.get("deck_folders", {}),
+            "decks": cfg.get("decks", {}),
+            "favorites": favorites,
+            "order": cfg.get("order", {}),
+            "scene_presets": scene_presets
+        },
+        "library_structure": structure
+    }
+
+def list_backup_snapshots():
+    snapshots = []
+    if not os.path.exists(BACKUPS_DIR):
+        return snapshots
+    try:
+        for fname in sorted(os.listdir(BACKUPS_DIR), reverse=True):
+            if fname.endswith(".json") and not fname.startswith("."):
+                fpath = os.path.join(BACKUPS_DIR, fname)
+                if os.path.isfile(fpath):
+                    st = os.stat(fpath)
+                    snapshots.append({
+                        "filename": fname,
+                        "size": st.st_size,
+                        "mtime": st.st_mtime,
+                        "date": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.st_mtime))
+                    })
+    except Exception:
+        pass
+    return snapshots[:30]
+
+def create_backup_snapshot(label=None):
+    manifest = generate_backup_manifest()
+    ts_str = time.strftime("%Y%m%d_%H%M%S")
+    clean_label = re.sub(r'[^a-zA-Z0-9_\-\u0400-\u04FF]', '_', (label or "").strip())
+    suffix = f"_{clean_label}" if clean_label else ""
+    filename = f"snapshot_{ts_str}{suffix}.json"
+    filepath = os.path.join(BACKUPS_DIR, filename)
+    with open(filepath, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, ensure_ascii=False, indent=2)
+    return filename, manifest
+
+def restore_backup_data(payload, options=None):
+    if not isinstance(payload, dict):
+        raise ValueError("Некорректный формат данных бэкапа")
+
+    options = options or {}
+    restore_presets = options.get("presets", True)
+    restore_decks = options.get("decks", True)
+    restore_favs = options.get("favorites", True)
+    restore_order = options.get("order", True)
+
+    with config_lock:
+        cur_cfg = load_config()
+
+        try:
+            ts_str = time.strftime("%Y%m%d_%H%M%S")
+            prerestore_file = os.path.join(BACKUPS_DIR, f"pre_restore_{ts_str}.json")
+            with open(prerestore_file, "w", encoding="utf-8") as f:
+                json.dump(cur_cfg, f, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
+
+        restored_counts = {
+            "presets": 0,
+            "favorites": 0,
+            "deck_folders": 0,
+            "orders": 0
+        }
+
+        new_presets = payload.get("presets")
+        if not new_presets and isinstance(payload.get("config"), dict):
+            new_presets = payload["config"].get("presets")
+
+        if restore_presets and isinstance(new_presets, dict):
+            if "presets" not in cur_cfg or not isinstance(cur_cfg["presets"], dict):
+                cur_cfg["presets"] = {}
+            cur_cfg["presets"].update(new_presets)
+            restored_counts["presets"] = len(new_presets)
+
+        cfg_section = payload.get("config", {}) if isinstance(payload.get("config"), dict) else payload
+
+        new_scene_presets = payload.get("scene_presets") or cfg_section.get("scene_presets")
+        if restore_presets and isinstance(new_scene_presets, list):
+            cur_cfg["scene_presets"] = new_scene_presets
+            restored_counts["scene_presets"] = len(new_scene_presets)
+
+        if restore_decks:
+            if "deck_folders" in cfg_section and isinstance(cfg_section["deck_folders"], dict):
+                cur_cfg["deck_folders"] = cfg_section["deck_folders"]
+                restored_counts["deck_folders"] = len(cfg_section["deck_folders"])
+            if "decks" in cfg_section and isinstance(cfg_section["decks"], dict):
+                cur_cfg["decks"] = cfg_section["decks"]
+
+        if restore_favs and "favorites" in cfg_section and isinstance(cfg_section["favorites"], list):
+            existing_favs = cur_cfg.get("favorites", [])
+            seen = {norm_fav(f) for f in existing_favs}
+            for f in cfg_section["favorites"]:
+                nf = norm_fav(f)
+                if nf not in seen:
+                    existing_favs.append(f)
+                    seen.add(nf)
+            cur_cfg["favorites"] = existing_favs
+            restored_counts["favorites"] = len(cfg_section["favorites"])
+
+        if restore_order and "order" in cfg_section and isinstance(cfg_section["order"], dict):
+            if "order" not in cur_cfg or not isinstance(cur_cfg["order"], dict):
+                cur_cfg["order"] = {}
+            cur_cfg["order"].update(cfg_section["order"])
+            restored_counts["orders"] = len(cfg_section["order"])
+
+        save_config(cur_cfg)
+        return restored_counts, cur_cfg
+
 def open_folder_in_os(path):
     target = os.path.abspath(os.path.expanduser(path))
     os.makedirs(target, exist_ok=True)
@@ -2454,6 +3184,36 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             self.send_json(data)
             return
 
+        if clean_path in ("/api/backup/export", "/api/backup/download"):
+            backup_data = generate_backup_manifest()
+            query = urllib.parse.urlparse(self.path).query
+            params = urllib.parse.parse_qs(query)
+            if "download" in params or clean_path == "/api/backup/download":
+                date_str = time.strftime("%Y-%m-%d")
+                content = json.dumps(backup_data, ensure_ascii=False, indent=2).encode('utf-8')
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(content)))
+                self.send_header("Content-Disposition", f'attachment; filename="dynamic-soundboard-backup-{date_str}.json"')
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                try:
+                    self.wfile.write(content)
+                except Exception:
+                    pass
+                return
+            self.send_json(backup_data)
+            return
+
+        if clean_path == "/api/backups":
+            snapshots = list_backup_snapshots()
+            self.send_json({"snapshots": snapshots})
+            return
+
+        if clean_path == "/api/config":
+            self.send_json(load_config())
+            return
+
         return super().do_GET()
 
     def do_POST(self):
@@ -2754,6 +3514,95 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                         for f_key in [src_folder, norm(src_folder)]:
                             if f_key in cfg["order"] and isinstance(cfg["order"][f_key], list):
                                 cfg["order"][f_key] = [x for x in cfg["order"][f_key] if x != filename and norm(x) != norm(filename)]
+                        for f_key in [dst_folder, norm(dst_folder)]:
+                            if f_key in cfg["order"] and isinstance(cfg["order"][f_key], list):
+                                if not any(x == target_filename or norm(x) == norm(target_filename) for x in cfg["order"][f_key]):
+                                    cfg["order"][f_key].append(target_filename)
+
+                    save_config(cfg)
+
+                self.send_json({"status": "ok", "new_file": target_filename})
+                return
+            except Exception as e:
+                self.send_json({"status": "error", "message": str(e)}, 500)
+                return
+
+        if clean_path == "/api/copy_track":
+            try:
+                content_length = int(self.headers.get('Content-Length', 0))
+                body = self.rfile.read(content_length)
+                req = json.loads(body.decode('utf-8'))
+                src_folder = req.get('source_folder', '').strip().lstrip('/\\')
+                dst_folder = req.get('target_folder', '').strip().lstrip('/\\')
+                filename = req.get('file', '').strip()
+
+                if src_folder.startswith("library/"):
+                    src_folder = src_folder[8:]
+                if dst_folder.startswith("library/"):
+                    dst_folder = dst_folder[8:]
+
+                if not src_folder or not dst_folder or not filename:
+                    self.send_json({"status": "error", "message": "Missing parameters"}, 400)
+                    return
+
+                src_path = os.path.abspath(os.path.join(LIBRARY_DIR, src_folder, filename))
+                dst_dir = os.path.abspath(os.path.join(LIBRARY_DIR, dst_folder))
+                dst_path = os.path.join(dst_dir, filename)
+
+                if not is_safe_library_path(src_path) or not is_safe_library_path(dst_dir) or not is_safe_library_path(dst_path):
+                    self.send_json({"status": "error", "message": "Access denied"}, 403)
+                    return
+
+                os.makedirs(dst_dir, exist_ok=True)
+
+                actual_src = find_existing_file_variant(src_path)
+                if not actual_src or not os.path.exists(actual_src):
+                    self.send_json({"status": "error", "message": f"Файл не найден: {src_path}"}, 404)
+                    return
+                src_path = actual_src
+                filename = os.path.basename(actual_src)
+
+                target_filename = filename
+                dst_path = os.path.join(dst_dir, target_filename)
+                if os.path.exists(dst_path) and os.path.abspath(src_path) != os.path.abspath(dst_path):
+                    base_name, ext = os.path.splitext(filename)
+                    counter = 1
+                    while os.path.exists(dst_path):
+                        target_filename = f"{base_name} ({counter}){ext}"
+                        dst_path = os.path.join(dst_dir, target_filename)
+                        counter += 1
+
+                shutil.copy2(src_path, dst_path)
+
+                base_src, _ = os.path.splitext(src_path)
+                base_dst = os.path.join(dst_dir, os.path.splitext(target_filename)[0])
+                for ext in ['.jpg', '.jpeg', '.png', '.webp']:
+                    cov = find_existing_file_variant(base_src + ext)
+                    if cov and os.path.exists(cov):
+                        try:
+                            shutil.copy2(cov, base_dst + ext)
+                        except Exception:
+                            pass
+
+                with config_lock:
+                    cfg = load_config()
+                    durations = cfg.get("durations", {})
+                    durations_mtime = cfg.get("durations_mtime", {})
+                    old_key = f"/library/{src_folder}/{filename}"
+                    old_key_norm = f"/library/{norm(src_folder)}/{norm(filename)}"
+                    new_key = f"/library/{dst_folder}/{target_filename}"
+
+                    found_dur = durations.get(old_key) or durations.get(old_key_norm)
+                    if found_dur is not None:
+                        durations[new_key] = found_dur
+
+                    try:
+                        cur_mtime = round(os.path.getmtime(dst_path))
+                        durations_mtime[new_key] = cur_mtime
+                    except Exception:
+                        pass
+
+                    if "order" in cfg and isinstance(cfg["order"], dict):
                         for f_key in [dst_folder, norm(dst_folder)]:
                             if f_key in cfg["order"] and isinstance(cfg["order"][f_key], list):
                                 if not any(x == target_filename or norm(x) == norm(target_filename) for x in cfg["order"][f_key]):
@@ -3098,6 +3947,56 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 self.send_json({"status": "error", "message": str(e)}, 500)
                 return
 
+        if clean_path == "/api/backup/import":
+            try:
+                content_length = int(self.headers.get('Content-Length', 0))
+                body = self.rfile.read(content_length)
+                req_data = json.loads(body.decode('utf-8'))
+                payload = req_data.get("backup") if ("backup" in req_data and isinstance(req_data["backup"], dict)) else req_data
+                options = req_data.get("options") if isinstance(req_data, dict) else None
+                counts, updated_cfg = restore_backup_data(payload, options)
+                self.send_json({"status": "ok", "message": "Бэкап успешно восстановлен", "restored": counts, "config": updated_cfg})
+                return
+            except Exception as e:
+                self.send_json({"status": "error", "message": str(e)}, 500)
+                return
+
+        if clean_path == "/api/backup/create_snapshot":
+            try:
+                content_length = int(self.headers.get('Content-Length', 0))
+                req = {}
+                if content_length > 0:
+                    body = self.rfile.read(content_length)
+                    try:
+                        req = json.loads(body.decode('utf-8'))
+                    except Exception:
+                        req = {}
+                fname, manifest = create_backup_snapshot(req.get("label"))
+                self.send_json({"status": "ok", "filename": fname, "summary": manifest.get("summary")})
+                return
+            except Exception as e:
+                self.send_json({"status": "error", "message": str(e)}, 500)
+                return
+
+        if clean_path == "/api/backup/restore_snapshot":
+            try:
+                content_length = int(self.headers.get('Content-Length', 0))
+                body = self.rfile.read(content_length)
+                req = json.loads(body.decode('utf-8'))
+                filename = os.path.basename(req.get("filename", ""))
+                filepath = os.path.join(BACKUPS_DIR, filename)
+                if not os.path.isfile(filepath):
+                    self.send_json({"status": "error", "message": "Файл снимка не найден"}, 404)
+                    return
+                with open(filepath, "r", encoding="utf-8") as f:
+                    snapshot_data = json.load(f)
+                counts, updated_cfg = restore_backup_data(snapshot_data, req.get("options"))
+                self.send_json({"status": "ok", "restored": counts, "config": updated_cfg})
+                return
+            except Exception as e:
+                self.send_json({"status": "error", "message": str(e)}, 500)
+                return
+
         self.send_error(404, f"API endpoint not found: {clean_path}")
 
 ACTUAL_PORT = None
@@ -3235,7 +4134,24 @@ def run_server():
     threading.Thread(target=run_duration_scanner, daemon=True).start()
     server.serve_forever()
 
+def should_open_browser():
+    """Проверяет, нужно ли открывать браузер при запуске сервера."""
+    if any(arg in sys.argv for arg in ("--no-browser", "--headless", "-n")):
+        return False
+    if os.environ.get("DS_NO_BROWSER", "").strip().lower() in ("1", "true", "yes", "on") or \
+       os.environ.get("NO_BROWSER", "").strip().lower() in ("1", "true", "yes", "on"):
+        return False
+    try:
+        cfg = load_config()
+        if cfg.get("auto_open_browser") is False:
+            return False
+    except Exception:
+        pass
+    return True
+
 def open_browser():
+    if not should_open_browser():
+        return
     for _ in range(60):
         time.sleep(0.1)
         if ACTUAL_PORT:
@@ -3245,10 +4161,18 @@ def open_browser():
     webbrowser.open(f"http://127.0.0.1:{port}")
 
 if __name__ == "__main__":
+    if any(arg in sys.argv for arg in ("-h", "--help")):
+        print(f"Dynamic Soundboard v{APP_VERSION}")
+        print("Использование: python3 server.py [ПАРАМЕТРЫ]")
+        print("Параметры:")
+        print("  --no-browser, --headless, -n   Запустить сервер без автоматического открытия браузера")
+        print("  -h, --help                     Показать эту справку")
+        sys.exit(0)
     try:
         cleanup_orphaned_version_procs()
         cleanup_previous_instances()
-        threading.Thread(target=open_browser, daemon=True).start()
+        if should_open_browser():
+            threading.Thread(target=open_browser, daemon=True).start()
         run_server()
     except Exception as e:
         log_dir = os.path.expanduser("~/Music/DynamicSoundboard")
