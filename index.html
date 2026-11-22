@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Dynamic Soundboard v1.2.0</title>
+    <title>Dynamic Soundboard v1.2.1</title>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Cinzel:wght@600;700;800;900&family=Marcellus&display=swap');
 
@@ -4486,7 +4486,7 @@
                 <div class="master-card-header">
                     <span>⚙️</span>
                     <span>Инструменты</span>
-                    <span style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.2.0</span>
+                    <span style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.2.1</span>
                 </div>
                 <div class="master-field-group">
                     <span class="master-field-label">Действия</span>
@@ -4640,7 +4640,7 @@
     <div class="modal-overlay" id="guideModal" onclick="if(event.target === this) closeGuideModal()">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v1.2.0</span></h2>
+                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v1.2.1</span></h2>
                 <button class="modal-close-btn" onclick="closeGuideModal()">✕</button>
             </div>
             <div class="modal-body">
@@ -5489,6 +5489,11 @@
             initAudio();
             initSceneAudioElement();
 
+            if (sceneResumeTimer) {
+                clearTimeout(sceneResumeTimer);
+                sceneResumeTimer = null;
+            }
+
             const presets = (libraryData && libraryData.config && libraryData.config.scene_presets) || [];
             const slot = presets.find(s => s.id === presetId);
             if (!slot || !slot.name || !slot.folder) {
@@ -5589,6 +5594,11 @@
             initAudio();
             initSceneAudioElement();
 
+            if (sceneResumeTimer) {
+                clearTimeout(sceneResumeTimer);
+                sceneResumeTimer = null;
+            }
+
             if (!sceneState.active) {
                 decksSnapshot = {};
                 ALL_DECKS.forEach(k => {
@@ -5623,9 +5633,16 @@
             updateSceneVisuals();
         }
 
+        let sceneResumeTimer = null;
+
         function exitScenePreset(andResumeDecks = true) {
             if (!sceneState.active) return;
             initAudio();
+
+            if (sceneResumeTimer) {
+                clearTimeout(sceneResumeTimer);
+                sceneResumeTimer = null;
+            }
 
             const now = audioCtx.currentTime;
             if (sceneTrackGain) {
@@ -5637,27 +5654,43 @@
             const snap = decksSnapshot;
             decksSnapshot = null;
 
+            sceneState.active = false;
+            sceneState.presetId = null;
+            sceneState.currentTrack = null;
+            sceneState.tracks = [];
+            updateSceneVisuals();
+
             setTimeout(() => {
                 if (sceneAudioEl) {
                     sceneAudioEl.pause();
                 }
-                sceneState.active = false;
-                sceneState.presetId = null;
-                sceneState.currentTrack = null;
-                sceneState.tracks = [];
-                updateSceneVisuals();
             }, 1250);
 
-            if (andResumeDecks && snap) {
-                setTimeout(() => {
+            if (!andResumeDecks) {
+                // Восстанавливаем deckGain для всех дек по положению фейдеров, чтобы деки не оставались приглушенными
+                ALL_DECKS.forEach(k => {
+                    const d = decks[k];
+                    if (d && d.deckGain && audioCtx) {
+                        const fader = document.getElementById(`volFader_${k}`);
+                        const targetVol = d.isMuted ? 0 : (fader && Number.isFinite(parseFloat(fader.value)) ? parseFloat(fader.value) : (libraryData.config?.decks?.[k]?.volume ?? 0.8));
+                        const rNow = audioCtx.currentTime;
+                        d.deckGain.gain.cancelScheduledValues(rNow);
+                        d.deckGain.gain.setValueAtTime(targetVol, rNow);
+                    }
+                    updateDeckVisuals(k);
+                });
+            } else if (snap && Object.keys(snap).length > 0) {
+                sceneResumeTimer = setTimeout(() => {
+                    sceneResumeTimer = null;
                     const resumeNow = audioCtx.currentTime;
                     let resumedAny = false;
                     ALL_DECKS.forEach(k => {
+                        const d = decks[k];
+                        const fader = document.getElementById(`volFader_${k}`);
+                        const targetVol = d.isMuted ? 0 : (fader && Number.isFinite(parseFloat(fader.value)) ? parseFloat(fader.value) : (libraryData.config?.decks?.[k]?.volume ?? 0.8));
                         if (snap[k] && snap[k].wasPlaying) {
-                            const d = decks[k];
                             if (d && d.audio) {
-                                const targetVol = libraryData.config.decks[k]?.volume ?? 0.7;
-                                if (d.deckGain) {
+                                if (d.deckGain && audioCtx) {
                                     d.deckGain.gain.cancelScheduledValues(resumeNow);
                                     d.deckGain.gain.setValueAtTime(0.0001, resumeNow);
                                     d.deckGain.gain.linearRampToValueAtTime(targetVol, resumeNow + 1.5);
@@ -5667,12 +5700,43 @@
                                 }
                                 resumedAny = true;
                             }
+                        } else {
+                            if (d && d.deckGain && audioCtx) {
+                                d.deckGain.gain.cancelScheduledValues(resumeNow);
+                                d.deckGain.gain.setValueAtTime(targetVol, resumeNow);
+                            }
                         }
+                        updateDeckVisuals(k);
                     });
                     if (resumedAny) {
                         showToast('▶ Исходный микс дек возвращен', 2000);
                     }
+                    setTimeout(() => {
+                        ALL_DECKS.forEach(k => updateDeckVisuals(k));
+                    }, 1550);
                 }, 1300);
+            } else {
+                ALL_DECKS.forEach(k => {
+                    const d = decks[k];
+                    if (d && d.deckGain && audioCtx) {
+                        const fader = document.getElementById(`volFader_${k}`);
+                        const targetVol = d.isMuted ? 0 : (fader && Number.isFinite(parseFloat(fader.value)) ? parseFloat(fader.value) : (libraryData.config?.decks?.[k]?.volume ?? 0.8));
+                        const rNow = audioCtx.currentTime;
+                        d.deckGain.gain.cancelScheduledValues(rNow);
+                        d.deckGain.gain.setValueAtTime(targetVol, rNow);
+                    }
+                    updateDeckVisuals(k);
+                });
+            }
+        }
+
+        function stopScenePresetOnManualDeckStart() {
+            if (sceneResumeTimer) {
+                clearTimeout(sceneResumeTimer);
+                sceneResumeTimer = null;
+            }
+            if (typeof sceneState !== 'undefined' && sceneState && sceneState.active) {
+                exitScenePreset(false);
             }
         }
 
@@ -5699,6 +5763,8 @@
             }
 
             renderPresetSlots();
+            ALL_DECKS.forEach(d => updateDeckVisuals(d));
+            renderCards();
         }
 
         function togglePresetDropdown(e) {
@@ -6555,10 +6621,13 @@
                 }
             }
 
+            const fader = document.getElementById(`volFader_${deckKey}`);
+            const faderVal = fader ? parseFloat(fader.value) : 1;
+
             const isCueNow = Boolean(d.isPlaying && d.isCue);
             const isPlayingNow = Boolean(d.isPlaying && !d.isPaused && !d.isCue);
             const isPausedNow = Boolean(d.isPlaying && d.isPaused && !d.isCue);
-            const isMutedNow = Boolean(d.isMuted || (d.deckGain && d.deckGain.gain.value <= 0.001));
+            const isMutedNow = Boolean(d.isMuted || (Number.isFinite(faderVal) && faderVal <= 0.001));
 
             box.classList.toggle('cue-active', isCueNow);
             box.classList.toggle('is-playing', isPlayingNow);
@@ -7636,6 +7705,7 @@
             const d = decks[deckKey];
             if (d.folder === folder && d.file === filename && d.isPaused) {
                 if (autoPlay) {
+                    stopScenePresetOnManualDeckStart();
                     togglePauseDeck(deckKey);
                 } else {
                     rewindDeck(deckKey);
@@ -7644,6 +7714,9 @@
                     renderCards();
                 }
             } else {
+                if (autoPlay) {
+                    stopScenePresetOnManualDeckStart();
+                }
                 playInDeck(deckKey, folder, filename, autoPlay, 0, !autoPlay);
             }
         }
@@ -7739,6 +7812,10 @@
             initAudio();
             if (audioCtx.state === 'suspended') await audioCtx.resume();
 
+            if (autoPlay && !isCue) {
+                stopScenePresetOnManualDeckStart();
+            }
+
             const d = decks[deckKey];
             const now = audioCtx.currentTime;
 
@@ -7821,6 +7898,12 @@
             trackGain.connect(d.deckGain);
 
             if (autoPlay) {
+                if (d.deckGain && audioCtx) {
+                    const fader = document.getElementById(`volFader_${deckKey}`);
+                    const targetVol = d.isMuted ? 0 : (fader && Number.isFinite(parseFloat(fader.value)) ? parseFloat(fader.value) : (libraryData.config?.decks?.[deckKey]?.volume ?? 0.8));
+                    d.deckGain.gain.cancelScheduledValues(now);
+                    d.deckGain.gain.setValueAtTime(targetVol, now);
+                }
                 const rampDur = startTime > 0 ? 0.08 : FADE;
                 trackGain.gain.setValueAtTime(0.0001, now);
                 trackGain.gain.linearRampToValueAtTime(1.0, now + rampDur);
@@ -7939,11 +8022,19 @@
             const d = decks[deckKey];
             if (!d) return;
 
+            stopScenePresetOnManualDeckStart();
+
             if (d.isPlaying && d.audio) {
                 if (d.isPaused || d.isCue) {
                     d.isPaused = false;
                     d.isCue = false;
                     const now = audioCtx.currentTime;
+                    if (d.deckGain && audioCtx) {
+                        const fader = document.getElementById(`volFader_${deckKey}`);
+                        const targetVol = d.isMuted ? 0 : (fader && Number.isFinite(parseFloat(fader.value)) ? parseFloat(fader.value) : (libraryData.config?.decks?.[deckKey]?.volume ?? 0.8));
+                        d.deckGain.gain.cancelScheduledValues(now);
+                        d.deckGain.gain.setValueAtTime(targetVol, now);
+                    }
                     d.trackGain.gain.cancelScheduledValues(now);
                     d.trackGain.gain.setValueAtTime(0.0001, now);
                     d.trackGain.gain.linearRampToValueAtTime(1.0, now + 0.3);
@@ -7978,6 +8069,7 @@
                     navigator.mediaSession.playbackState = 'paused';
                 }
             } else {
+                stopScenePresetOnManualDeckStart();
                 // Launch/resume ALL decks on which tracks are placed
                 const decksWithTracks = ALL_DECKS.filter(deckKey => {
                     const d = decks[deckKey];
@@ -8008,6 +8100,7 @@
                 if (!d.isPaused) {
                     pauseDeck(deckKey);
                 } else {
+                    stopScenePresetOnManualDeckStart();
                     resumeDeck(deckKey);
                 }
                 renderCards();
@@ -8016,6 +8109,7 @@
 
             // If deck has a remembered track file:
             if (d.folder && d.file) {
+                stopScenePresetOnManualDeckStart();
                 playInDeck(deckKey, d.folder, d.file, true);
                 return;
             }
@@ -8025,6 +8119,7 @@
             let targetFolder = assignedFolders.length > 0 ? assignedFolders[0] : activeTab;
             const tracks = ((libraryData && libraryData.folders && libraryData.folders[targetFolder]) || []).filter(i => i.type !== 'playlist');
             if (tracks.length > 0) {
+                stopScenePresetOnManualDeckStart();
                 playInDeck(deckKey, targetFolder, tracks[0].file, true);
             }
         }
@@ -9382,8 +9477,15 @@
 
             // Плавный ввод целевой деки по кривой Equal Power и мгновенный сброс индикации CUE
             if (to.audio && to.isPaused) {
+                stopScenePresetOnManualDeckStart();
                 to.isPaused = false;
                 to.isCue = false;
+                if (to.deckGain && audioCtx) {
+                    const fader = document.getElementById(`volFader_${toDeckKey}`);
+                    const targetVol = to.isMuted ? 0 : (fader && Number.isFinite(parseFloat(fader.value)) ? parseFloat(fader.value) : (libraryData.config?.decks?.[toDeckKey]?.volume ?? 0.8));
+                    to.deckGain.gain.cancelScheduledValues(now);
+                    to.deckGain.gain.setValueAtTime(targetVol, now);
+                }
                 updateDeckVisuals(toDeckKey);
                 renderCards();
 
@@ -10567,6 +10669,11 @@
             initAudio();
             if (audioCtx.state === 'suspended') await audioCtx.resume();
 
+            // Если играла сцена-пресет, останавливаем её при переключении на пресет сетапа
+            if (typeof sceneState !== 'undefined' && sceneState && sceneState.active) {
+                exitScenePreset(false);
+            }
+
             activeDeckPresetName = name;
 
             if (p.deck_folders) {
@@ -10584,7 +10691,10 @@
                     }
                     if (cfg.track && cfg.track.folder && cfg.track.file) {
                         playInDeck(d, cfg.track.folder, cfg.track.file, false, 0, true);
+                    } else if (!cfg.track && decks[d] && decks[d].isPlaying) {
+                        stopDeck(d);
                     }
+                    updateDeckVisuals(d);
                 });
             }
 
