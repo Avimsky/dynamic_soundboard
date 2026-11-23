@@ -35,7 +35,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "1.2.1"
+APP_VERSION = "1.3.0"
 __version__ = APP_VERSION
 PORT = 8000
 
@@ -2478,7 +2478,7 @@ def get_embedded_cover(audio_path):
         pass
     return None, None
 
-def scan_audio_subfolder(sub_path, cat_name, playlist_name, durations, durations_mtime=None):
+def scan_audio_subfolder(sub_path, cat_name, playlist_name, durations, durations_mtime=None, genre=None, theme=None):
     audio_exts = {".mp3", ".wav", ".ogg", ".flac", ".m4a"}
     img_exts = {".jpg", ".jpeg", ".png", ".webp"}
     if durations_mtime is None:
@@ -2526,19 +2526,24 @@ def scan_audio_subfolder(sub_path, cat_name, playlist_name, durations, durations
                 full_clean = full_f_path.replace("\\", "/")
                 track_cover = f"/api/cover?path={urllib.parse.quote(full_clean)}"
 
-            tracks.append({
+            tr_item = {
                 "title": base,
                 "file": f,
                 "folder": f"{cat_name}/{playlist_name}",
                 "url": rel_url,
                 "cover": track_cover,
                 "duration": dur
-            })
+            }
+            if genre:
+                tr_item["genre"] = genre
+            if theme:
+                tr_item["theme"] = theme
+            tracks.append(tr_item)
 
     if not cover_url and tracks:
         cover_url = tracks[0]["cover"]
 
-    return {
+    pl_res = {
         "type": "playlist",
         "title": playlist_name,
         "folder": cat_name,
@@ -2546,12 +2551,129 @@ def scan_audio_subfolder(sub_path, cat_name, playlist_name, durations, durations
         "cover": cover_url or "",
         "track_count": len(tracks),
         "tracks": tracks
-    }, missing_tasks
+    }
+    if genre:
+        pl_res["genre"] = genre
+    if theme:
+        pl_res["theme"] = theme
+
+    return pl_res, missing_tasks
+
+def migrate_library_to_genres():
+    if not os.path.exists(LIBRARY_DIR):
+        return
+    with config_lock:
+        cfg = load_config()
+        if cfg.get("genre_hierarchy_v1"):
+            return
+
+        try:
+            entries = [e for e in sorted(os.listdir(LIBRARY_DIR)) if not e.startswith(".") and os.path.isdir(os.path.join(LIBRARY_DIR, e))]
+        except Exception:
+            return
+
+        if not entries:
+            cfg["genre_hierarchy_v1"] = True
+            save_config(cfg)
+            return
+
+        default_genre = "Основное"
+        genre_path = os.path.join(LIBRARY_DIR, default_genre)
+        os.makedirs(genre_path, exist_ok=True)
+
+        moved_folders = []
+        for entry in entries:
+            if entry in (default_genre, "bin", "backups"):
+                continue
+            src = os.path.join(LIBRARY_DIR, entry)
+            dst = os.path.join(genre_path, entry)
+            try:
+                if os.path.exists(dst):
+                    for sub in os.listdir(src):
+                        shutil.move(os.path.join(src, sub), os.path.join(dst, sub))
+                    shutil.rmtree(src)
+                else:
+                    shutil.move(src, dst)
+                moved_folders.append(entry)
+            except Exception as e:
+                print(f"[DynamicSoundboard] Migration error for {entry}: {e}")
+
+        if moved_folders:
+            old_durations = cfg.get("durations", {})
+            new_durations = {}
+            for k, v in old_durations.items():
+                updated_k = k
+                for mf in moved_folders:
+                    prefix = f"/library/{mf}/"
+                    if k.startswith(prefix):
+                        updated_k = f"/library/{default_genre}/{mf}/" + k[len(prefix):]
+                        break
+                new_durations[updated_k] = v
+            cfg["durations"] = new_durations
+
+            old_mtime = cfg.get("durations_mtime", {})
+            new_mtime = {}
+            for k, v in old_mtime.items():
+                updated_k = k
+                for mf in moved_folders:
+                    prefix = f"/library/{mf}/"
+                    if k.startswith(prefix):
+                        updated_k = f"/library/{default_genre}/{mf}/" + k[len(prefix):]
+                        break
+                new_mtime[updated_k] = v
+            cfg["durations_mtime"] = new_mtime
+
+            old_favs = cfg.get("favorites", [])
+            new_favs = []
+            for fav in old_favs:
+                updated_fav = fav
+                for mf in moved_folders:
+                    if fav == mf or fav.startswith(f"{mf}/"):
+                        updated_fav = f"{default_genre}/{fav}"
+                        break
+                new_favs.append(updated_fav)
+            cfg["favorites"] = new_favs
+
+            old_df = cfg.get("deck_folders", {})
+            new_df = {}
+            for d, f_list in old_df.items():
+                new_f_list = []
+                for f in f_list:
+                    if f in moved_folders:
+                        new_f_list.append(f"{default_genre}/{f}")
+                    else:
+                        new_f_list.append(f)
+                new_df[d] = new_f_list
+            cfg["deck_folders"] = new_df
+
+            old_scenes = cfg.get("scene_presets", [])
+            for sc in old_scenes:
+                if sc.get("folder"):
+                    for mf in moved_folders:
+                        if sc["folder"] == mf or sc["folder"].startswith(f"{mf}/"):
+                            sc["folder"] = f"{default_genre}/{sc['folder']}"
+                            break
+
+            old_order = cfg.get("order", {})
+            new_order = {}
+            for k, v in old_order.items():
+                updated_k = k
+                for mf in moved_folders:
+                    if k == mf or k.startswith(f"{mf}/"):
+                        updated_k = f"{default_genre}/{k}"
+                        break
+                new_order[updated_k] = v
+            cfg["order"] = new_order
+
+        cfg["genre_hierarchy_v1"] = True
+        save_config(cfg)
 
 def get_library_data():
+    migrate_library_to_genres()
     config = load_config()
     durations = config.get("durations", {})
     durations_mtime = config.get("durations_mtime", {})
+    genres = {}
     folders = {}
     missing_tasks = []
     updated_durations = False
@@ -2560,13 +2682,43 @@ def get_library_data():
         audio_exts = {".mp3", ".wav", ".ogg", ".flac", ".m4a"}
         img_exts = {".jpg", ".jpeg", ".png", ".webp"}
 
-        for entry in sorted(os.listdir(LIBRARY_DIR)):
-            full_entry_path = os.path.join(LIBRARY_DIR, entry)
-            if os.path.isdir(full_entry_path) and not entry.startswith("."):
-                folder_name = entry
-                folders[folder_name] = []
+        for genre_entry in sorted(os.listdir(LIBRARY_DIR)):
+            if genre_entry.startswith(".") or genre_entry in ("bin", "backups"):
+                continue
+            full_genre_path = os.path.join(LIBRARY_DIR, genre_entry)
+            if not os.path.isdir(full_genre_path):
+                continue
+
+            genre_name = genre_entry
+            genres[genre_name] = {}
+
+            try:
+                genre_items = sorted(os.listdir(full_genre_path))
+            except Exception:
+                continue
+
+            theme_folders = [t for t in genre_items if os.path.isdir(os.path.join(full_genre_path, t)) and not t.startswith(".")]
+            direct_audio_in_genre = [f for f in genre_items if os.path.isfile(os.path.join(full_genre_path, f)) and os.path.splitext(f)[1].lower() in audio_exts]
+            if direct_audio_in_genre and "Разное" not in theme_folders:
+                theme_folders.append("")
+
+            for theme_entry in theme_folders:
+                if theme_entry == "":
+                    theme_name = "Разное"
+                    theme_path = full_genre_path
+                    theme_key = f"{genre_name}/{theme_name}"
+                    is_direct_genre = True
+                else:
+                    theme_name = theme_entry
+                    theme_path = os.path.join(full_genre_path, theme_entry)
+                    theme_key = f"{genre_name}/{theme_name}"
+                    is_direct_genre = False
+
+                folders[theme_key] = []
+                genres[genre_name][theme_name] = []
+
                 try:
-                    all_files = sorted(os.listdir(full_entry_path))
+                    all_files = sorted(os.listdir(theme_path))
                 except Exception:
                     continue
 
@@ -2578,16 +2730,19 @@ def get_library_data():
                     if f_ext.lower() in img_exts:
                         nb = norm(f_base)
                         img_dict[nb] = f
-                        if nb in ("cover", "folder", "album", "front", norm(folder_name)):
+                        if nb in ("cover", "folder", "album", "front", norm(theme_name), norm(genre_name)):
                             folder_default_cover = f
 
                 for item in all_files:
-                    sub_item_path = os.path.join(full_entry_path, item)
+                    sub_item_path = os.path.join(theme_path, item)
 
                     if os.path.isdir(sub_item_path) and not item.startswith("."):
-                        pl_data, pl_miss = scan_audio_subfolder(sub_item_path, folder_name, item, durations, durations_mtime)
+                        if is_direct_genre:
+                            continue
+                        pl_data, pl_miss = scan_audio_subfolder(sub_item_path, theme_key, item, durations, durations_mtime, genre=genre_name, theme=theme_name)
                         if pl_data:
-                            folders[folder_name].append(pl_data)
+                            folders[theme_key].append(pl_data)
+                            genres[genre_name][theme_name].append(pl_data)
                         if pl_miss:
                             missing_tasks.extend(pl_miss)
                         continue
@@ -2595,10 +2750,17 @@ def get_library_data():
                     base_name, ext = os.path.splitext(item)
                     if ext.lower() in audio_exts:
                         n_audio = norm(base_name)
-                        enc_folder = urllib.parse.quote(folder_name)
-                        enc_file = urllib.parse.quote(item)
-                        rel_url = f"/library/{enc_folder}/{enc_file}"
-                        raw_key = f"/library/{folder_name}/{item}"
+                        if is_direct_genre:
+                            enc_genre = urllib.parse.quote(genre_name)
+                            enc_file = urllib.parse.quote(item)
+                            rel_url = f"/library/{enc_genre}/{enc_file}"
+                            raw_key = f"/library/{genre_name}/{item}"
+                        else:
+                            enc_genre = urllib.parse.quote(genre_name)
+                            enc_theme = urllib.parse.quote(theme_name)
+                            enc_file = urllib.parse.quote(item)
+                            rel_url = f"/library/{enc_genre}/{enc_theme}/{enc_file}"
+                            raw_key = f"/library/{genre_name}/{theme_name}/{item}"
 
                         try:
                             cur_mtime = round(os.path.getmtime(sub_item_path))
@@ -2622,20 +2784,27 @@ def get_library_data():
                             matched_img = folder_default_cover
 
                         if matched_img:
-                            cover_url = f"/library/{enc_folder}/{urllib.parse.quote(matched_img)}"
+                            if is_direct_genre:
+                                cover_url = f"/library/{enc_genre}/{urllib.parse.quote(matched_img)}"
+                            else:
+                                cover_url = f"/library/{enc_genre}/{enc_theme}/{urllib.parse.quote(matched_img)}"
                         else:
                             full_file_path = sub_item_path.replace("\\", "/")
                             cover_url = f"/api/cover?path={urllib.parse.quote(full_file_path)}"
 
-                        folders[folder_name].append({
+                        trk_obj = {
                             "type": "track",
                             "title": base_name,
                             "file": item,
-                            "folder": folder_name,
+                            "folder": theme_key,
+                            "genre": genre_name,
+                            "theme": theme_name,
                             "url": rel_url,
                             "cover": cover_url,
                             "duration": dur
-                        })
+                        }
+                        folders[theme_key].append(trk_obj)
+                        genres[genre_name][theme_name].append(trk_obj)
 
     # Synchronously probe up to 20 missing/stale tracks so renamed/replaced files have durations immediately
     if missing_tasks:
@@ -2674,6 +2843,7 @@ def get_library_data():
         state_copy = json.loads(json.dumps(RUNTIME_PLAYBACK_STATE))
     return {
         "config": config,
+        "genres": genres,
         "folders": folders,
         "categories": folders,
         "version": APP_VERSION,
@@ -3831,6 +4001,46 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 self.send_json({"status": "error", "message": str(e)}, 500)
                 return
 
+        if clean_path == "/api/delete_folder":
+            try:
+                content_length = int(self.headers.get('Content-Length', 0))
+                body = self.rfile.read(content_length)
+                data = json.loads(body.decode('utf-8'))
+                folder_name = (data.get('folder') or '').strip().lstrip('/\\')
+                if not folder_name or folder_name in ('.', '..'):
+                    self.send_json({"status": "error", "message": "Invalid folder name"}, 400)
+                    return
+                target_p = os.path.abspath(os.path.join(LIBRARY_DIR, folder_name))
+                if not is_safe_library_path(target_p, allow_base=False) or target_p == os.path.abspath(LIBRARY_DIR):
+                    self.send_json({"status": "error", "message": "Access denied"}, 403)
+                    return
+                actual_dir = find_existing_file_variant(target_p)
+                if not actual_dir or not os.path.exists(actual_dir) or not os.path.isdir(actual_dir):
+                    self.send_json({"status": "error", "message": "Папка не найдена"}, 404)
+                    return
+                shutil.rmtree(actual_dir)
+                with config_lock:
+                    cfg = load_config()
+                    prefix = f"/library/{folder_name}/"
+                    durations = cfg.get("durations", {})
+                    for k in list(durations.keys()):
+                        if k.startswith(prefix):
+                            durations.pop(k, None)
+                    durations_mtime = cfg.get("durations_mtime", {})
+                    for k in list(durations_mtime.keys()):
+                        if k.startswith(prefix):
+                            durations_mtime.pop(k, None)
+                    df = cfg.get("deck_folders", {})
+                    for d in df:
+                        df[d] = [x for x in df[d] if x != folder_name and not x.startswith(f"{folder_name}/")]
+                    cfg["favorites"] = [f for f in cfg.get("favorites", []) if f != folder_name and not f.startswith(f"{folder_name}/")]
+                    save_config(cfg)
+                self.send_json({"status": "ok"})
+                return
+            except Exception as e:
+                self.send_json({"status": "error", "message": str(e)}, 500)
+                return
+
         if clean_path == "/api/upload":
             try:
                 query = urllib.parse.urlparse(self.path).query
@@ -4110,6 +4320,10 @@ def run_server():
     os.chdir(BASE_DIR)
     cleanup_orphaned_version_procs()
     cleanup_previous_instances()
+    try:
+        migrate_library_to_genres()
+    except Exception as e:
+        print(f"[DynamicSoundboard] Migration error on start: {e}")
     
     import socket
     class ReuseThreadingServer(ThreadingHTTPServer):

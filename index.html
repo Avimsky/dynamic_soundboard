@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Dynamic Soundboard v1.2.1</title>
+    <title>Dynamic Soundboard v1.3.0</title>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Cinzel:wght@600;700;800;900&family=Marcellus&display=swap');
 
@@ -178,7 +178,7 @@
             z-index: 1000;
             background: #111115;
             padding: 8px 16px 12px 16px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.08);
+            box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08);
             border-bottom: 1px solid rgba(255, 255, 255, 0.09);
         }
 
@@ -1203,7 +1203,7 @@
 
         .tabs-wrapper {
             max-width: 1400px;
-            margin: 18px auto 14px auto;
+            margin: 0 auto 16px auto;
             display: flex;
             justify-content: center;
             gap: 8px;
@@ -1258,9 +1258,114 @@
             box-shadow: 0 0 6px currentColor;
         }
 
+        .tab-btn.add-tab-btn {
+            border-style: dashed;
+            border-color: #3f3f46;
+            color: #a1a1aa;
+            background: rgba(28, 28, 34, 0.6);
+        }
+        .tab-btn.add-tab-btn:hover {
+            border-color: #00e5ff;
+            color: #00e5ff;
+            background: #1c1c22;
+        }
+        .tab-del-icon {
+            font-size: 10px;
+            color: #71717a;
+            margin-left: 6px;
+            padding: 1px 4px;
+            border-radius: 3px;
+            transition: all 0.15s ease;
+            cursor: pointer;
+        }
+        .tab-del-icon:hover {
+            background: rgba(239, 68, 68, 0.25);
+            color: #ef4444;
+        }
+
+        .genre-selector-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: #09090b;
+            border: 1px solid #27272a;
+            border-radius: 6px;
+            padding: 3px 8px;
+            box-shadow: inset 0 1px 3px rgba(0,0,0,0.9);
+        }
+        .genre-selector-label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            font-weight: 800;
+            color: #71717a;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            user-select: none;
+        }
+        .genre-select {
+            background: #18181b;
+            border: 1px solid #3f3f46;
+            color: #f4f4f5;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 4px;
+            outline: none;
+            cursor: pointer;
+            min-width: 130px;
+            max-width: 200px;
+        }
+        .genre-select:focus {
+            border-color: #00e5ff;
+            box-shadow: 0 0 8px rgba(0, 229, 255, 0.35);
+        }
+        .genre-btn {
+            background: #18181b;
+            border: 1px solid #3f3f46;
+            color: #e4e4e7;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+        }
+        .genre-btn:hover {
+            background: #27272a;
+            color: #ffffff;
+            border-color: #71717a;
+        }
+        .genre-btn.add-btn:hover {
+            border-color: #00e5ff;
+            color: #00e5ff;
+        }
+        .genre-btn.del-btn {
+            padding: 3px 6px;
+            color: #ef4444;
+        }
+        .genre-btn.del-btn:hover {
+            border-color: #ef4444;
+            background: rgba(239, 68, 68, 0.15);
+            color: #fca5a5;
+        }
+
+        .multiselect-genre-item {
+            font-weight: 800 !important;
+            background: #18181b !important;
+            border-top: 1px solid #27272a;
+            border-bottom: 1px solid #27272a;
+            color: #00e5ff !important;
+        }
+        .multiselect-theme-item {
+            padding-left: 24px !important;
+        }
+
         .sort-bar {
             max-width: 1400px;
-            margin: 0 auto 16px auto;
+            margin: 14px auto 10px auto;
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -4000,7 +4105,7 @@
                 <span class="lab-mode">[OP-EDITION]</span>
             </div>
             <div class="lab-switch">
-                <span style="font-family:'JetBrains Mono', monospace; font-size:10px; color:#71717a; font-weight:700; letter-spacing:0.06em;">V1.1.1</span>
+                <span style="font-family:'JetBrains Mono', monospace; font-size:10px; color:#71717a; font-weight:700; letter-spacing:0.06em;">V1.3.0</span>
             </div>
         </div>
 
@@ -4391,9 +4496,13 @@
         </div>
     </div>
 
-    <div class="tabs-wrapper" id="tabContainer"></div>
-
     <div class="sort-bar">
+        <div class="genre-selector-group">
+            <span class="genre-selector-label">ЖАНР:</span>
+            <select id="genreSelect" class="genre-select" onchange="onGenreSelectChange(this.value)"></select>
+            <button class="genre-btn add-btn" onclick="promptCreateGenre()" title="Создать новый Жанр">+ Жанр</button>
+            <button class="genre-btn del-btn" id="genreDelBtn" onclick="promptDeleteGenre()" title="Удалить текущий Жанр">✕</button>
+        </div>
         <div class="search-box">
             <span class="search-icon">🔍</span>
             <input type="text" id="librarySearchInput" class="search-input" placeholder="Поиск треков... (нажмите / или ⌘F)" oninput="handleLibrarySearch(this.value)" onkeydown="if(event.key==='Enter') this.blur();">
@@ -4408,6 +4517,8 @@
             <button class="sort-btn" onclick="applySort('dur-desc')">⏱ Длинные</button>
         </div>
     </div>
+
+    <div class="tabs-wrapper" id="tabContainer"></div>
 
     <div class="content-area" id="contentArea"></div>
 
@@ -4486,7 +4597,7 @@
                 <div class="master-card-header">
                     <span>⚙️</span>
                     <span>Инструменты</span>
-                    <span style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.2.1</span>
+                    <span style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.3.0</span>
                 </div>
                 <div class="master-field-group">
                     <span class="master-field-label">Действия</span>
@@ -4640,7 +4751,7 @@
     <div class="modal-overlay" id="guideModal" onclick="if(event.target === this) closeGuideModal()">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v1.2.1</span></h2>
+                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v1.3.0</span></h2>
                 <button class="modal-close-btn" onclick="closeGuideModal()">✕</button>
             </div>
             <div class="modal-body">
@@ -4946,8 +5057,33 @@
 
         let audioCtx;
         let masterGain;
+        let activeGenre = null;
         let activeTab = null;
-        let libraryData = { folders: {}, config: { favorites: [], deck_folders: { '1':[], '2':[], '3':[], '4':[] }, decks: {} } };
+        let libraryData = { genres: {}, folders: {}, config: { favorites: [], deck_folders: { '1':[], '2':[], '3':[], '4':[] }, decks: {} } };
+
+        function isFolderAssignedToDeck(deckKey, folderPath) {
+            if (!libraryData?.config?.deck_folders?.[deckKey] || !folderPath) return false;
+            const list = libraryData.config.deck_folders[deckKey];
+            if (list.includes(folderPath)) return true;
+            const genre = folderPath.split('/')[0];
+            if (list.includes(genre)) return true;
+            return false;
+        }
+
+        function getTracksForFolder(folderOrGenre) {
+            if (!folderOrGenre) return [];
+            if (libraryData.folders && libraryData.folders[folderOrGenre]) {
+                return libraryData.folders[folderOrGenre].filter(i => i.type !== 'playlist');
+            }
+            if (libraryData.genres && libraryData.genres[folderOrGenre]) {
+                const res = [];
+                for (const themeItems of Object.values(libraryData.genres[folderOrGenre])) {
+                    res.push(...(themeItems || []).filter(i => i.type !== 'playlist'));
+                }
+                return res;
+            }
+            return [];
+        }
 
         const ALL_DECKS = ['1', '2', '3', '4'];
 
@@ -6470,44 +6606,61 @@
         });
 
         function renderDropdowns() {
-            const folders = Object.keys(libraryData.folders || {});
-
             ALL_DECKS.forEach(d => {
                 const container = document.getElementById(`dropdown_${d}`);
                 const label = document.getElementById(`selectLabel_${d}`);
+                if (!container || !label) return;
                 container.innerHTML = '';
 
                 const assigned = libraryData.config.deck_folders[d] || [];
-                const folderText = assigned.length > 0 ? `Папки (${assigned.length}): ${assigned.join(', ')}` : 'Назначить папки...';
+                const folderText = assigned.length > 0 ? `Назначено (${assigned.length}): ${assigned.join(', ')}` : 'Назначить папки...';
                 label.innerText = folderText;
                 label.title = assigned.length > 0 ? assigned.join(', ') : '';
 
-                if (folders.length === 0) {
+                const genres = libraryData.genres || {};
+                const genreKeys = Object.keys(genres);
+
+                if (genreKeys.length === 0) {
                     const emptyRow = document.createElement('div');
                     emptyRow.style.padding = '10px 12px';
                     emptyRow.style.color = '#94a3b8';
                     emptyRow.style.fontSize = '12px';
                     emptyRow.style.textAlign = 'center';
-                    emptyRow.innerText = 'Папок пока нет';
+                    emptyRow.innerText = 'Жанров и тем пока нет';
                     container.appendChild(emptyRow);
                     return;
                 }
 
-                folders.forEach(f => {
-                    const row = document.createElement('label');
-                    row.className = 'multiselect-item';
-                    const isChecked = assigned.includes(f);
+                genreKeys.forEach(genre => {
+                    const genreRow = document.createElement('label');
+                    genreRow.className = 'multiselect-item multiselect-genre-item';
+                    const isGenreChecked = assigned.includes(genre);
 
-                    row.innerHTML = `
-                        <input type="checkbox" ${isChecked ? 'checked' : ''}>
-                        <span>${escapeHtml(f)}</span>
+                    genreRow.innerHTML = `
+                        <input type="checkbox" ${isGenreChecked ? 'checked' : ''}>
+                        <span>Жанр: ${escapeHtml(genre)} (все темы)</span>
                     `;
-
-                    row.querySelector('input').onchange = (e) => {
-                        toggleFolderAssignment(d, f, e.target.checked);
+                    genreRow.querySelector('input').onchange = (e) => {
+                        toggleFolderAssignment(d, genre, e.target.checked);
                     };
+                    container.appendChild(genreRow);
 
-                    container.appendChild(row);
+                    const themes = Object.keys(genres[genre] || {});
+                    themes.forEach(theme => {
+                        const themeKey = `${genre}/${theme}`;
+                        const themeRow = document.createElement('label');
+                        themeRow.className = 'multiselect-item multiselect-theme-item';
+                        const isThemeChecked = assigned.includes(themeKey);
+
+                        themeRow.innerHTML = `
+                            <input type="checkbox" ${isThemeChecked ? 'checked' : ''}>
+                            <span>${escapeHtml(theme)}</span>
+                        `;
+                        themeRow.querySelector('input').onchange = (e) => {
+                            toggleFolderAssignment(d, themeKey, e.target.checked);
+                        };
+                        container.appendChild(themeRow);
+                    });
                 });
             });
         }
@@ -6537,61 +6690,251 @@
         function renderUI() {
             const tabBox = document.getElementById('tabContainer');
             const selectBox = document.getElementById('targetFolderSelect');
-            tabBox.innerHTML = '';
-            selectBox.innerHTML = '';
+            const genreSelect = document.getElementById('genreSelect');
+            if (tabBox) tabBox.innerHTML = '';
+            if (selectBox) selectBox.innerHTML = '';
 
-            const folders = Object.keys(libraryData.folders || {});
-            if ((!activeTab || !folders.includes(activeTab)) && folders.length > 0) activeTab = folders[0];
+            const genres = libraryData.genres || {};
+            const genreList = Object.keys(genres);
 
-            folders.forEach(f => {
-                const btn = document.createElement('button');
-                btn.className = `tab-btn ${f === activeTab ? 'active' : ''}`;
-                
-                let dotsHtml = '';
-                const deckColors = { '1': 'var(--deck-1)', '2': 'var(--deck-2)', '3': 'var(--deck-3)', '4': 'var(--deck-4)' };
-                ALL_DECKS.forEach(d => {
-                    if ((libraryData.config.deck_folders[d] || []).includes(f)) {
-                        dotsHtml += `<span class="tab-dot-badge" style="background:${deckColors[d]};" title="Назначено на деку ${d}"></span>`;
+            // Sync activeGenre
+            if ((!activeGenre || !genreList.includes(activeGenre)) && genreList.length > 0) {
+                activeGenre = genreList[0];
+            }
+
+            // Render Genre select
+            if (genreSelect) {
+                genreSelect.innerHTML = '';
+                if (genreList.length === 0) {
+                    const opt = document.createElement('option');
+                    opt.value = '';
+                    opt.textContent = 'Нет жанров';
+                    genreSelect.appendChild(opt);
+                } else {
+                    genreList.forEach(g => {
+                        const opt = document.createElement('option');
+                        opt.value = g;
+                        opt.textContent = g;
+                        opt.selected = (g === activeGenre);
+                        genreSelect.appendChild(opt);
+                    });
+                }
+            }
+
+            const currentThemes = (activeGenre && genres[activeGenre]) ? Object.keys(genres[activeGenre]) : [];
+            const currentThemeKeys = currentThemes.map(t => `${activeGenre}/${t}`);
+
+            // Sync activeTab
+            if ((!activeTab || !currentThemeKeys.includes(activeTab)) && currentThemeKeys.length > 0) {
+                activeTab = currentThemeKeys[0];
+            }
+
+            // Render Theme tabs in tabContainer
+            if (tabBox) {
+                currentThemes.forEach(theme => {
+                    const fullKey = `${activeGenre}/${theme}`;
+                    const btn = document.createElement('button');
+                    btn.className = `tab-btn ${fullKey === activeTab ? 'active' : ''}`;
+
+                    let dotsHtml = '';
+                    const deckColors = { '1': 'var(--deck-1)', '2': 'var(--deck-2)', '3': 'var(--deck-3)', '4': 'var(--deck-4)' };
+                    ALL_DECKS.forEach(d => {
+                        if (isFolderAssignedToDeck(d, fullKey)) {
+                            dotsHtml += `<span class="tab-dot-badge" style="background:${deckColors[d]};" title="Назначено на деку ${d}"></span>`;
+                        }
+                    });
+
+                    let delHtml = '';
+                    if (fullKey === activeTab) {
+                        delHtml = `<span class="tab-del-icon" title="Удалить тему «${escapeHtml(theme)}»" onclick="promptDeleteTheme(event, '${escapeHtml(fullKey)}')">✕</span>`;
                     }
+
+                    btn.innerHTML = `<span>${escapeHtml(theme)}</span> ${dotsHtml} ${delHtml}`;
+                    btn.onclick = (e) => {
+                        if (e.target.closest('.tab-del-icon')) return;
+                        activeTab = fullKey;
+                        renderUI();
+                    };
+
+                    btn.ondragover = (e) => {
+                        e.preventDefault();
+                        if (fullKey !== activeTab) btn.classList.add('tab-drag-over');
+                    };
+                    btn.ondragleave = () => {
+                        btn.classList.remove('tab-drag-over');
+                    };
+                    btn.ondrop = async (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        btn.classList.remove('tab-drag-over');
+                        const srcFolder = dragSourceFolder || activeTab;
+                        if (fullKey !== srcFolder) {
+                            if (dragSourceType === 'playlist' && dragSourcePlaylist) {
+                                await movePlaylistToFolder(srcFolder, fullKey, dragSourcePlaylist);
+                            } else if (dragSourceFile) {
+                                await moveTrackToFolder(srcFolder, fullKey, dragSourceFile);
+                            }
+                        }
+                    };
+
+                    tabBox.appendChild(btn);
                 });
 
-                btn.innerHTML = `${f} ${dotsHtml}`;
-                btn.onclick = () => { activeTab = f; renderUI(); };
+                if (activeGenre) {
+                    const addThemeBtn = document.createElement('button');
+                    addThemeBtn.className = 'tab-btn add-tab-btn';
+                    addThemeBtn.textContent = '+ Тема';
+                    addThemeBtn.title = `Создать новую Тему в жанре «${activeGenre}»`;
+                    addThemeBtn.onclick = () => promptCreateTheme();
+                    tabBox.appendChild(addThemeBtn);
+                }
+            }
 
-                btn.ondragover = (e) => {
-                    e.preventDefault();
-                    if (f !== activeTab) btn.classList.add('tab-drag-over');
-                };
-                btn.ondragleave = () => {
-                    btn.classList.remove('tab-drag-over');
-                };
-                btn.ondrop = async (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    btn.classList.remove('tab-drag-over');
-                    const srcFolder = dragSourceFolder || activeTab;
-                    if (f !== srcFolder) {
-                        if (dragSourceType === 'playlist' && dragSourcePlaylist) {
-                            await movePlaylistToFolder(srcFolder, f, dragSourcePlaylist);
-                        } else if (dragSourceFile) {
-                            await moveTrackToFolder(srcFolder, f, dragSourceFile);
-                        }
+            if (selectBox) {
+                for (const [genre, themesMap] of Object.entries(genres)) {
+                    const grp = document.createElement('optgroup');
+                    grp.label = `Жанр: ${genre}`;
+                    for (const theme of Object.keys(themesMap || {})) {
+                        const opt = document.createElement('option');
+                        opt.value = `${genre}/${theme}`;
+                        opt.textContent = `${genre} / ${theme}`;
+                        if (opt.value === activeTab) opt.selected = true;
+                        grp.appendChild(opt);
                     }
-                };
-
-                tabBox.appendChild(btn);
-
-                const opt = document.createElement('option');
-                opt.value = f;
-                opt.innerText = f;
-                selectBox.appendChild(opt);
-            });
-
-            if (activeTab && selectBox) {
-                selectBox.value = activeTab;
+                    selectBox.appendChild(grp);
+                }
+                if (activeTab && selectBox) {
+                    selectBox.value = activeTab;
+                }
             }
 
             renderCards();
+        }
+
+        function onGenreSelectChange(newGenre) {
+            activeGenre = newGenre;
+            const themes = Object.keys((libraryData.genres && libraryData.genres[activeGenre]) || {});
+            activeTab = themes.length > 0 ? `${activeGenre}/${themes[0]}` : null;
+            renderUI();
+        }
+
+        async function promptCreateGenre() {
+            const name = prompt("Введите название нового Жанра:");
+            if (!name || !name.trim()) return;
+            const trimmed = name.trim().replace(/[/\\:*?"<>|]/g, '_');
+            try {
+                const res = await fetch('/api/create_folder', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: trimmed })
+                });
+                const data = await res.json();
+                if (data.status === 'ok') {
+                    showToast(`✓ Жанр «${trimmed}» создан`, 2000);
+                    activeGenre = trimmed;
+                    await fetchLibrary();
+                    renderDropdowns();
+                    renderUI();
+                } else {
+                    alert("Ошибка создания жанра: " + (data.message || ''));
+                }
+            } catch (err) {
+                alert("Ошибка сети: " + err);
+            }
+        }
+
+        async function promptCreateTheme() {
+            if (!activeGenre) {
+                alert("Сначала создайте или выберите Жанр");
+                return;
+            }
+            const name = prompt(`Введите название новой Темы для жанра «${activeGenre}»:`);
+            if (!name || !name.trim()) return;
+            const trimmed = name.trim().replace(/[/\\:*?"<>|]/g, '_');
+            const fullPath = `${activeGenre}/${trimmed}`;
+            try {
+                const res = await fetch('/api/create_folder', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: fullPath })
+                });
+                const data = await res.json();
+                if (data.status === 'ok') {
+                    showToast(`✓ Тема «${trimmed}» создана`, 2000);
+                    activeTab = fullPath;
+                    await fetchLibrary();
+                    renderDropdowns();
+                    renderUI();
+                } else {
+                    alert("Ошибка создания темы: " + (data.message || ''));
+                }
+            } catch (err) {
+                alert("Ошибка сети: " + err);
+            }
+        }
+
+        async function promptDeleteGenre() {
+            if (!activeGenre) return;
+            const themes = Object.keys((libraryData.genres && libraryData.genres[activeGenre]) || {});
+            const confirmMsg = themes.length > 0
+                ? `Удалить Жанр «${activeGenre}» со всеми его темами (${themes.length} тем)? Действие необратимо!`
+                : `Удалить пустой Жанр «${activeGenre}»?`;
+            if (!confirm(confirmMsg)) return;
+
+            try {
+                const res = await fetch('/api/delete_folder', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ folder: activeGenre })
+                });
+                const data = await res.json();
+                if (data.status === 'ok') {
+                    showToast(`✓ Жанр «${activeGenre}» удален`, 2000);
+                    activeGenre = null;
+                    activeTab = null;
+                    await fetchLibrary();
+                    renderDropdowns();
+                    renderUI();
+                } else {
+                    alert("Ошибка удаления жанра: " + (data.message || ''));
+                }
+            } catch (err) {
+                alert("Ошибка сети: " + err);
+            }
+        }
+
+        async function promptDeleteTheme(event, themeKey) {
+            if (event) {
+                event.stopPropagation();
+                event.preventDefault();
+            }
+            if (!themeKey) return;
+            const items = (libraryData.folders && libraryData.folders[themeKey]) || [];
+            const themeName = themeKey.split('/')[1] || themeKey;
+            const confirmMsg = items.length > 0 
+                ? `Удалить Тему «${themeName}» со всеми ее треками (${items.length} объектов)?` 
+                : `Удалить пустую Тему «${themeName}»?`;
+            if (!confirm(confirmMsg)) return;
+
+            try {
+                const res = await fetch('/api/delete_folder', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ folder: themeKey })
+                });
+                const data = await res.json();
+                if (data.status === 'ok') {
+                    showToast(`✓ Тема «${themeName}» удалена`, 2000);
+                    if (activeTab === themeKey) activeTab = null;
+                    await fetchLibrary();
+                    renderDropdowns();
+                    renderUI();
+                } else {
+                    alert("Ошибка удаления темы: " + (data.message || ''));
+                }
+            } catch (err) {
+                alert("Ошибка сети: " + err);
+            }
         }
 
         function shuffleArray(arr) {
@@ -6695,7 +7038,19 @@
             }
 
             let moveOptionsHtml = '<option value="" disabled selected>DIR ▾</option>';
-            if (targetFolders.length > 0) {
+            if (libraryData.genres && Object.keys(libraryData.genres).length > 0) {
+                for (const [genre, themesMap] of Object.entries(libraryData.genres)) {
+                    const validThemes = Object.keys(themesMap || {}).filter(t => `${genre}/${t}` !== item.folder);
+                    if (validThemes.length > 0) {
+                        moveOptionsHtml += `<optgroup label="Жанр: ${escapeHtml(genre)}">`;
+                        validThemes.forEach(t => {
+                            const fullKey = `${genre}/${t}`;
+                            moveOptionsHtml += `<option value="${escapeHtml(fullKey)}">📂 ${escapeHtml(t)}</option>`;
+                        });
+                        moveOptionsHtml += '</optgroup>';
+                    }
+                }
+            } else if (targetFolders.length > 0) {
                 moveOptionsHtml += '<optgroup label="Папки">';
                 targetFolders.forEach(f => {
                     moveOptionsHtml += `<option value="${escapeHtml(f)}">📂 ${escapeHtml(f)}</option>`;
@@ -6727,9 +7082,11 @@
                 ? `<select class="card-move-select" title="Перенести трек в другую папку или скопировать в пресет">${moveOptionsHtml}</select>` 
                 : '';
 
+            const tagLabel = (item.genre && item.theme) ? `${item.genre} // ${item.theme}` : (item.folder || 'TRACK');
+
             card.innerHTML = `
                 <div class="cartridge-label-tape">
-                    <span class="cartridge-tag">${escapeHtml(item.folder || 'TRACK')}</span>
+                    <span class="cartridge-tag">${escapeHtml(tagLabel)}</span>
                     <span class="cartridge-stripes"></span>
                 </div>
                 <div class="card-cover" style="${coverStyle}">
@@ -6834,7 +7191,7 @@
                 if (e.target.closest('.send-btn') || e.target.closest('.fav-star-btn') || e.target.closest('.card-move-select') || e.target.closest('.card-del-btn')) return;
                 let targetDeck = '1';
                 for (const d of ALL_DECKS) {
-                    if ((libraryData.config.deck_folders[d] || []).includes(item.folder)) {
+                    if (isFolderAssignedToDeck(d, item.folder)) {
                         targetDeck = d;
                         break;
                     }
@@ -6882,7 +7239,19 @@
             const targetFolders = allFolderNames.filter(f => f !== item.folder);
 
             let moveOptionsHtml = '<option value="" disabled selected>DIR ▾</option>';
-            if (targetFolders.length > 0) {
+            if (libraryData.genres && Object.keys(libraryData.genres).length > 0) {
+                for (const [genre, themesMap] of Object.entries(libraryData.genres)) {
+                    const validThemes = Object.keys(themesMap || {}).filter(t => `${genre}/${t}` !== item.folder);
+                    if (validThemes.length > 0) {
+                        moveOptionsHtml += `<optgroup label="Жанр: ${escapeHtml(genre)}">`;
+                        validThemes.forEach(t => {
+                            const fullKey = `${genre}/${t}`;
+                            moveOptionsHtml += `<option value="${escapeHtml(fullKey)}">📂 ${escapeHtml(t)}</option>`;
+                        });
+                        moveOptionsHtml += '</optgroup>';
+                    }
+                }
+            } else if (targetFolders.length > 0) {
                 moveOptionsHtml += '<optgroup label="Папки">';
                 targetFolders.forEach(f => {
                     moveOptionsHtml += `<option value="${escapeHtml(f)}">📂 ${escapeHtml(f)}</option>`;
@@ -6890,13 +7259,15 @@
                 moveOptionsHtml += '</optgroup>';
             }
 
-            const moveSelectHtml = targetFolders.length > 0 
+            const moveSelectHtml = (targetFolders.length > 0 || (libraryData.genres && Object.keys(libraryData.genres).length > 0)) 
                 ? `<select class="card-move-select" title="Перенести плейлист в другую папку">${moveOptionsHtml}</select>` 
                 : '';
 
+            const plTag = (item.genre && item.theme) ? `${item.genre} // ${item.theme}` : (item.folder || 'BANK');
+
             card.innerHTML = `
                 <div class="cartridge-label-tape playlist">
-                    <span class="cartridge-tag">${escapeHtml(item.folder || 'BANK')} // ${item.track_count} TRK</span>
+                    <span class="cartridge-tag">${escapeHtml(plTag)} // ${item.track_count} TRK</span>
                     <span class="cartridge-stripes"></span>
                 </div>
                 <div class="card-cover" style="${coverStyle}">
@@ -7453,7 +7824,7 @@
                 if (e.target.closest('.send-btn') || e.target.closest('.fav-star-btn') || e.target.closest('.card-move-select') || e.target.closest('.card-del-btn')) return;
                 let targetDeck = '1';
                 for (const d of ALL_DECKS) {
-                    if ((libraryData.config.deck_folders[d] || []).includes(plItem.folder)) {
+                    if (isFolderAssignedToDeck(d, plItem.folder)) {
                         targetDeck = d;
                         break;
                     }
@@ -8117,10 +8488,10 @@
             // If deck is completely empty, start first track from assigned folders or active tab
             const assignedFolders = (libraryData && libraryData.config && libraryData.config.deck_folders && libraryData.config.deck_folders[deckKey]) || [];
             let targetFolder = assignedFolders.length > 0 ? assignedFolders[0] : activeTab;
-            const tracks = ((libraryData && libraryData.folders && libraryData.folders[targetFolder]) || []).filter(i => i.type !== 'playlist');
+            const tracks = getTracksForFolder(targetFolder);
             if (tracks.length > 0) {
                 stopScenePresetOnManualDeckStart();
-                playInDeck(deckKey, targetFolder, tracks[0].file, true);
+                playInDeck(deckKey, tracks[0].folder, tracks[0].file, true);
             }
         }
 
@@ -8865,7 +9236,7 @@
             let target = deckKey;
             if (!target) {
                 for (const d of ALL_DECKS) {
-                    if ((libraryData?.config?.deck_folders?.[d] || []).includes(item.folder)) {
+                    if (isFolderAssignedToDeck(d, item.folder)) {
                         target = d;
                         break;
                     }
@@ -9495,9 +9866,9 @@
             } else if (!to.isPlaying) {
                 const assignedFolders = libraryData.config.deck_folders[toDeckKey] || [];
                 let targetFolder = assignedFolders.length > 0 ? assignedFolders[0] : activeTab;
-                const tracks = (libraryData.folders[targetFolder] || []).filter(i => i.type !== 'playlist');
+                const tracks = getTracksForFolder(targetFolder);
                 if (tracks.length > 0) {
-                    playInDeck(toDeckKey, targetFolder, tracks[0].file, true);
+                    playInDeck(toDeckKey, tracks[0].folder, tracks[0].file, true);
                 }
             } else if (to.audio) {
                 to.isPaused = false;
@@ -9764,15 +10135,19 @@
             const name = input.value.trim();
             if (!name) return;
 
+            const folderPath = (name.includes('/') || !activeGenre) ? name : `${activeGenre}/${name}`;
+
             await fetch('/api/create_folder', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name })
+                body: JSON.stringify({ name: folderPath })
             });
 
             input.value = "";
-            activeTab = name;
-            fetchLibrary();
+            activeTab = folderPath;
+            await fetchLibrary();
+            renderDropdowns();
+            renderUI();
         }
 
         function updateFileSelectDisplay(input) {
