@@ -35,7 +35,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.3.3"
 __version__ = APP_VERSION
 PORT = 8000
 
@@ -53,6 +53,9 @@ DATA_DIR = os.path.join(USER_MUSIC, "DynamicSoundboard")
 LIBRARY_DIR = os.path.join(DATA_DIR, "library")
 TOOLS_DIR = os.path.join(DATA_DIR, "bin")
 USER_COOKIE_FILE = os.path.join(DATA_DIR, "user_cookies.txt")
+
+AUDIO_EXTENSIONS = {".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac", ".opus", ".wma", ".mp4", ".m4b", ".aiff", ".aif", ".webm"}
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 
 os.makedirs(LIBRARY_DIR, exist_ok=True)
 os.makedirs(TOOLS_DIR, exist_ok=True)
@@ -151,6 +154,33 @@ def find_existing_file_variant(path):
         except Exception:
             pass
     return None
+
+def resolve_library_subpath(subpath):
+    if not subpath:
+        return None
+    subpath = subpath.strip("/\\")
+    p = os.path.abspath(os.path.join(LIBRARY_DIR, subpath))
+    if os.path.exists(p):
+        return p
+    var = find_existing_file_variant(p)
+    if var and os.path.exists(var):
+        return var
+    if os.path.exists(LIBRARY_DIR):
+        try:
+            for g_entry in sorted(os.listdir(LIBRARY_DIR)):
+                if g_entry.startswith((".", "bin", "backups")):
+                    continue
+                g_path = os.path.join(LIBRARY_DIR, g_entry)
+                if os.path.isdir(g_path):
+                    cand = os.path.join(g_path, subpath)
+                    if os.path.exists(cand):
+                        return os.path.abspath(cand)
+                    c_var = find_existing_file_variant(cand)
+                    if c_var and os.path.exists(c_var):
+                        return os.path.abspath(c_var)
+        except Exception:
+            pass
+    return p
 
 def mark_executable(p):
     if sys.platform != "win32" and os.path.exists(p):
@@ -2395,7 +2425,7 @@ def run_duration_scanner(force=False):
         cfg = load_config()
         durations = cfg.get("durations", {})
         durations_mtime = cfg.get("durations_mtime", {})
-        audio_exts = {".mp3", ".wav", ".ogg", ".flac", ".m4a"}
+        audio_exts = AUDIO_EXTENSIONS
 
         existing_keys = set()
         tasks = []
@@ -2479,8 +2509,8 @@ def get_embedded_cover(audio_path):
     return None, None
 
 def scan_audio_subfolder(sub_path, cat_name, playlist_name, durations, durations_mtime=None, genre=None, theme=None):
-    audio_exts = {".mp3", ".wav", ".ogg", ".flac", ".m4a"}
-    img_exts = {".jpg", ".jpeg", ".png", ".webp"}
+    audio_exts = AUDIO_EXTENSIONS
+    img_exts = IMAGE_EXTENSIONS
     if durations_mtime is None:
         durations_mtime = {}
 
@@ -2563,113 +2593,305 @@ def migrate_library_to_genres():
     if not os.path.exists(LIBRARY_DIR):
         return
     with config_lock:
-        cfg = load_config()
-        if cfg.get("genre_hierarchy_v1"):
-            return
-
         try:
-            entries = [e for e in sorted(os.listdir(LIBRARY_DIR)) if not e.startswith(".") and os.path.isdir(os.path.join(LIBRARY_DIR, e))]
-        except Exception:
-            return
+            cfg = load_config()
+            default_genre = "Основное"
+            main_genre_path = os.path.join(LIBRARY_DIR, default_genre)
+            healed_folders = []
 
-        if not entries:
+            # 1. Self-healing: if Основное swallowed entire genres (folders that have subdirectories and no direct audio),
+            # restore them to top-level LIBRARY_DIR
+            if os.path.exists(main_genre_path) and os.path.isdir(main_genre_path):
+                try:
+                    for sub in sorted(os.listdir(main_genre_path)):
+                        sub_p = os.path.join(main_genre_path, sub)
+                        if not os.path.isdir(sub_p) or sub.startswith("."):
+                            continue
+                        try:
+                            sub_items = os.listdir(sub_p)
+                        except Exception:
+                            continue
+                        sub_subdirs = [s for s in sub_items if os.path.isdir(os.path.join(sub_p, s)) and not s.startswith(".")]
+                        sub_direct_audio = [s for s in sub_items if os.path.isfile(os.path.join(sub_p, s)) and os.path.splitext(s)[1].lower() in AUDIO_EXTENSIONS]
+                        if len(sub_subdirs) > 0 and len(sub_direct_audio) == 0:
+                            dst = os.path.join(LIBRARY_DIR, sub)
+                            if not os.path.exists(dst):
+                                shutil.move(sub_p, dst)
+                                healed_folders.append(sub)
+
+                    remaining = [r for r in os.listdir(main_genre_path) if not r.startswith(".")]
+                    if not remaining:
+                        shutil.rmtree(main_genre_path, ignore_errors=True)
+                except Exception as e:
+                    print(f"[DynamicSoundboard] Self-healing error: {e}")
+
+            if healed_folders:
+                old_durations = cfg.get("durations", {})
+                if isinstance(old_durations, dict):
+                    new_durations = {}
+                    for k, v in old_durations.items():
+                        if not isinstance(k, str):
+                            continue
+                        updated_k = k
+                        for hf in healed_folders:
+                            prefix = f"/library/{default_genre}/{hf}/"
+                            if k.startswith(prefix):
+                                updated_k = f"/library/{hf}/" + k[len(prefix):]
+                                break
+                        new_durations[updated_k] = v
+                    cfg["durations"] = new_durations
+
+                old_mtime = cfg.get("durations_mtime", {})
+                if isinstance(old_mtime, dict):
+                    new_mtime = {}
+                    for k, v in old_mtime.items():
+                        if not isinstance(k, str):
+                            continue
+                        updated_k = k
+                        for hf in healed_folders:
+                            prefix = f"/library/{default_genre}/{hf}/"
+                            if k.startswith(prefix):
+                                updated_k = f"/library/{hf}/" + k[len(prefix):]
+                                break
+                        new_mtime[updated_k] = v
+                    cfg["durations_mtime"] = new_mtime
+
+                old_favs = cfg.get("favorites", [])
+                if isinstance(old_favs, list):
+                    new_favs = []
+                    for fav in old_favs:
+                        if not isinstance(fav, str):
+                            continue
+                        updated_fav = fav
+                        for hf in healed_folders:
+                            target_prefix = f"{default_genre}/{hf}"
+                            if fav == target_prefix:
+                                updated_fav = hf
+                                break
+                            elif fav.startswith(f"{target_prefix}/"):
+                                updated_fav = hf + fav[len(target_prefix):]
+                                break
+                        new_favs.append(updated_fav)
+                    cfg["favorites"] = new_favs
+
+                old_df = cfg.get("deck_folders", {})
+                if isinstance(old_df, dict):
+                    new_df = {}
+                    for d, f_list in old_df.items():
+                        if not isinstance(f_list, list):
+                            continue
+                        new_f_list = []
+                        for f in f_list:
+                            if not isinstance(f, str):
+                                continue
+                            updated_f = f
+                            for hf in healed_folders:
+                                target_prefix = f"{default_genre}/{hf}"
+                                if f == target_prefix:
+                                    updated_f = hf
+                                    break
+                                elif f.startswith(f"{target_prefix}/"):
+                                    updated_f = hf + f[len(target_prefix):]
+                                    break
+                            new_f_list.append(updated_f)
+                        new_df[d] = new_f_list
+                    cfg["deck_folders"] = new_df
+
+                old_scenes = cfg.get("scene_presets", [])
+                if isinstance(old_scenes, list):
+                    for sc in old_scenes:
+                        if isinstance(sc, dict) and sc.get("folder"):
+                            f_val = sc["folder"]
+                            for hf in healed_folders:
+                                target_prefix = f"{default_genre}/{hf}"
+                                if f_val == target_prefix:
+                                    sc["folder"] = hf
+                                    break
+                                elif f_val.startswith(f"{target_prefix}/"):
+                                    sc["folder"] = hf + f_val[len(target_prefix):]
+                                    break
+
+                save_config(cfg)
+
+            # 2. Migrate deck mix presets if unmigrated
+            presets = cfg.get("presets", {})
+            if presets and isinstance(presets, dict) and not cfg.get("presets_hierarchy_v1"):
+                changed_presets = False
+                for p_name, p_val in presets.items():
+                    if not isinstance(p_val, dict):
+                        continue
+                    df = p_val.get("deck_folders", {})
+                    if isinstance(df, dict):
+                        for dk, flist in df.items():
+                            if isinstance(flist, list):
+                                new_flist = []
+                                for f in flist:
+                                    if f and isinstance(f, str) and "/" not in f and not f.startswith("."):
+                                        cand = os.path.join(LIBRARY_DIR, default_genre, f)
+                                        if os.path.exists(cand):
+                                            new_flist.append(f"{default_genre}/{f}")
+                                            changed_presets = True
+                                            continue
+                                    new_flist.append(f)
+                                df[dk] = new_flist
+                    dks = p_val.get("decks", {})
+                    if isinstance(dks, dict):
+                        for dk, dk_val in dks.items():
+                            if isinstance(dk_val, dict):
+                                trk = dk_val.get("track")
+                                if isinstance(trk, dict) and trk.get("folder"):
+                                    f = trk["folder"]
+                                    if f and isinstance(f, str) and "/" not in f and not f.startswith("."):
+                                        cand = os.path.join(LIBRARY_DIR, default_genre, f)
+                                        if os.path.exists(cand):
+                                            trk["folder"] = f"{default_genre}/{f}"
+                                            changed_presets = True
+                cfg["presets_hierarchy_v1"] = True
+                save_config(cfg)
+
+            if cfg.get("genre_hierarchy_v1"):
+                return
+
+            try:
+                entries = [e for e in sorted(os.listdir(LIBRARY_DIR)) if not e.startswith(".") and os.path.isdir(os.path.join(LIBRARY_DIR, e))]
+            except Exception:
+                entries = []
+
+            if not entries:
+                cfg["genre_hierarchy_v1"] = True
+                save_config(cfg)
+                return
+
+            genre_path = os.path.join(LIBRARY_DIR, default_genre)
+            moved_folders = []
+            for entry in entries:
+                if entry in (default_genre, "bin", "backups"):
+                    continue
+                src = os.path.join(LIBRARY_DIR, entry)
+                try:
+                    entry_items = os.listdir(src)
+                except Exception:
+                    continue
+                entry_subdirs = [s for s in entry_items if os.path.isdir(os.path.join(src, s)) and not s.startswith(".")]
+                entry_audio = [s for s in entry_items if os.path.isfile(os.path.join(src, s)) and os.path.splitext(s)[1].lower() in AUDIO_EXTENSIONS]
+                # If directory has subdirectories (catalogs) and no direct audio, it is ALREADY a Genre!
+                if len(entry_subdirs) > 0 and len(entry_audio) == 0:
+                    continue
+
+                os.makedirs(genre_path, exist_ok=True)
+                dst = os.path.join(genre_path, entry)
+                try:
+                    if os.path.exists(dst):
+                        for sub in os.listdir(src):
+                            shutil.move(os.path.join(src, sub), os.path.join(dst, sub))
+                        shutil.rmtree(src)
+                    else:
+                        shutil.move(src, dst)
+                    moved_folders.append(entry)
+                except Exception as e:
+                    print(f"[DynamicSoundboard] Migration error for {entry}: {e}")
+
+            if moved_folders:
+                old_durations = cfg.get("durations", {})
+                if isinstance(old_durations, dict):
+                    new_durations = {}
+                    for k, v in old_durations.items():
+                        if not isinstance(k, str):
+                            continue
+                        updated_k = k
+                        for mf in moved_folders:
+                            prefix = f"/library/{mf}/"
+                            if k.startswith(prefix):
+                                updated_k = f"/library/{default_genre}/{mf}/" + k[len(prefix):]
+                                break
+                        new_durations[updated_k] = v
+                    cfg["durations"] = new_durations
+
+                old_mtime = cfg.get("durations_mtime", {})
+                if isinstance(old_mtime, dict):
+                    new_mtime = {}
+                    for k, v in old_mtime.items():
+                        if not isinstance(k, str):
+                            continue
+                        updated_k = k
+                        for mf in moved_folders:
+                            prefix = f"/library/{mf}/"
+                            if k.startswith(prefix):
+                                updated_k = f"/library/{default_genre}/{mf}/" + k[len(prefix):]
+                                break
+                        new_mtime[updated_k] = v
+                    cfg["durations_mtime"] = new_mtime
+
+                old_favs = cfg.get("favorites", [])
+                if isinstance(old_favs, list):
+                    new_favs = []
+                    for fav in old_favs:
+                        if not isinstance(fav, str):
+                            continue
+                        updated_fav = fav
+                        for mf in moved_folders:
+                            if fav == mf or fav.startswith(f"{mf}/"):
+                                updated_fav = f"{default_genre}/{fav}"
+                                break
+                        new_favs.append(updated_fav)
+                    cfg["favorites"] = new_favs
+
+                old_df = cfg.get("deck_folders", {})
+                if isinstance(old_df, dict):
+                    new_df = {}
+                    for d, f_list in old_df.items():
+                        if not isinstance(f_list, list):
+                            continue
+                        new_f_list = []
+                        for f in f_list:
+                            if not isinstance(f, str):
+                                continue
+                            if f in moved_folders:
+                                new_f_list.append(f"{default_genre}/{f}")
+                            else:
+                                new_f_list.append(f)
+                        new_df[d] = new_f_list
+                    cfg["deck_folders"] = new_df
+
+                old_scenes = cfg.get("scene_presets", [])
+                if isinstance(old_scenes, list):
+                    for sc in old_scenes:
+                        if isinstance(sc, dict) and sc.get("folder"):
+                            for mf in moved_folders:
+                                if sc["folder"] == mf or sc["folder"].startswith(f"{mf}/"):
+                                    sc["folder"] = f"{default_genre}/{sc['folder']}"
+                                    break
+
+                old_order = cfg.get("order", {})
+                if isinstance(old_order, dict):
+                    new_order = {}
+                    for k, v in old_order.items():
+                        if not isinstance(k, str):
+                            continue
+                        updated_k = k
+                        for mf in moved_folders:
+                            if k == mf or k.startswith(f"{mf}/"):
+                                updated_k = f"{default_genre}/{k}"
+                                break
+                        new_order[updated_k] = v
+                    cfg["order"] = new_order
+
             cfg["genre_hierarchy_v1"] = True
             save_config(cfg)
-            return
-
-        default_genre = "Основное"
-        genre_path = os.path.join(LIBRARY_DIR, default_genre)
-        os.makedirs(genre_path, exist_ok=True)
-
-        moved_folders = []
-        for entry in entries:
-            if entry in (default_genre, "bin", "backups"):
-                continue
-            src = os.path.join(LIBRARY_DIR, entry)
-            dst = os.path.join(genre_path, entry)
+        except Exception as e:
+            print(f"[DynamicSoundboard] Fatal error in migrate_library_to_genres: {e}")
             try:
-                if os.path.exists(dst):
-                    for sub in os.listdir(src):
-                        shutil.move(os.path.join(src, sub), os.path.join(dst, sub))
-                    shutil.rmtree(src)
-                else:
-                    shutil.move(src, dst)
-                moved_folders.append(entry)
-            except Exception as e:
-                print(f"[DynamicSoundboard] Migration error for {entry}: {e}")
-
-        if moved_folders:
-            old_durations = cfg.get("durations", {})
-            new_durations = {}
-            for k, v in old_durations.items():
-                updated_k = k
-                for mf in moved_folders:
-                    prefix = f"/library/{mf}/"
-                    if k.startswith(prefix):
-                        updated_k = f"/library/{default_genre}/{mf}/" + k[len(prefix):]
-                        break
-                new_durations[updated_k] = v
-            cfg["durations"] = new_durations
-
-            old_mtime = cfg.get("durations_mtime", {})
-            new_mtime = {}
-            for k, v in old_mtime.items():
-                updated_k = k
-                for mf in moved_folders:
-                    prefix = f"/library/{mf}/"
-                    if k.startswith(prefix):
-                        updated_k = f"/library/{default_genre}/{mf}/" + k[len(prefix):]
-                        break
-                new_mtime[updated_k] = v
-            cfg["durations_mtime"] = new_mtime
-
-            old_favs = cfg.get("favorites", [])
-            new_favs = []
-            for fav in old_favs:
-                updated_fav = fav
-                for mf in moved_folders:
-                    if fav == mf or fav.startswith(f"{mf}/"):
-                        updated_fav = f"{default_genre}/{fav}"
-                        break
-                new_favs.append(updated_fav)
-            cfg["favorites"] = new_favs
-
-            old_df = cfg.get("deck_folders", {})
-            new_df = {}
-            for d, f_list in old_df.items():
-                new_f_list = []
-                for f in f_list:
-                    if f in moved_folders:
-                        new_f_list.append(f"{default_genre}/{f}")
-                    else:
-                        new_f_list.append(f)
-                new_df[d] = new_f_list
-            cfg["deck_folders"] = new_df
-
-            old_scenes = cfg.get("scene_presets", [])
-            for sc in old_scenes:
-                if sc.get("folder"):
-                    for mf in moved_folders:
-                        if sc["folder"] == mf or sc["folder"].startswith(f"{mf}/"):
-                            sc["folder"] = f"{default_genre}/{sc['folder']}"
-                            break
-
-            old_order = cfg.get("order", {})
-            new_order = {}
-            for k, v in old_order.items():
-                updated_k = k
-                for mf in moved_folders:
-                    if k == mf or k.startswith(f"{mf}/"):
-                        updated_k = f"{default_genre}/{k}"
-                        break
-                new_order[updated_k] = v
-            cfg["order"] = new_order
-
-        cfg["genre_hierarchy_v1"] = True
-        save_config(cfg)
+                cfg = load_config()
+                cfg["genre_hierarchy_v1"] = True
+                save_config(cfg)
+            except Exception:
+                pass
 
 def get_library_data():
-    migrate_library_to_genres()
+    try:
+        migrate_library_to_genres()
+    except Exception as e:
+        print(f"[DynamicSoundboard] Migration error in get_library_data: {e}")
     config = load_config()
     durations = config.get("durations", {})
     durations_mtime = config.get("durations_mtime", {})
@@ -2679,8 +2901,8 @@ def get_library_data():
     updated_durations = False
 
     if os.path.exists(LIBRARY_DIR):
-        audio_exts = {".mp3", ".wav", ".ogg", ".flac", ".m4a"}
-        img_exts = {".jpg", ".jpeg", ".png", ".webp"}
+        audio_exts = AUDIO_EXTENSIONS
+        img_exts = IMAGE_EXTENSIONS
 
         for genre_entry in sorted(os.listdir(LIBRARY_DIR)):
             if genre_entry.startswith(".") or genre_entry in ("bin", "backups"):
@@ -3063,6 +3285,9 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("Expires", "0")
         self.end_headers()
         try:
             self.wfile.write(payload)
@@ -3085,7 +3310,7 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             return os.path.join(BASE_DIR, "index_hardware.html")
         if clean_path.startswith("/library/"):
             sub_path = clean_path[len("/library/"):].lstrip("/")
-            resolved = os.path.abspath(os.path.join(LIBRARY_DIR, sub_path))
+            resolved = resolve_library_subpath(sub_path)
             if is_safe_library_path(resolved):
                 return resolved
             return os.path.join(LIBRARY_DIR, "__access_denied__")
@@ -3214,6 +3439,14 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                     ".ogg": "audio/ogg",
                     ".flac": "audio/flac",
                     ".m4a": "audio/mp4",
+                    ".aac": "audio/aac",
+                    ".opus": "audio/opus",
+                    ".wma": "audio/x-ms-wma",
+                    ".mp4": "audio/mp4",
+                    ".m4b": "audio/mp4",
+                    ".aiff": "audio/aiff",
+                    ".aif": "audio/aiff",
+                    ".webm": "audio/webm",
                     ".jpg": "image/jpeg",
                     ".jpeg": "image/jpeg",
                     ".png": "image/png",
@@ -3350,7 +3583,19 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             return
 
         if clean_path in ("/api/library", "/api/tracks"):
-            data = get_library_data()
+            try:
+                data = get_library_data()
+            except Exception as e:
+                print(f"[DynamicSoundboard] Error getting library data: {e}")
+                data = {
+                    "config": load_config(),
+                    "genres": {},
+                    "folders": {},
+                    "categories": {},
+                    "version": APP_VERSION,
+                    "boot_id": SERVER_BOOT_ID,
+                    "playback_state": {}
+                }
             self.send_json(data)
             return
 
@@ -3617,6 +3862,20 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
 
                 src_path = os.path.abspath(os.path.join(LIBRARY_DIR, src_folder, filename))
                 dst_dir = os.path.abspath(os.path.join(LIBRARY_DIR, dst_folder))
+
+                actual_src = resolve_library_subpath(os.path.join(src_folder, filename))
+                if not actual_src or not os.path.exists(actual_src):
+                    actual_src = find_existing_file_variant(src_path)
+                if not actual_src or not os.path.exists(actual_src):
+                    self.send_json({"status": "error", "message": f"Файл не найден: {src_path}"}, 404)
+                    return
+                src_path = actual_src
+                filename = os.path.basename(actual_src)
+
+                actual_dst_dir = resolve_library_subpath(dst_folder)
+                if actual_dst_dir and os.path.isdir(actual_dst_dir):
+                    dst_dir = actual_dst_dir
+
                 dst_path = os.path.join(dst_dir, filename)
 
                 if not is_safe_library_path(src_path) or not is_safe_library_path(dst_dir) or not is_safe_library_path(dst_path):
@@ -3624,13 +3883,6 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                     return
 
                 os.makedirs(dst_dir, exist_ok=True)
-
-                actual_src = find_existing_file_variant(src_path)
-                if not actual_src or not os.path.exists(actual_src):
-                    self.send_json({"status": "error", "message": f"Файл не найден: {src_path}"}, 404)
-                    return
-                src_path = actual_src
-                filename = os.path.basename(actual_src)
 
                 target_filename = filename
                 dst_path = os.path.join(dst_dir, target_filename)
@@ -3717,6 +3969,20 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
 
                 src_path = os.path.abspath(os.path.join(LIBRARY_DIR, src_folder, filename))
                 dst_dir = os.path.abspath(os.path.join(LIBRARY_DIR, dst_folder))
+
+                actual_src = resolve_library_subpath(os.path.join(src_folder, filename))
+                if not actual_src or not os.path.exists(actual_src):
+                    actual_src = find_existing_file_variant(src_path)
+                if not actual_src or not os.path.exists(actual_src):
+                    self.send_json({"status": "error", "message": f"Файл не найден: {src_path}"}, 404)
+                    return
+                src_path = actual_src
+                filename = os.path.basename(actual_src)
+
+                actual_dst_dir = resolve_library_subpath(dst_folder)
+                if actual_dst_dir and os.path.isdir(actual_dst_dir):
+                    dst_dir = actual_dst_dir
+
                 dst_path = os.path.join(dst_dir, filename)
 
                 if not is_safe_library_path(src_path) or not is_safe_library_path(dst_dir) or not is_safe_library_path(dst_path):
@@ -3724,13 +3990,6 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                     return
 
                 os.makedirs(dst_dir, exist_ok=True)
-
-                actual_src = find_existing_file_variant(src_path)
-                if not actual_src or not os.path.exists(actual_src):
-                    self.send_json({"status": "error", "message": f"Файл не найден: {src_path}"}, 404)
-                    return
-                src_path = actual_src
-                filename = os.path.basename(actual_src)
 
                 target_filename = filename
                 dst_path = os.path.join(dst_dir, target_filename)
@@ -3990,6 +4249,8 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 if not folder_name or folder_name in ('.', '..'):
                     self.send_json({"status": "error", "message": "Invalid folder name"}, 400)
                     return
+                if folder_name.startswith("Пресеты/") and os.path.exists(os.path.join(LIBRARY_DIR, "Основное", "Пресеты")):
+                    folder_name = f"Основное/{folder_name}"
                 target_p = os.path.abspath(os.path.join(LIBRARY_DIR, folder_name))
                 if not is_safe_library_path(target_p, allow_base=False):
                     self.send_json({"status": "error", "message": "Access denied"}, 403)

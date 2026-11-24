@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Dynamic Soundboard v1.3.0</title>
+    <title>Dynamic Soundboard v1.3.3</title>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Cinzel:wght@600;700;800;900&family=Marcellus&display=swap');
 
@@ -1350,6 +1350,10 @@
             border-color: #ef4444;
             background: rgba(239, 68, 68, 0.15);
             color: #fca5a5;
+        }
+        .genre-btn.refresh-btn:hover {
+            border-color: #3b82f6;
+            color: #60a5fa;
         }
 
         .multiselect-genre-item {
@@ -4105,7 +4109,7 @@
                 <span class="lab-mode">[OP-EDITION]</span>
             </div>
             <div class="lab-switch">
-                <span style="font-family:'JetBrains Mono', monospace; font-size:10px; color:#71717a; font-weight:700; letter-spacing:0.06em;">V1.3.0</span>
+                <span style="font-family:'JetBrains Mono', monospace; font-size:10px; color:#71717a; font-weight:700; letter-spacing:0.06em;">V1.3.3</span>
             </div>
         </div>
 
@@ -4502,6 +4506,7 @@
             <select id="genreSelect" class="genre-select" onchange="onGenreSelectChange(this.value)"></select>
             <button class="genre-btn add-btn" onclick="promptCreateGenre()" title="Создать новый Жанр">+ Жанр</button>
             <button class="genre-btn del-btn" id="genreDelBtn" onclick="promptDeleteGenre()" title="Удалить текущий Жанр">✕</button>
+            <button class="genre-btn refresh-btn" onclick="fetchLibrary(true)" title="Пересканировать медиатеку на диске">Обновить</button>
         </div>
         <div class="search-box">
             <span class="search-icon">🔍</span>
@@ -4597,7 +4602,7 @@
                 <div class="master-card-header">
                     <span>⚙️</span>
                     <span>Инструменты</span>
-                    <span style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.3.0</span>
+                    <span style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.3.3</span>
                 </div>
                 <div class="master-field-group">
                     <span class="master-field-label">Действия</span>
@@ -4751,7 +4756,7 @@
     <div class="modal-overlay" id="guideModal" onclick="if(event.target === this) closeGuideModal()">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v1.3.0</span></h2>
+                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v1.3.3</span></h2>
                 <button class="modal-close-btn" onclick="closeGuideModal()">✕</button>
             </div>
             <div class="modal-body">
@@ -5063,9 +5068,10 @@
 
         function isFolderAssignedToDeck(deckKey, folderPath) {
             if (!libraryData?.config?.deck_folders?.[deckKey] || !folderPath) return false;
-            const list = libraryData.config.deck_folders[deckKey];
-            if (list.includes(folderPath)) return true;
-            const genre = folderPath.split('/')[0];
+            const normPath = folderPath.replace(/\\/g, '/');
+            const list = (libraryData.config.deck_folders[deckKey] || []).map(f => (f || '').replace(/\\/g, '/'));
+            if (list.includes(normPath)) return true;
+            const genre = normPath.split('/')[0];
             if (list.includes(genre)) return true;
             return false;
         }
@@ -5621,6 +5627,60 @@
             updateSceneVisuals();
         }
 
+        function getPresetSlotPlaylist(folderPath) {
+            if (!folderPath || !libraryData || !libraryData.folders) return null;
+            const target = (folderPath || '').replace(/\\/g, '/').normalize('NFC').trim().replace(/^\/+|\/+$/g, '');
+            if (!target) return null;
+
+            const folders = libraryData.folders;
+            // 1. Exact or suffix match across playlists in all folders
+            for (const catKey of Object.keys(folders)) {
+                const items = folders[catKey] || [];
+                for (const it of items) {
+                    if (it && it.type === 'playlist') {
+                        const plName = (it.playlist_name || it.title || '').replace(/\\/g, '/').normalize('NFC').trim();
+                        const plFolder = (it.folder || '').replace(/\\/g, '/').normalize('NFC').trim();
+                        const fullPath = `${plFolder}/${plName}`.replace(/^\/+|\/+$/g, '');
+                        if (fullPath === target || fullPath.endsWith('/' + target) || target.endsWith('/' + fullPath)) {
+                            return it;
+                        }
+                        if (target.endsWith('/' + plName) && (plFolder.includes(target) || target.includes(plFolder) || catKey.includes(target.split('/')[0]))) {
+                            return it;
+                        }
+                        if (plName === target) {
+                            return it;
+                        }
+                    }
+                }
+            }
+
+            // 2. Direct folder/theme match (if preset points to a whole folder/theme)
+            for (const catKey of Object.keys(folders)) {
+                const normCat = (catKey || '').replace(/\\/g, '/').normalize('NFC').trim().replace(/^\/+|\/+$/g, '');
+                if (normCat === target || normCat.endsWith('/' + target) || target.endsWith('/' + normCat)) {
+                    const items = folders[catKey] || [];
+                    const tracks = items.filter(it => it && it.type !== 'playlist');
+                    return {
+                        type: 'playlist',
+                        title: target.split('/').pop() || target,
+                        playlist_name: target.split('/').pop() || target,
+                        folder: catKey,
+                        tracks: tracks.length > 0 ? tracks : (items[0]?.tracks || [])
+                    };
+                }
+            }
+
+            return null;
+        }
+
+        function getPresetSlotTracks(folderPath) {
+            const pl = getPresetSlotPlaylist(folderPath);
+            if (pl && Array.isArray(pl.tracks)) {
+                return pl.tracks;
+            }
+            return [];
+        }
+
         function startScenePreset(presetId) {
             initAudio();
             initSceneAudioElement();
@@ -5639,26 +5699,7 @@
             }
 
             // Find tracks for this preset
-            let tracks = [];
-            const parts = slot.folder.split('/');
-            const catName = parts[0];
-            const plName = parts.length > 1 ? parts.slice(1).join('/') : '';
-
-            if (libraryData && libraryData.folders) {
-                const catKey = Object.keys(libraryData.folders).find(k => (k || '').normalize('NFC') === catName.normalize('NFC'));
-                const catItems = catKey ? libraryData.folders[catKey] : [];
-                if (plName) {
-                    const pl = (catItems || []).find(it => it.type === 'playlist' && (
-                        (it.playlist_name || '').normalize('NFC') === plName.normalize('NFC') ||
-                        (it.title || '').normalize('NFC') === plName.normalize('NFC')
-                    ));
-                    if (pl && pl.tracks && pl.tracks.length > 0) {
-                        tracks = pl.tracks;
-                    }
-                } else {
-                    tracks = (catItems || []).filter(it => it.type !== 'playlist');
-                }
-            }
+            const tracks = getPresetSlotTracks(slot.folder);
 
             if (!tracks || tracks.length === 0) {
                 showToast(`⚠️ В пресете «${slot.name}» нет треков. Перетащите треки на слот!`, 3000);
@@ -5939,21 +5980,8 @@
                 }
 
                 let trackCount = 0;
-                if (slot.folder && libraryData && libraryData.folders) {
-                    const parts = slot.folder.split('/');
-                    const catName = parts[0];
-                    const plName = parts.length > 1 ? parts.slice(1).join('/') : '';
-                    const catKey = Object.keys(libraryData.folders).find(k => (k || '').normalize('NFC') === catName.normalize('NFC'));
-                    const catItems = catKey ? libraryData.folders[catKey] : [];
-                    if (plName) {
-                        const pl = (catItems || []).find(it => it.type === 'playlist' && (
-                            (it.playlist_name || '').normalize('NFC') === plName.normalize('NFC') ||
-                            (it.title || '').normalize('NFC') === plName.normalize('NFC')
-                        ));
-                        if (pl && pl.tracks) trackCount = pl.tracks.length;
-                    } else {
-                        trackCount = (catItems || []).filter(it => it.type !== 'playlist').length;
-                    }
+                if (slot.folder) {
+                    trackCount = getPresetSlotTracks(slot.folder).length;
                 }
 
                 const isSlotActive = sceneState.active && sceneState.presetId === i;
@@ -6039,7 +6067,14 @@
             }
 
             const safeName = trimmed.replace(/[/\\:*?"<>|]/g, '_');
-            const targetFolder = `Пресеты/${safeName}`;
+            let genre = activeGenre;
+            if (!genre && slot.folder && slot.folder.includes('/')) {
+                genre = slot.folder.split('/')[0];
+            }
+            if (!genre) {
+                genre = (libraryData && libraryData.genres && Object.keys(libraryData.genres)[0]) || 'Основное';
+            }
+            const targetFolder = `${genre}/Пресеты/${safeName}`;
             slot.name = trimmed;
             slot.folder = targetFolder;
 
@@ -6106,21 +6141,7 @@
                 return;
             }
 
-            const parts = slot.folder.split('/');
-            const catName = parts[0];
-            const plName = parts.length > 1 ? parts.slice(1).join('/') : '';
-
-            let plItem = null;
-            if (libraryData && libraryData.folders) {
-                const catKey = Object.keys(libraryData.folders).find(k => (k || '').normalize('NFC') === catName.normalize('NFC'));
-                const catItems = catKey ? libraryData.folders[catKey] : [];
-                if (plName) {
-                    plItem = (catItems || []).find(it => it.type === 'playlist' && (
-                        (it.playlist_name || '').normalize('NFC') === plName.normalize('NFC') ||
-                        (it.title || '').normalize('NFC') === plName.normalize('NFC')
-                    ));
-                }
-            }
+            const plItem = getPresetSlotPlaylist(slot.folder);
 
             if (plItem) {
                 openPlaylistModal(plItem);
@@ -6144,7 +6165,8 @@
             const matchedSlot = presets.find(s => s && (
                 s.name === plName || 
                 s.folder === `Пресеты/${plName}` || 
-                s.folder === `${activeModalPlaylist.folder}/${plName}`
+                s.folder === `${activeModalPlaylist.folder}/${plName}` ||
+                (s.folder && s.folder.endsWith('/' + plName))
             ));
 
             if (matchedSlot) {
@@ -6483,7 +6505,7 @@
             }
         }
 
-        async function fetchLibrary() {
+        async function fetchLibrary(isManual = false) {
             try {
                 const res = await fetch('/api/library');
                 libraryData = await res.json();
@@ -6580,6 +6602,9 @@
                 if (!hasRestoredPlayback) {
                     hasRestoredPlayback = true;
                     await checkAndRestorePlaybackState(libraryData.playback_state, currentBootId);
+                }
+                if (isManual) {
+                    showToast('Медиатека обновлена', 2000);
                 }
             } catch (e) {
                 console.error("Ошибка загрузки библиотеки:", e);
@@ -6719,6 +6744,7 @@
                         genreSelect.appendChild(opt);
                     });
                 }
+                genreSelect.value = activeGenre || '';
             }
 
             const currentThemes = (activeGenre && genres[activeGenre]) ? Object.keys(genres[activeGenre]) : [];
@@ -10213,19 +10239,23 @@
 
         async function openLibraryFolder() {
             try {
-                showToast('📂 Открываем папку медиатеки в Finder...', 1800);
+                showToast('Открываем папку медиатеки...', 1800);
                 const res = await fetch('/api/open_folder', { method: 'POST' });
                 const data = await res.json().catch(() => ({}));
                 if (res.ok && data.status === 'ok') {
-                    showToast('📂 Папка медиатеки открыта в Finder', 2500);
+                    showToast('Папка медиатеки открыта в проводнике', 2500);
                 } else {
-                    showToast('⚠️ Ошибка открытия папки: ' + (data.message || res.statusText), 3500);
+                    showToast('Ошибка открытия папки: ' + (data.message || res.statusText), 3500);
                 }
             } catch (err) {
                 console.error("Ошибка открытия папки:", err);
-                showToast('⚠️ Сервер выключен. Перезапустите приложение.', 4000);
+                showToast('Сервер выключен. Перезапустите приложение.', 4000);
             }
         }
+
+        window.addEventListener('focus', () => {
+            fetchLibrary();
+        });
 
         function shutdownApp() {
             const modal = document.getElementById('shutdownModal');
@@ -11052,7 +11082,17 @@
             activeDeckPresetName = name;
 
             if (p.deck_folders) {
-                libraryData.config.deck_folders = JSON.parse(JSON.stringify(p.deck_folders));
+                const normDf = {};
+                for (const [dk, flist] of Object.entries(p.deck_folders)) {
+                    normDf[dk] = (flist || []).map(f => {
+                        if (!f) return f;
+                        if (libraryData.folders && libraryData.folders[f]) return f;
+                        if (libraryData.genres && libraryData.genres[f]) return f;
+                        const match = Object.keys(libraryData.folders || {}).find(k => k.endsWith('/' + f));
+                        return match || f;
+                    });
+                }
+                libraryData.config.deck_folders = normDf;
             }
 
             if (p.decks) {
@@ -11065,7 +11105,12 @@
                         toggleDeckAuto(d, cfg.autoplay);
                     }
                     if (cfg.track && cfg.track.folder && cfg.track.file) {
-                        playInDeck(d, cfg.track.folder, cfg.track.file, false, 0, true);
+                        let trkFolder = cfg.track.folder;
+                        if (libraryData.folders && !libraryData.folders[trkFolder]) {
+                            const match = Object.keys(libraryData.folders || {}).find(k => k.endsWith('/' + trkFolder));
+                            if (match) trkFolder = match;
+                        }
+                        playInDeck(d, trkFolder, cfg.track.file, false, 0, true);
                     } else if (!cfg.track && decks[d] && decks[d].isPlaying) {
                         stopDeck(d);
                     }
@@ -11127,21 +11172,8 @@
             sceneGrid.style.cssText = 'display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px; margin-bottom: 14px;';
             scenePresets.forEach(slot => {
                 let trackCount = 0;
-                if (slot.folder && libraryData && libraryData.folders) {
-                    const parts = slot.folder.split('/');
-                    const catName = parts[0];
-                    const plName = parts.length > 1 ? parts.slice(1).join('/') : '';
-                    const catKey = Object.keys(libraryData.folders).find(k => (k || '').normalize('NFC') === catName.normalize('NFC'));
-                    const catItems = catKey ? libraryData.folders[catKey] : [];
-                    if (plName) {
-                        const pl = (catItems || []).find(it => it.type === 'playlist' && (
-                            (it.playlist_name || '').normalize('NFC') === plName.normalize('NFC') ||
-                            (it.title || '').normalize('NFC') === plName.normalize('NFC')
-                        ));
-                        if (pl && pl.tracks) trackCount = pl.tracks.length;
-                    } else {
-                        trackCount = (catItems || []).filter(it => it.type !== 'playlist').length;
-                    }
+                if (slot.folder) {
+                    trackCount = getPresetSlotTracks(slot.folder).length;
                 }
 
                 const sCard = document.createElement('div');
