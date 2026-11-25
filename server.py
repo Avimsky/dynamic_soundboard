@@ -35,7 +35,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "1.3.4"
+APP_VERSION = "1.4.0"
 __version__ = APP_VERSION
 PORT = 8000
 
@@ -621,6 +621,91 @@ def get_secure_ssl_context():
     except Exception:
         pass
     return ctx
+
+def _parse_semver(ver_str):
+    clean = str(ver_str or "").strip().lstrip("vV")
+    parts = []
+    for p in clean.split("."):
+        digits = "".join(c for c in p if c.isdigit())
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts)
+
+
+def check_app_update():
+    """Check GitHub Releases for a newer version of Dynamic Soundboard."""
+    latest_ver = ""
+    update_avail = False
+    download_url = ""
+    asset_name = ""
+    release_url = "https://github.com/Avimsky/dynamic_soundboard/releases/latest"
+    err_msg = ""
+
+    try:
+        req = urllib.request.Request(
+            "https://api.github.com/repos/Avimsky/dynamic_soundboard/releases/latest",
+            headers={"User-Agent": "DynamicSoundboard", "Accept": "application/vnd.github.v3+json"}
+        )
+        ctx = get_secure_ssl_context()
+        with urllib.request.urlopen(req, context=ctx, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+
+        tag = data.get("tag_name", "").strip()
+        latest_ver = tag.lstrip("vV")
+        if data.get("html_url"):
+            release_url = data["html_url"]
+
+        if latest_ver and _parse_semver(latest_ver) > _parse_semver(APP_VERSION):
+            update_avail = True
+            target_ext = ".dmg" if sys.platform == "darwin" else ".zip"
+            for asset in data.get("assets", []):
+                name = asset.get("name", "")
+                if name.lower().endswith(target_ext):
+                    download_url = asset.get("browser_download_url", "")
+                    asset_name = name
+                    break
+    except Exception as e:
+        err_msg = str(e)
+
+    return {
+        "current_version": APP_VERSION,
+        "latest_version": latest_ver,
+        "update_available": update_avail,
+        "download_url": download_url,
+        "asset_name": asset_name,
+        "release_url": release_url,
+        "error": err_msg,
+    }
+
+
+def download_and_open_app_update(download_url, asset_name=""):
+    """Download the release installer to ~/Downloads and open it."""
+    if not download_url or not download_url.startswith("https://"):
+        raise ValueError("Invalid download URL")
+
+    downloads_dir = os.path.join(os.path.expanduser("~"), "Downloads")
+    os.makedirs(downloads_dir, exist_ok=True)
+
+    safe_name = os.path.basename(asset_name or urllib.parse.urlparse(download_url).path) or "DynamicSoundboard_update.dmg"
+    dest_path = os.path.join(downloads_dir, safe_name)
+
+    req = urllib.request.Request(download_url, headers={"User-Agent": "DynamicSoundboard"})
+    ctx = get_secure_ssl_context()
+    with urllib.request.urlopen(req, context=ctx, timeout=120) as resp, open(dest_path, "wb") as out_f:
+        while True:
+            chunk = resp.read(65536)
+            if not chunk:
+                break
+            out_f.write(chunk)
+
+    if sys.platform == "darwin":
+        subprocess.Popen(["/usr/bin/open", dest_path])
+    elif sys.platform == "win32":
+        os.startfile(dest_path)
+    else:
+        subprocess.Popen(["xdg-open", dest_path])
+
+    return dest_path
+
 
 def check_tools_updates():
     ytdl_p = find_ytdlp()
@@ -3699,6 +3784,10 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             self.send_json(st)
             return
 
+        if clean_path == "/api/app_update":
+            self.send_json(check_app_update())
+            return
+
         if clean_path == "/api/cookies_status":
             has_cookie = os.path.isfile(USER_COOKIE_FILE) and os.path.getsize(USER_COOKIE_FILE) > 0
             size = os.path.getsize(USER_COOKIE_FILE) if has_cookie else 0
@@ -3849,6 +3938,19 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
         if self._reject_non_local():
             return
         clean_path = urllib.parse.unquote(self.path.split('?', 1)[0]).rstrip('/')
+
+        if clean_path == "/api/app_update/download":
+            try:
+                content_length = int(self.headers.get('Content-Length', 0))
+                body = self.rfile.read(content_length) if content_length > 0 else b"{}"
+                req_data = json.loads(body.decode('utf-8'))
+                dl_url = req_data.get("download_url", "")
+                asset_name = req_data.get("asset_name", "")
+                dest_path = download_and_open_app_update(dl_url, asset_name)
+                self.send_json({"status": "ok", "path": dest_path})
+            except Exception as e:
+                self.send_json({"status": "error", "message": str(e)}, 500)
+            return
 
         if clean_path == "/api/upload_cookies":
             try:

@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Dynamic Soundboard v1.3.4</title>
+    <title>Dynamic Soundboard v1.4.0</title>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Cinzel:wght@600;700;800;900&family=Marcellus&display=swap');
 
@@ -4109,7 +4109,7 @@
                 <span class="lab-mode">[OP-EDITION]</span>
             </div>
             <div class="lab-switch">
-                <span style="font-family:'JetBrains Mono', monospace; font-size:10px; color:#71717a; font-weight:700; letter-spacing:0.06em;">V1.3.4</span>
+                <span style="font-family:'JetBrains Mono', monospace; font-size:10px; color:#71717a; font-weight:700; letter-spacing:0.06em;">V1.4.0</span>
             </div>
         </div>
 
@@ -4602,7 +4602,7 @@
                 <div class="master-card-header">
                     <span>⚙️</span>
                     <span>Инструменты</span>
-                    <span style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.3.4</span>
+                    <span style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.4.0</span>
                 </div>
                 <div class="master-field-group">
                     <span class="master-field-label">Действия</span>
@@ -4612,6 +4612,7 @@
                         <button class="master-btn slate" onclick="openGuideModal()" title="Инструкция и горячие клавиши">❓ Справка</button>
                         <button class="master-btn amber" onclick="resetApp()" title="Остановить все звуки и перезапустить аудио-движок">🔄 Сброс звука</button>
                         <button class="master-btn emerald" style="grid-column: span 2;" onclick="openBackupPresetsModal()" title="Резервное копирование структуры, пресетов и медиатеки">💾 Бэкап структуры и пресеты</button>
+                        <button class="master-btn amber" id="appUpdateBtn" style="display:none; grid-column: span 2;" onclick="downloadAppUpdate()" title="Скачать и открыть новую версию приложения">Обновить приложение</button>
                         <button class="master-btn red" style="grid-column: span 2;" onclick="shutdownApp()" title="Закрыть приложение и освободить порт">⏻ Закрыть приложение</button>
                     </div>
                 </div>
@@ -4756,7 +4757,7 @@
     <div class="modal-overlay" id="guideModal" onclick="if(event.target === this) closeGuideModal()">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v1.3.4</span></h2>
+                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v1.4.0</span></h2>
                 <button class="modal-close-btn" onclick="closeGuideModal()">✕</button>
             </div>
             <div class="modal-body">
@@ -12003,11 +12004,70 @@
             }, 1000);
         }
 
+        let _appUpdateInfo = null;
+
+        async function checkAppUpdate() {
+            try {
+                const res = await fetch('/api/app_update');
+                if (!res.ok) return;
+                const data = await res.json();
+                if (data && data.update_available && data.latest_version) {
+                    _appUpdateInfo = data;
+                    const btn = document.getElementById('appUpdateBtn');
+                    if (btn) {
+                        btn.textContent = `Обновить до v${data.latest_version}`;
+                        btn.style.display = '';
+                    }
+                    if (typeof showToast === 'function') {
+                        showToast(`Доступна новая версия v${data.latest_version}`, 'info');
+                    }
+                }
+            } catch (e) {
+                // Silent fail when offline
+            }
+        }
+
+        async function downloadAppUpdate() {
+            if (!_appUpdateInfo) return;
+            const btn = document.getElementById('appUpdateBtn');
+            if (!_appUpdateInfo.download_url) {
+                if (_appUpdateInfo.release_url) window.open(_appUpdateInfo.release_url, '_blank');
+                return;
+            }
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Скачивание...';
+            }
+            try {
+                const res = await fetch('/api/app_update/download', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        download_url: _appUpdateInfo.download_url,
+                        asset_name: _appUpdateInfo.asset_name || ''
+                    })
+                });
+                const data = await res.json();
+                if (res.ok && data.status === 'ok') {
+                    if (btn) btn.textContent = 'Открыто в Загрузках';
+                } else {
+                    throw new Error(data.message || 'Download failed');
+                }
+            } catch (e) {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = `Обновить до v${_appUpdateInfo.latest_version}`;
+                }
+                if (_appUpdateInfo.release_url) window.open(_appUpdateInfo.release_url, '_blank');
+            }
+        }
+
         initDeckDragAndDrop();
         initTrackQueue();
         initMediaSession();
         let startupToolsTimer = setTimeout(checkExternalTools, 600);
         let startupDownloadsTimer = setTimeout(pollDownloads, 700);
+        setTimeout(checkAppUpdate, 2000);
         fetchLibrary();
     </script>
 </body>
