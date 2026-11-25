@@ -2754,37 +2754,11 @@ def migrate_library_to_genres():
     with config_lock:
         try:
             cfg = load_config()
-            if cfg.get("genre_hierarchy_v1") and cfg.get("genre_self_heal_v1") and (cfg.get("presets_hierarchy_v1") or not cfg.get("presets")):
+            if cfg.get("genre_hierarchy_v1") and (cfg.get("presets_hierarchy_v1") or not cfg.get("presets")):
                 return
             default_genre = "Основное"
             main_genre_path = os.path.join(LIBRARY_DIR, default_genre)
             healed_folders = []
-
-            # 1. One-time self-healing: if Основное swallowed entire genres (excluding known theme containers like Пресеты),
-            # restore them to top-level LIBRARY_DIR
-            if not cfg.get("genre_self_heal_v1") and os.path.exists(main_genre_path) and os.path.isdir(main_genre_path):
-                try:
-                    for sub in sorted(os.listdir(main_genre_path)):
-                        sub_p = os.path.join(main_genre_path, sub)
-                        if not os.path.isdir(sub_p) or sub.startswith(".") or sub in ("Пресеты", "_INCOMING"):
-                            continue
-                        try:
-                            sub_items = os.listdir(sub_p)
-                        except Exception:
-                            continue
-                        sub_subdirs = [s for s in sub_items if os.path.isdir(os.path.join(sub_p, s)) and not s.startswith(".")]
-                        sub_direct_audio = [s for s in sub_items if os.path.isfile(os.path.join(sub_p, s)) and os.path.splitext(s)[1].lower() in AUDIO_EXTENSIONS]
-                        if len(sub_subdirs) > 0 and len(sub_direct_audio) == 0:
-                            dst = os.path.join(LIBRARY_DIR, sub)
-                            if not os.path.exists(dst):
-                                shutil.move(sub_p, dst)
-                                healed_folders.append(sub)
-
-                    remaining = [r for r in os.listdir(main_genre_path) if not r.startswith(".")]
-                    if not remaining:
-                        shutil.rmtree(main_genre_path, ignore_errors=True)
-                except Exception as e:
-                    print(f"[DynamicSoundboard] Self-healing error: {e}")
 
             if healed_folders:
                 old_durations = cfg.get("durations", {})
