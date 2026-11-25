@@ -35,7 +35,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "1.3.3"
+APP_VERSION = "1.3.4"
 __version__ = APP_VERSION
 PORT = 8000
 
@@ -182,8 +182,14 @@ def resolve_library_subpath(subpath):
             pass
     return p
 
-def mark_executable(p):
+def mark_executable(p, force=False):
+    # Only ever mutate binaries in user-space TOOLS_DIR (never the read-only .app bundle / BASE_DIR or Homebrew),
+    # and skip the chmod/xattr subprocess spawns when the binary is already executable (unless freshly installed).
     if sys.platform != "win32" and os.path.exists(p):
+        if not is_safe_library_path(p, base_dir=TOOLS_DIR, allow_base=False):
+            return
+        if not force and os.access(p, os.X_OK):
+            return
         try:
             os.chmod(p, 0o755)
             if sys.platform == "darwin":
@@ -276,6 +282,8 @@ def run_command_with_timeout(cmd, timeout=35):
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         **popen_kwargs
     )
     try:
@@ -302,7 +310,7 @@ def cleanup_orphaned_version_procs():
     if sys.platform not in ("darwin", "linux"):
         return
     try:
-        res = subprocess.run(["ps", "-Ao", "pid,ppid,command"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=3)
+        res = subprocess.run(["ps", "-Ao", "pid,ppid,command"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", timeout=3)
         for line in res.stdout.splitlines():
             parts = line.strip().split(None, 2)
             if len(parts) >= 3:
@@ -352,7 +360,7 @@ def get_binary_version(binary_path, arg="--version", timeout=35):
             except Exception:
                 ver = ""
 
-            if not ver and sys.platform != "win32":
+            if not ver and sys.platform != "win32" and not getattr(sys, "frozen", False):
                 try:
                     rc_py, stdout_py, stderr_py = run_command_with_timeout([sys.executable, binary_path, arg], timeout=timeout)
                     raw_text_py = stdout_py.strip() if stdout_py else stderr_py.strip()
@@ -472,7 +480,11 @@ def run_tools_health_check():
                         "message": f"Готов к работе. Версия {clean_ver} подтверждена ({dt} сек)"
                     }
                 else:
-                    rc_py, stdout_py, stderr_py = run_command_with_timeout([sys.executable, ytdl_p, "--version"], timeout=35)
+                    if getattr(sys, "frozen", False) or sys.platform == "win32":
+                        # In a frozen bundle sys.executable is the app itself: never spawn a duplicate server instance
+                        rc_py, stdout_py, stderr_py = rc, "", ""
+                    else:
+                        rc_py, stdout_py, stderr_py = run_command_with_timeout([sys.executable, ytdl_p, "--version"], timeout=35)
                     dt_py = round(time.time() - t0, 2)
                     out_ver_py = stdout_py.strip() or stderr_py.strip()
                     if rc_py == 0 and out_ver_py:
@@ -651,6 +663,21 @@ def check_tools_updates():
         }
     }
 
+def safe_extract_zip(z, dest_dir):
+    """Extract a zip member-by-member, rejecting symlinks and any entry resolving outside dest_dir (Zip Slip)."""
+    members = z.infolist()
+    for member in members:
+        if os.path.isabs(member.filename) or ((member.external_attr >> 16) & 0o170000) == 0o120000:
+            raise RuntimeError(f"Небезопасный элемент в архиве: {member.filename}")
+        member_dest = os.path.join(dest_dir, member.filename)
+        if not is_safe_library_path(member_dest, base_dir=dest_dir, allow_base=False):
+            raise RuntimeError(f"Небезопасный путь в архиве: {member.filename}")
+    for member in members:
+        member_dest = os.path.join(dest_dir, member.filename)
+        if not is_safe_library_path(member_dest, base_dir=dest_dir, allow_base=False):
+            raise RuntimeError(f"Небезопасный путь в архиве: {member.filename}")
+        z.extract(member, dest_dir)
+
 def run_tools_installer(force=False):
     global TOOLS_INSTALL_STATE, FFPROBE_BIN, YTDL_BIN
     with tools_lock:
@@ -681,6 +708,14 @@ def run_tools_installer(force=False):
 
     def extract_gz_or_zip(archive_path, target_bin, expected_member_name=None):
         tmp_target = f"{target_bin}.extract.tmp"
+        try:
+            _extract_gz_or_zip_inner(archive_path, target_bin, tmp_target, expected_member_name)
+        finally:
+            if os.path.exists(tmp_target):
+                try: os.remove(tmp_target)
+                except Exception: pass
+
+    def _extract_gz_or_zip_inner(archive_path, target_bin, tmp_target, expected_member_name=None):
         if archive_path.endswith(".gz"):
             with gzip.open(archive_path, 'rb') as gz_in, open(tmp_target, 'wb') as out_f:
                 shutil.copyfileobj(gz_in, out_f, length=64 * 1024)
@@ -699,8 +734,8 @@ def run_tools_installer(force=False):
                         shutil.copyfileobj(src, dst, length=64 * 1024)
                     os.replace(tmp_target, target_bin)
                 else:
-                    z.extractall(TOOLS_DIR)
-        mark_executable(target_bin)
+                    safe_extract_zip(z, TOOLS_DIR)
+        mark_executable(target_bin, force=True)
         if os.path.exists(archive_path):
             try:
                 os.remove(archive_path)
@@ -756,7 +791,7 @@ def run_tools_installer(force=False):
                         with tools_lock:
                             TOOLS_INSTALL_STATE["message"] = "Распаковка yt-dlp..."
                         with zipfile.ZipFile(zip_path, 'r') as z:
-                            z.extractall(TOOLS_DIR)
+                            safe_extract_zip(z, TOOLS_DIR)
                         if os.path.exists(zip_path):
                             try: os.remove(zip_path)
                             except Exception: pass
@@ -766,7 +801,7 @@ def run_tools_installer(force=False):
                                 try: os.remove(ytdl_bin_path)
                                 except Exception: pass
                             os.replace(extracted_bin, ytdl_bin_path)
-                        mark_executable(ytdl_bin_path)
+                        mark_executable(ytdl_bin_path, force=True)
                         if sys.platform == "darwin":
                             internal_p = os.path.join(TOOLS_DIR, "_internal")
                             if os.path.exists(internal_p):
@@ -774,7 +809,7 @@ def run_tools_installer(force=False):
                                 subprocess.run(["xattr", "-c", internal_p], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                     else:
                         download_file_to(url, ytdl_bin_path, "yt-dlp")
-                        mark_executable(ytdl_bin_path)
+                        mark_executable(ytdl_bin_path, force=True)
                     download_ok = True
                     break
                 except Exception as e:
@@ -941,6 +976,15 @@ def run_ytdlp_update():
 DOWNLOAD_TASKS = {}
 DOWNLOAD_PROCESSES = {}
 tasks_lock = threading.Lock()
+
+def _safe_task_update(task_id, fields):
+    """Caller must hold tasks_lock. Skips evicted/cleared tasks and never resurrects a cancelled task."""
+    t = DOWNLOAD_TASKS.get(task_id)
+    if not t:
+        return
+    if t.get("status") == "cancelled" and fields.get("status") != "cancelled":
+        return
+    t.update(fields)
 download_pool = ThreadPoolExecutor(max_workers=3)
 
 def find_yandex_browser_profile():
@@ -1032,6 +1076,8 @@ def humanize_ytdl_error(raw_err):
 
 def sanitize_filename(name):
     s = re.sub(r'[\\/*?:"<>|]', '', name).strip()
+    # Leading/trailing dots would allow "." / ".." traversal components (and hidden/invalid names on Windows)
+    s = s.strip(". ")
     return s or "track"
 
 _YANDEX_TOKEN_CACHE = {"token": "", "expires": 0}
@@ -1076,7 +1122,7 @@ def get_yandex_cookie_header(browser):
             else:
                 cmd.extend(["--cookies-from-browser", browser])
             if can_run:
-                cmd.append("https://music.yandex.ru")
+                cmd.extend(["--", "https://music.yandex.ru"])
                 rc, stdout, stderr = run_command_with_timeout(cmd, timeout=30)
                 if os.path.exists(temp_dump):
                     c_str = parse_cookie_file_yandex(temp_dump)
@@ -1086,6 +1132,11 @@ def get_yandex_cookie_header(browser):
                         return c_str
         except Exception:
             pass
+        finally:
+            # Never leave plaintext browser cookies on disk (timeout / error paths)
+            if os.path.exists(temp_dump):
+                try: os.remove(temp_dump)
+                except Exception: pass
 
     if os.path.exists(USER_COOKIE_FILE):
         return parse_cookie_file_yandex(USER_COOKIE_FILE)
@@ -1111,7 +1162,7 @@ def get_yandex_oauth_token(browser):
             'Ya-Client-Host': 'passport.yandex.ru',
             'Ya-Client-Cookie': cookie_str
         })
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with urllib.request.urlopen(req, context=get_secure_ssl_context(), timeout=10) as resp:
             res = json.loads(resp.read().decode('utf-8'))
             tok = res.get('access_token')
             if tok:
@@ -1133,7 +1184,7 @@ def download_single_yandex_track(track_id, dest_dir, oauth_token=None, task_id=N
 
     meta_url = f"https://api.music.yandex.net/tracks/{track_id}"
     req = urllib.request.Request(meta_url, headers=headers)
-    with urllib.request.urlopen(req, timeout=15) as resp:
+    with urllib.request.urlopen(req, context=get_secure_ssl_context(), timeout=15) as resp:
         meta_json = json.loads(resp.read().decode('utf-8'))
         results = meta_json.get('result', [])
         if not results:
@@ -1161,7 +1212,7 @@ def download_single_yandex_track(track_id, dest_dir, oauth_token=None, task_id=N
 
     dl_url = f"https://api.music.yandex.net/tracks/{track_id}/download-info"
     dl_req = urllib.request.Request(dl_url, headers=headers)
-    with urllib.request.urlopen(dl_req, timeout=15) as resp:
+    with urllib.request.urlopen(dl_req, context=get_secure_ssl_context(), timeout=15) as resp:
         dl_json = json.loads(resp.read().decode('utf-8'))
         streams = dl_json.get('result', [])
         if not streams:
@@ -1172,10 +1223,10 @@ def download_single_yandex_track(track_id, dest_dir, oauth_token=None, task_id=N
 
     is_preview = best_stream.get('preview', False)
     dl_xml_url = best_stream.get('downloadInfoUrl')
-    if not dl_xml_url:
+    if not dl_xml_url or urllib.parse.urlparse(dl_xml_url).scheme != "https":
         raise RuntimeError(f"Отсутствует адрес загрузки для {display_name}")
 
-    with urllib.request.urlopen(urllib.request.Request(dl_xml_url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=15) as resp:
+    with urllib.request.urlopen(urllib.request.Request(dl_xml_url, headers={'User-Agent': 'Mozilla/5.0'}), context=get_secure_ssl_context(), timeout=15) as resp:
         xml_root = ET.fromstring(resp.read().decode('utf-8'))
         host = xml_root.find('host').text
         path = xml_root.find('path').text
@@ -1191,7 +1242,7 @@ def download_single_yandex_track(track_id, dest_dir, oauth_token=None, task_id=N
         cover_url = 'https://' + cover_uri.replace('%%', '600x600')
         temp_cover = os.path.join(DATA_DIR, f".temp_cov_{track_id}_{uuid.uuid4().hex[:4]}.jpg")
         try:
-            with urllib.request.urlopen(urllib.request.Request(cover_url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=10) as c_resp:
+            with urllib.request.urlopen(urllib.request.Request(cover_url, headers={'User-Agent': 'Mozilla/5.0'}), context=get_secure_ssl_context(), timeout=10) as c_resp:
                 with open(temp_cover, 'wb') as cf:
                     cf.write(c_resp.read())
         except Exception:
@@ -1203,22 +1254,24 @@ def download_single_yandex_track(track_id, dest_dir, oauth_token=None, task_id=N
     for _ in range(5):
         try:
             r = urllib.request.Request(curr_url, headers={'User-Agent': 'Mozilla/5.0'})
-            resp_obj = urllib.request.urlopen(r, timeout=15)
+            resp_obj = urllib.request.urlopen(r, context=get_secure_ssl_context(), timeout=15)
             break
         except urllib.error.HTTPError as e:
             if e.code in (301, 302, 303, 307, 308) and 'Location' in e.headers:
-                curr_url = e.headers['Location']
+                curr_url = urllib.parse.urljoin(curr_url, e.headers['Location'])
+                if urllib.parse.urlparse(curr_url).scheme != "https":
+                    raise RuntimeError("Недопустимый адрес перенаправления аудиосервера")
                 continue
             raise
 
     if not resp_obj:
         raise RuntimeError("Не удалось подключиться к аудиосерверу Яндекс.Музыки")
 
-    total_size = int(resp_obj.headers.get('Content-Length', 0))
-    downloaded = 0
-    start_t = time.time()
-
+    stream_complete = False
     try:
+        total_size = int(resp_obj.headers.get('Content-Length', 0) or 0)
+        downloaded = 0
+        start_t = time.time()
         with open(temp_raw, 'wb') as out_f:
             while True:
                 if task_id:
@@ -1252,59 +1305,71 @@ def download_single_yandex_track(track_id, dest_dir, oauth_token=None, task_id=N
                             else:
                                 t["percent"] = min(99, pct)
                                 t["message"] = f"Загрузка ({pct}%){quality_tag} • {speed_str}"
+        stream_complete = True
     finally:
         resp_obj.close()
+        if not stream_complete:
+            # Cancel / network error: never leave partial media or cover temp files in DATA_DIR
+            for _tmp in (temp_raw, temp_cover):
+                if _tmp and os.path.exists(_tmp):
+                    try: os.remove(_tmp)
+                    except Exception: pass
 
     clean_fname = sanitize_filename(f"{artists} - {title}") + ".mp3"
     final_path = os.path.join(dest_dir, clean_fname)
 
-    ffmpeg_bin = find_ffmpeg()
-    if ffmpeg_bin:
-        cmd = [ffmpeg_bin, "-y", "-i", temp_raw]
-        if temp_cover and os.path.exists(temp_cover):
+    try:
+        ffmpeg_bin = find_ffmpeg()
+        if ffmpeg_bin:
+            cmd = [ffmpeg_bin, "-y", "-i", temp_raw]
+            if temp_cover and os.path.exists(temp_cover):
+                cmd.extend([
+                    "-i", temp_cover,
+                    "-map", "0:a", "-map", "1:v",
+                    "-c:v", "mjpeg",
+                    "-metadata:s:v", "title=Album cover",
+                    "-metadata:s:v", "comment=Cover (front)"
+                ])
+            else:
+                cmd.extend(["-map", "0:a"])
+
             cmd.extend([
-                "-i", temp_cover,
-                "-map", "0:a", "-map", "1:v",
-                "-c:v", "mjpeg",
-                "-metadata:s:v", "title=Album cover",
-                "-metadata:s:v", "comment=Cover (front)"
+                "-c:a", "copy",
+                "-id3v2_version", "3",
+                "-metadata", f"title={title}",
+                "-metadata", f"artist={artists}",
+                "-metadata", f"album={album_title}",
+                "-metadata", f"date={album_year}",
+                final_path
             ])
+            try:
+                res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300, **SUBPROCESS_KWARGS)
+                ff_ok = res.returncode == 0
+            except subprocess.TimeoutExpired:
+                ff_ok = False
+            if not ff_ok or not os.path.exists(final_path):
+                shutil.move(temp_raw, final_path)
         else:
-            cmd.extend(["-map", "0:a"])
-
-        cmd.extend([
-            "-c:a", "copy",
-            "-id3v2_version", "3",
-            "-metadata", f"title={title}",
-            "-metadata", f"artist={artists}",
-            "-metadata", f"album={album_title}",
-            "-metadata", f"date={album_year}",
-            final_path
-        ])
-        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **SUBPROCESS_KWARGS)
-        if res.returncode != 0 or not os.path.exists(final_path):
             shutil.move(temp_raw, final_path)
-    else:
-        shutil.move(temp_raw, final_path)
-
-    if os.path.exists(temp_raw):
-        try: os.remove(temp_raw)
-        except Exception: pass
-    if temp_cover and os.path.exists(temp_cover):
-        try: os.remove(temp_cover)
-        except Exception: pass
+    finally:
+        if os.path.exists(temp_raw):
+            try: os.remove(temp_raw)
+            except Exception: pass
+        if temp_cover and os.path.exists(temp_cover):
+            try: os.remove(temp_cover)
+            except Exception: pass
 
     return True, display_name, is_preview
 
 def execute_yandex_download_task(task_id, url, target_folder, browser, mode="single"):
     target_clean = (target_folder or '').strip().lstrip('/\\')
     dest_folder = os.path.abspath(os.path.join(LIBRARY_DIR, target_clean)) if target_clean else os.path.join(LIBRARY_DIR, "_INCOMING")
-    if not is_safe_library_path(dest_folder):
+    if not is_safe_library_path(dest_folder, allow_base=False):
         dest_folder = os.path.join(LIBRARY_DIR, "_INCOMING")
     os.makedirs(dest_folder, exist_ok=True)
 
     with tasks_lock:
-        DOWNLOAD_TASKS[task_id].update({
+        _safe_task_update(task_id, {
             "status": "downloading",
             "message": "Авторизация и получение данных Яндекс.Музыки...",
             "percent": 0
@@ -1332,7 +1397,7 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
                 return
             with tasks_lock:
                 note = " (30с превью: база куки заблокирована или нет Плюса. Закройте браузер или загрузите cookies.txt)" if is_prev else ""
-                DOWNLOAD_TASKS[task_id].update({
+                _safe_task_update(task_id, {
                     "status": "finished",
                     "percent": 100,
                     "track_percent": 100,
@@ -1346,11 +1411,11 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
         if album_match and not track_match:
             album_id = album_match.group(1)
             with tasks_lock:
-                DOWNLOAD_TASKS[task_id]["message"] = f"Загрузка метаданных альбома #{album_id}..."
+                _safe_task_update(task_id, {"message": f"Загрузка метаданных альбома #{album_id}..."})
 
             album_api_url = f"https://api.music.yandex.net/albums/{album_id}/with-tracks"
             req = urllib.request.Request(album_api_url, headers=headers)
-            with urllib.request.urlopen(req, timeout=15) as resp:
+            with urllib.request.urlopen(req, context=get_secure_ssl_context(), timeout=15) as resp:
                 alb_data = json.loads(resp.read().decode('utf-8')).get('result', {})
 
             alb_title = alb_data.get('title') or f"Album_{album_id}"
@@ -1359,6 +1424,8 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
 
             album_folder_name = sanitize_filename(f"{alb_artist} - {alb_title}")
             album_dest_dir = os.path.join(dest_folder, album_folder_name)
+            if not is_safe_library_path(album_dest_dir, allow_base=False):
+                raise RuntimeError("Недопустимое имя папки альбома")
             os.makedirs(album_dest_dir, exist_ok=True)
 
             all_tracks = []
@@ -1373,7 +1440,7 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
 
             total = len(all_tracks)
             with tasks_lock:
-                DOWNLOAD_TASKS[task_id].update({
+                _safe_task_update(task_id, {
                     "title": f"{alb_artist} — {alb_title}",
                     "item_total": total,
                     "item_curr": 1
@@ -1392,7 +1459,7 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
 
             with tasks_lock:
                 note = " (превью: база куки заблокирована или нет Плюса. Закройте браузер или загрузите cookies.txt)" if any_preview else ""
-                DOWNLOAD_TASKS[task_id].update({
+                _safe_task_update(task_id, {
                     "status": "finished",
                     "percent": 100,
                     "track_percent": 100,
@@ -1407,16 +1474,18 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
             user = playlist_match.group(1) or 'yamusic-daily'
             kind = playlist_match.group(2)
             with tasks_lock:
-                DOWNLOAD_TASKS[task_id]["message"] = f"Загрузка плейлиста #{kind}..."
+                _safe_task_update(task_id, {"message": f"Загрузка плейлиста #{kind}..."})
 
             pl_api_url = f"https://api.music.yandex.net/users/{user}/playlists/{kind}"
             req = urllib.request.Request(pl_api_url, headers=headers)
-            with urllib.request.urlopen(req, timeout=15) as resp:
+            with urllib.request.urlopen(req, context=get_secure_ssl_context(), timeout=15) as resp:
                 pl_data = json.loads(resp.read().decode('utf-8')).get('result', {})
 
             pl_title = pl_data.get('title') or f"Playlist_{kind}"
             pl_folder_name = sanitize_filename(pl_title)
             pl_dest_dir = os.path.join(dest_folder, pl_folder_name)
+            if not is_safe_library_path(pl_dest_dir, allow_base=False):
+                raise RuntimeError("Недопустимое имя папки плейлиста")
             os.makedirs(pl_dest_dir, exist_ok=True)
 
             tracks_raw = pl_data.get('tracks', [])
@@ -1432,7 +1501,7 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
 
             total = len(all_tracks)
             with tasks_lock:
-                DOWNLOAD_TASKS[task_id].update({
+                _safe_task_update(task_id, {
                     "title": pl_title,
                     "item_total": total,
                     "item_curr": 1
@@ -1451,7 +1520,7 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
 
             with tasks_lock:
                 note = " (превью: база куки заблокирована или нет Плюса. Закройте браузер или загрузите cookies.txt)" if any_preview else ""
-                DOWNLOAD_TASKS[task_id].update({
+                _safe_task_update(task_id, {
                     "status": "finished",
                     "percent": 100,
                     "track_percent": 100,
@@ -1472,7 +1541,7 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
         elif "413" in err_msg:
             err_msg = "Слишком большой размер сессии (413). Загрузите чистый cookies.txt только с вкладки music.yandex.ru."
         with tasks_lock:
-            DOWNLOAD_TASKS[task_id].update({
+            _safe_task_update(task_id, {
                 "status": "error",
                 "message": err_msg
             })
@@ -1492,8 +1561,11 @@ def get_spotify_embed_data(url):
     else:
         if 'spotify.link/' in raw_url:
             try:
+                sl = urllib.parse.urlparse(raw_url)
+                if sl.scheme != "https" or (sl.hostname or "").lower() != "spotify.link":
+                    raise ValueError("untrusted short link")
                 req = urllib.request.Request(raw_url, headers={'User-Agent': 'Mozilla/5.0'})
-                with urllib.request.urlopen(req, timeout=10) as resp:
+                with urllib.request.urlopen(req, context=get_secure_ssl_context(), timeout=10) as resp:
                     raw_url = resp.geturl()
             except Exception:
                 pass
@@ -1511,7 +1583,7 @@ def get_spotify_embed_data(url):
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'en-US,en;q=0.9,ru;q=0.8'
     })
-    with urllib.request.urlopen(req, timeout=15) as resp:
+    with urllib.request.urlopen(req, context=get_secure_ssl_context(), timeout=15) as resp:
         html = resp.read().decode('utf-8')
 
     m_json = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html)
@@ -1564,14 +1636,14 @@ def download_single_spotify_track(task_id, ytdlp_bin, ffmpeg_bin, title, artist,
         "--flat-playlist",
         "--socket-timeout", "10",
         "--default-search", "ytsearch5",
-        f"ytsearch5:{search_query}"
     ]
     if ffmpeg_bin:
         search_cmd.extend(["--ffmpeg-location", os.path.dirname(ffmpeg_bin)])
+    search_cmd.extend(["--", f"ytsearch5:{search_query}"])
 
     candidates = []
     try:
-        res = subprocess.run(search_cmd, capture_output=True, text=True, timeout=20, **SUBPROCESS_KWARGS)
+        res = subprocess.run(search_cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, **SUBPROCESS_KWARGS)
         for line in res.stdout.strip().split('\n'):
             if line:
                 try:
@@ -1586,7 +1658,7 @@ def download_single_spotify_track(task_id, ytdlp_bin, ffmpeg_bin, title, artist,
         fallback_q = f"{main_artist} {q_title} audio"
         search_cmd[-1] = f"ytsearch5:{fallback_q}"
         try:
-            res = subprocess.run(search_cmd, capture_output=True, text=True, timeout=20, **SUBPROCESS_KWARGS)
+            res = subprocess.run(search_cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, **SUBPROCESS_KWARGS)
             for line in res.stdout.strip().split('\n'):
                 if line:
                     try:
@@ -1614,7 +1686,7 @@ def download_single_spotify_track(task_id, ytdlp_bin, ffmpeg_bin, title, artist,
     candidates.sort(key=candidate_score)
     best = candidates[0]
     video_id = best.get('id')
-    if not video_id:
+    if not video_id or not re.match(r'^[A-Za-z0-9_-]{6,20}$', str(video_id)):
         return False, track_display, "no_video_id"
 
     video_url = f"https://www.youtube.com/watch?v={video_id}"
@@ -1624,7 +1696,6 @@ def download_single_spotify_track(task_id, ytdlp_bin, ffmpeg_bin, title, artist,
     temp_out_tmpl = os.path.join(DATA_DIR, f".temp_sp_{temp_uid}.%(ext)s")
     dl_cmd = [
         ytdlp_bin,
-        video_url,
         "--newline",
         "--no-playlist",
         "--socket-timeout", "15",
@@ -1632,13 +1703,24 @@ def download_single_spotify_track(task_id, ytdlp_bin, ffmpeg_bin, title, artist,
     ]
     if ffmpeg_bin:
         dl_cmd.extend(["--ffmpeg-location", os.path.dirname(ffmpeg_bin)])
-    dl_cmd.extend(["-o", temp_out_tmpl])
+    dl_cmd.extend(["-o", temp_out_tmpl, "--", video_url])
 
     popen_kwargs = dict(SUBPROCESS_KWARGS)
     if sys.platform != "win32":
         popen_kwargs["start_new_session"] = True
 
     proc = None
+    sp_cancelled = False
+
+    def _cleanup_sp_temps():
+        try:
+            for f in os.listdir(DATA_DIR):
+                if f.startswith(f".temp_sp_{temp_uid}") or f.startswith(f".temp_cov_{temp_uid}"):
+                    try: os.remove(os.path.join(DATA_DIR, f))
+                    except Exception: pass
+        except Exception:
+            pass
+
     try:
         proc = subprocess.Popen(
             dl_cmd,
@@ -1646,6 +1728,8 @@ def download_single_spotify_track(task_id, ytdlp_bin, ffmpeg_bin, title, artist,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             **popen_kwargs
         )
         with tasks_lock:
@@ -1657,8 +1741,8 @@ def download_single_spotify_track(task_id, ytdlp_bin, ffmpeg_bin, title, artist,
                 continue
             with tasks_lock:
                 if DOWNLOAD_TASKS.get(task_id, {}).get("status") == "cancelled":
-                    kill_process_tree(proc)
-                    return False, track_display, "cancelled"
+                    sp_cancelled = True
+                    break
             pct_match = re.search(r"\[download\]\s+([\d\.]+)%", line)
             if pct_match:
                 raw_pct = float(pct_match.group(1))
@@ -1681,14 +1765,35 @@ def download_single_spotify_track(task_id, ytdlp_bin, ffmpeg_bin, title, artist,
                             t["percent"] = min(99, round(raw_pct))
                             sp_str = f" • {t['speed']}" if t.get("speed") else ""
                             t["message"] = f"Загрузка ({round(raw_pct)}%){sp_str}"
+        if sp_cancelled:
+            # kill outside tasks_lock (kill_process_tree sleeps / runs taskkill)
+            kill_process_tree(proc)
         proc.wait()
     finally:
+        if proc is not None:
+            if proc.poll() is None:
+                kill_process_tree(proc)
+            try:
+                proc.stdout.close()
+            except Exception:
+                pass
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                pass
         with tasks_lock:
             DOWNLOAD_PROCESSES.pop(task_id, None)
+        if sp_cancelled:
+            _cleanup_sp_temps()
+
+    if sp_cancelled:
+        return False, track_display, "cancelled"
 
     with tasks_lock:
-        if DOWNLOAD_TASKS.get(task_id, {}).get("status") == "cancelled":
-            return False, track_display, "cancelled"
+        sp_cancelled = DOWNLOAD_TASKS.get(task_id, {}).get("status") == "cancelled"
+    if sp_cancelled:
+        _cleanup_sp_temps()
+        return False, track_display, "cancelled"
 
     temp_audio = None
     for f in os.listdir(DATA_DIR):
@@ -1697,72 +1802,75 @@ def download_single_spotify_track(task_id, ytdlp_bin, ffmpeg_bin, title, artist,
             break
 
     if not temp_audio or not os.path.exists(temp_audio):
+        _cleanup_sp_temps()
         return False, track_display, "download_failed"
 
     # 3. Скачивание оригинальной обложки Spotify
     temp_cover = None
-    if cover_url:
-        temp_cover = os.path.join(DATA_DIR, f".temp_cov_{temp_uid}.jpg")
-        try:
-            with urllib.request.urlopen(urllib.request.Request(cover_url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=10) as c_resp:
-                with open(temp_cover, 'wb') as cf:
-                    cf.write(c_resp.read())
-        except Exception:
-            temp_cover = None
+    try:
+        if cover_url and urllib.parse.urlparse(cover_url).scheme == "https":
+            temp_cover = os.path.join(DATA_DIR, f".temp_cov_{temp_uid}.jpg")
+            try:
+                with urllib.request.urlopen(urllib.request.Request(cover_url, headers={'User-Agent': 'Mozilla/5.0'}), context=get_secure_ssl_context(), timeout=10) as c_resp:
+                    with open(temp_cover, 'wb') as cf:
+                        cf.write(c_resp.read())
+            except Exception:
+                temp_cover = None
 
-    # 4. Встраивание метаданных и обложки через FFmpeg
-    clean_name = sanitize_filename(f"{artist} - {title}")
-    if len(clean_name) > 180:
-        clean_name = clean_name[:180].strip()
-    clean_fname = clean_name + ".mp3"
-    final_path = os.path.join(dest_dir, clean_fname)
+        # 4. Встраивание метаданных и обложки через FFmpeg
+        clean_name = sanitize_filename(f"{artist} - {title}")
+        if len(clean_name) > 180:
+            clean_name = clean_name[:180].strip()
+        clean_fname = clean_name + ".mp3"
+        final_path = os.path.join(dest_dir, clean_fname)
 
-    if ffmpeg_bin:
-        ff_cmd = [ffmpeg_bin, "-y", "-i", temp_audio]
-        if temp_cover and os.path.exists(temp_cover):
+        if ffmpeg_bin:
+            ff_cmd = [ffmpeg_bin, "-y", "-i", temp_audio]
+            if temp_cover and os.path.exists(temp_cover):
+                ff_cmd.extend([
+                    "-i", temp_cover,
+                    "-map", "0:a", "-map", "1:v",
+                    "-c:v", "mjpeg",
+                    "-metadata:s:v", "title=Album cover",
+                    "-metadata:s:v", "comment=Cover (front)"
+                ])
+            else:
+                ff_cmd.extend(["-map", "0:a"])
+
+            if temp_audio.lower().endswith(".mp3"):
+                ff_cmd.extend(["-c:a", "copy"])
+            else:
+                ff_cmd.extend(["-c:a", "libmp3lame", "-b:a", "320k"])
+
             ff_cmd.extend([
-                "-i", temp_cover,
-                "-map", "0:a", "-map", "1:v",
-                "-c:v", "mjpeg",
-                "-metadata:s:v", "title=Album cover",
-                "-metadata:s:v", "comment=Cover (front)"
+                "-id3v2_version", "3",
+                "-metadata", f"title={title}",
+                "-metadata", f"artist={artist}"
             ])
+            if album:
+                ff_cmd.extend(["-metadata", f"album={album}"])
+            if year:
+                ff_cmd.extend(["-metadata", f"date={year}"])
+            ff_cmd.append(final_path)
+
+            try:
+                res = subprocess.run(ff_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300, **SUBPROCESS_KWARGS)
+                ff_ok = res.returncode == 0
+            except subprocess.TimeoutExpired:
+                ff_ok = False
+            if not ff_ok or not os.path.exists(final_path):
+                shutil.move(temp_audio, final_path)
         else:
-            ff_cmd.extend(["-map", "0:a"])
-
-        if temp_audio.lower().endswith(".mp3"):
-            ff_cmd.extend(["-c:a", "copy"])
-        else:
-            ff_cmd.extend(["-c:a", "libmp3lame", "-b:a", "320k"])
-
-        ff_cmd.extend([
-            "-id3v2_version", "3",
-            "-metadata", f"title={title}",
-            "-metadata", f"artist={artist}"
-        ])
-        if album:
-            ff_cmd.extend(["-metadata", f"album={album}"])
-        if year:
-            ff_cmd.extend(["-metadata", f"date={year}"])
-        ff_cmd.append(final_path)
-
-        res = subprocess.run(ff_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **SUBPROCESS_KWARGS)
-        if res.returncode != 0 or not os.path.exists(final_path):
             shutil.move(temp_audio, final_path)
-    else:
-        shutil.move(temp_audio, final_path)
-
-    # 5. Очистка временных файлов
-    if temp_audio and os.path.exists(temp_audio):
-        try: os.remove(temp_audio)
-        except Exception: pass
-    if temp_cover and os.path.exists(temp_cover):
-        try: os.remove(temp_cover)
-        except Exception: pass
-    for f in os.listdir(DATA_DIR):
-        if f.startswith(f".temp_sp_{temp_uid}"):
-            try: os.remove(os.path.join(DATA_DIR, f))
+    finally:
+        # 5. Очистка временных файлов (включая ошибки/отмены)
+        if temp_audio and os.path.exists(temp_audio):
+            try: os.remove(temp_audio)
             except Exception: pass
+        if temp_cover and os.path.exists(temp_cover):
+            try: os.remove(temp_cover)
+            except Exception: pass
+        _cleanup_sp_temps()
 
     return True, track_display, "ok"
 
@@ -1770,7 +1878,7 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
     binary = find_ytdlp()
     if not binary:
         with tasks_lock:
-            DOWNLOAD_TASKS[task_id].update({
+            _safe_task_update(task_id, {
                 "status": "error",
                 "message": "yt-dlp не найден! Нажмите 'Установить софт'."
             })
@@ -1780,12 +1888,12 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
 
     target_clean = (target_folder or '').strip().lstrip('/\\')
     dest_folder = os.path.abspath(os.path.join(LIBRARY_DIR, target_clean)) if target_clean else os.path.join(LIBRARY_DIR, "_INCOMING")
-    if not is_safe_library_path(dest_folder):
+    if not is_safe_library_path(dest_folder, allow_base=False):
         dest_folder = os.path.join(LIBRARY_DIR, "_INCOMING")
     os.makedirs(dest_folder, exist_ok=True)
 
     with tasks_lock:
-        DOWNLOAD_TASKS[task_id].update({
+        _safe_task_update(task_id, {
             "status": "downloading",
             "message": "Подключение к каталогу Spotify...",
             "percent": 0
@@ -1813,14 +1921,14 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
             if not ok:
                 if reason != "cancelled":
                     with tasks_lock:
-                        DOWNLOAD_TASKS[task_id].update({
+                        _safe_task_update(task_id, {
                             "status": "error",
                             "message": f"Не удалось скачать трек Spotify: {reason}"
                         })
                 return
 
             with tasks_lock:
-                DOWNLOAD_TASKS[task_id].update({
+                _safe_task_update(task_id, {
                     "status": "finished",
                     "percent": 100,
                     "track_percent": 100,
@@ -1842,6 +1950,8 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
 
             folder_name = sanitize_filename(f"{alb_artist} - {alb_title}")
             album_dest_dir = os.path.join(dest_folder, folder_name)
+            if not is_safe_library_path(album_dest_dir, allow_base=False):
+                raise RuntimeError("Недопустимое имя папки альбома")
             os.makedirs(album_dest_dir, exist_ok=True)
 
             raw_tracks = entity.get('trackList', [])
@@ -1850,7 +1960,7 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
 
             total = len(raw_tracks)
             with tasks_lock:
-                DOWNLOAD_TASKS[task_id].update({
+                _safe_task_update(task_id, {
                     "title": f"{alb_artist} — {alb_title}",
                     "item_total": total,
                     "item_curr": 1
@@ -1880,7 +1990,7 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
                 raise RuntimeError("Не удалось загрузить треки альбома из источника")
 
             with tasks_lock:
-                DOWNLOAD_TASKS[task_id].update({
+                _safe_task_update(task_id, {
                     "status": "finished",
                     "percent": 100,
                     "track_percent": 100,
@@ -1895,6 +2005,8 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
             pl_title = entity.get('title') or entity.get('name') or f"Playlist_{entity_id}"
             folder_name = sanitize_filename(pl_title)
             pl_dest_dir = os.path.join(dest_folder, folder_name)
+            if not is_safe_library_path(pl_dest_dir, allow_base=False):
+                raise RuntimeError("Недопустимое имя папки плейлиста")
             os.makedirs(pl_dest_dir, exist_ok=True)
 
             raw_tracks = entity.get('trackList', [])
@@ -1903,7 +2015,7 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
 
             total = len(raw_tracks)
             with tasks_lock:
-                DOWNLOAD_TASKS[task_id].update({
+                _safe_task_update(task_id, {
                     "title": pl_title,
                     "item_total": total,
                     "item_curr": 1
@@ -1933,7 +2045,7 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
                 raise RuntimeError("Не удалось загрузить треки плейлиста из источника")
 
             with tasks_lock:
-                DOWNLOAD_TASKS[task_id].update({
+                _safe_task_update(task_id, {
                     "status": "finished",
                     "percent": 100,
                     "track_percent": 100,
@@ -1948,6 +2060,8 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
             art_name = entity.get('name') or entity.get('title') or f"Artist_{entity_id}"
             folder_name = sanitize_filename(f"{art_name} - Top Tracks")
             art_dest_dir = os.path.join(dest_folder, folder_name)
+            if not is_safe_library_path(art_dest_dir, allow_base=False):
+                raise RuntimeError("Недопустимое имя папки артиста")
             os.makedirs(art_dest_dir, exist_ok=True)
 
             raw_tracks = entity.get('trackList', [])
@@ -1956,7 +2070,7 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
 
             total = len(raw_tracks)
             with tasks_lock:
-                DOWNLOAD_TASKS[task_id].update({
+                _safe_task_update(task_id, {
                     "title": f"{art_name} — Популярное",
                     "item_total": total,
                     "item_curr": 1
@@ -1986,7 +2100,7 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
                 raise RuntimeError("Не удалось загрузить треки артиста из источника")
 
             with tasks_lock:
-                DOWNLOAD_TASKS[task_id].update({
+                _safe_task_update(task_id, {
                     "status": "finished",
                     "percent": 100,
                     "track_percent": 100,
@@ -2001,7 +2115,7 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
     except Exception as e:
         err_msg = str(e)
         with tasks_lock:
-            DOWNLOAD_TASKS[task_id].update({
+            _safe_task_update(task_id, {
                 "status": "error",
                 "message": f"Spotify: {err_msg}"
             })
@@ -2019,7 +2133,7 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
     binary = find_ytdlp()
     if not binary:
         with tasks_lock:
-            DOWNLOAD_TASKS[task_id].update({
+            _safe_task_update(task_id, {
                 "status": "error",
                 "message": "yt-dlp не найден! Нажмите 'Установить софт'."
             })
@@ -2037,7 +2151,7 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
 
     target_clean = (target_folder or '').strip().lstrip('/\\')
     dest_folder = os.path.abspath(os.path.join(LIBRARY_DIR, target_clean)) if target_clean else os.path.join(LIBRARY_DIR, "_INCOMING")
-    if not is_safe_library_path(dest_folder):
+    if not is_safe_library_path(dest_folder, allow_base=False):
         dest_folder = os.path.join(LIBRARY_DIR, "_INCOMING")
     os.makedirs(dest_folder, exist_ok=True)
 
@@ -2046,7 +2160,6 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
         clean_url = url.split('&t=')[0].split('?t=')[0]
         cmd = [
             binary,
-            clean_url,
             "--newline",
             "--yes-playlist",
             "--socket-timeout", "10",
@@ -2061,7 +2174,6 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
         clean_url = extract_single_track_url(url)
         cmd = [
             binary,
-            clean_url,
             "--newline",
             "--no-playlist",
             "--playlist-items", "1",
@@ -2079,7 +2191,7 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
             browser = "file"
         else:
             with tasks_lock:
-                DOWNLOAD_TASKS[task_id].update({
+                _safe_task_update(task_id, {
                     "status": "error",
                     "message": "Для Яндекс.Музыки требуются куки с подпиской Яндекс Плюс! Выберите браузер или загрузите cookies.txt."
                 })
@@ -2091,7 +2203,7 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
             cmd.extend(["--cookies", USER_COOKIE_FILE])
         else:
             with tasks_lock:
-                DOWNLOAD_TASKS[task_id].update({
+                _safe_task_update(task_id, {
                     "status": "error",
                     "message": "Файл cookies.txt не загружен! Нажмите кнопку 📄 Cookies в панели управления."
                 })
@@ -2104,7 +2216,7 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
             cmd.extend(["--cookies", USER_COOKIE_FILE])
         else:
             with tasks_lock:
-                DOWNLOAD_TASKS[task_id].update({
+                _safe_task_update(task_id, {
                     "status": "error",
                     "message": "Профиль Яндекс.Браузера не найден! Закройте браузер или загрузите cookies.txt (расширение «Get cookies.txt LOCALLY»)."
                 })
@@ -2112,8 +2224,11 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
     elif browser in ("safari", "chrome", "firefox", "opera", "edge", "brave"):
         cmd.extend(["--cookies-from-browser", browser])
 
+    # "--" ends option parsing: the URL can never be interpreted as a yt-dlp flag
+    cmd.extend(["--", clean_url])
+
     with tasks_lock:
-        DOWNLOAD_TASKS[task_id].update({
+        _safe_task_update(task_id, {
             "status": "downloading",
             "message": "Подключение к источнику...",
             "percent": 0
@@ -2122,6 +2237,7 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
     last_lines = []
     last_error_line = ""
     proc = None
+    stop_requested = False
     try:
         popen_kwargs = dict(SUBPROCESS_KWARGS)
         if sys.platform != "win32":
@@ -2132,6 +2248,8 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             **popen_kwargs
         )
 
@@ -2152,14 +2270,10 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
                 last_error_line = line
 
             with tasks_lock:
-                if DOWNLOAD_TASKS.get(task_id, {}).get("status") == "cancelled":
-                    kill_process_tree(proc)
-                    break
-
-            with tasks_lock:
                 task = DOWNLOAD_TASKS.get(task_id)
                 if not task or task.get("status") == "cancelled":
-                    kill_process_tree(proc)
+                    # kill happens after the loop, outside tasks_lock (kill_process_tree sleeps / runs taskkill)
+                    stop_requested = True
                     break
 
                 if not task.get("title"):
@@ -2215,6 +2329,8 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
                 elif "[Thumbnails]" in line or "[EmbedThumbnail]" in line:
                     task["message"] = "Вшивание обложки..."
 
+        if stop_requested:
+            kill_process_tree(proc)
         proc.wait()
 
         with tasks_lock:
@@ -2244,6 +2360,17 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
                     "message": f"Сбой: {e}"
                 })
     finally:
+        if proc is not None:
+            if proc.poll() is None:
+                kill_process_tree(proc)
+            try:
+                proc.stdout.close()
+            except Exception:
+                pass
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                pass
         with tasks_lock:
             DOWNLOAD_PROCESSES.pop(task_id, None)
         threading.Thread(target=run_duration_scanner, daemon=True).start()
@@ -2386,7 +2513,7 @@ def probe_file_duration(filepath):
 
     if sys.platform == "darwin":
         try:
-            res = subprocess.run(["afinfo", filepath], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5)
+            res = subprocess.run(["afinfo", filepath], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", timeout=5)
             for line in res.stdout.splitlines():
                 if "duration" in line.lower():
                     parts = line.split(":")[-1].strip().split()
@@ -2403,9 +2530,10 @@ def probe_file_duration(filepath):
                 "-v", "error",
                 "-show_entries", "format=duration",
                 "-of", "default=noprint_wrappers=1:nokey=1",
+                "--",
                 filepath
             ]
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5, **SUBPROCESS_KWARGS)
+            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", timeout=5, **SUBPROCESS_KWARGS)
             val = res.stdout.strip()
             if val:
                 return round(float(val))
@@ -2414,81 +2542,112 @@ def probe_file_duration(filepath):
 
     return 0
 
+_SCAN_PENDING = {"pending": False, "force": False}
+
 def run_duration_scanner(force=False):
     global SCAN_STATE
     with scan_lock:
         if SCAN_STATE["active"]:
+            _SCAN_PENDING["pending"] = True
+            _SCAN_PENDING["force"] = _SCAN_PENDING["force"] or bool(force)
             return
         SCAN_STATE["active"] = True
+        _SCAN_PENDING["pending"] = False
+        _SCAN_PENDING["force"] = False
 
     try:
-        cfg = load_config()
-        durations = cfg.get("durations", {})
-        durations_mtime = cfg.get("durations_mtime", {})
-        audio_exts = AUDIO_EXTENSIONS
+        while True:
+            cfg = load_config()
+            durations = dict(cfg.get("durations", {}))
+            durations_mtime = dict(cfg.get("durations_mtime", {}))
+            audio_exts = AUDIO_EXTENSIONS
 
-        existing_keys = set()
-        tasks = []
-        for root, _, files in os.walk(LIBRARY_DIR):
-            for f in sorted(files):
-                _, ext = os.path.splitext(f)
-                if ext.lower() in audio_exts:
-                    full_p = os.path.join(root, f)
-                    rel_p = os.path.relpath(full_p, LIBRARY_DIR).replace("\\", "/")
-                    key = f"/library/{rel_p}"
-                    existing_keys.add(key)
-                    try:
-                        cur_mtime = round(os.path.getmtime(full_p))
-                    except Exception:
-                        cur_mtime = 0
-                    cached_mtime = durations_mtime.get(key, 0)
-                    cached_dur = durations.get(key, 0)
-                    if force or key not in durations or cached_dur == 0 or cached_mtime != cur_mtime:
-                        tasks.append((full_p, key, f, cur_mtime))
+            existing_keys = set()
+            tasks = []
+            for root, _, files in os.walk(LIBRARY_DIR):
+                for f in sorted(files):
+                    _, ext = os.path.splitext(f)
+                    if ext.lower() in audio_exts:
+                        full_p = os.path.join(root, f)
+                        rel_p = os.path.relpath(full_p, LIBRARY_DIR).replace("\\", "/")
+                        key = f"/library/{rel_p}"
+                        existing_keys.add(key)
+                        try:
+                            cur_mtime = round(os.path.getmtime(full_p))
+                        except Exception:
+                            cur_mtime = 0
+                        cached_mtime = durations_mtime.get(key, 0)
+                        cached_dur = durations.get(key, 0)
+                        if force or key not in durations or cached_dur == 0 or cached_mtime != cur_mtime:
+                            tasks.append((full_p, key, f, cur_mtime))
 
-        total_files = len(tasks)
-        SCAN_STATE["total"] = total_files
-        SCAN_STATE["done"] = 0
-        SCAN_STATE["remaining"] = total_files
-        SCAN_STATE["percent"] = 100 if total_files == 0 else 0
-        SCAN_STATE["current_file"] = ""
+            total_files = len(tasks)
+            with scan_lock:
+                SCAN_STATE["total"] = total_files
+                SCAN_STATE["done"] = 0
+                SCAN_STATE["remaining"] = total_files
+                SCAN_STATE["percent"] = 100 if total_files == 0 else 0
+                SCAN_STATE["current_file"] = ""
 
-        # Prune old deleted keys from durations
-        to_remove = [k for k in list(durations.keys()) if k not in existing_keys]
-        for k in to_remove:
-            durations.pop(k, None)
-            durations_mtime.pop(k, None)
+            to_remove = [k for k in list(durations.keys()) if k not in existing_keys]
+            probed_updates = {}
 
-        if total_files > 0:
-            def process_one(task):
-                filepath, key, filename, cur_mtime = task
-                SCAN_STATE["current_file"] = filename
-                dur = probe_file_duration(filepath)
-                with scan_lock:
-                    if dur > 0:
-                        durations[key] = dur
-                        durations_mtime[key] = cur_mtime
-                    SCAN_STATE["done"] += 1
-                    done = SCAN_STATE["done"]
-                    SCAN_STATE["remaining"] = total_files - done
-                    SCAN_STATE["percent"] = round((done / total_files) * 100)
+            if total_files > 0:
+                def process_one(task):
+                    filepath, key, filename, cur_mtime = task
+                    with scan_lock:
+                        SCAN_STATE["current_file"] = filename
+                    dur = probe_file_duration(filepath)
+                    with scan_lock:
+                        if dur > 0:
+                            probed_updates[key] = (dur, cur_mtime)
+                        SCAN_STATE["done"] += 1
+                        done = SCAN_STATE["done"]
+                        SCAN_STATE["remaining"] = total_files - done
+                        SCAN_STATE["percent"] = round((done / total_files) * 100)
 
-            with ThreadPoolExecutor(max_workers=4) as executor:
-                list(executor.map(process_one, tasks))
+                with ThreadPoolExecutor(max_workers=4) as executor:
+                    list(executor.map(process_one, tasks))
 
-        with config_lock:
-            fresh_cfg = load_config()
-            fresh_cfg.setdefault("durations", {}).update(durations)
-            fresh_cfg.setdefault("durations_mtime", {}).update(durations_mtime)
-            for k in to_remove:
-                fresh_cfg.get("durations", {}).pop(k, None)
-                fresh_cfg.get("durations_mtime", {}).pop(k, None)
-            save_config(fresh_cfg)
+            if to_remove or probed_updates:
+                with config_lock:
+                    fresh_cfg = load_config()
+                    cur_durs = fresh_cfg.setdefault("durations", {})
+                    cur_mtimes = fresh_cfg.setdefault("durations_mtime", {})
+                    for k in to_remove:
+                        rel_k = k[len("/library/"):].lstrip("/") if k.startswith("/library/") else ""
+                        disk_p = os.path.join(LIBRARY_DIR, rel_k) if rel_k else ""
+                        if not disk_p or not os.path.exists(disk_p):
+                            cur_durs.pop(k, None)
+                            cur_mtimes.pop(k, None)
+                    for k, (dur, mtime) in probed_updates.items():
+                        rel_k = k[len("/library/"):].lstrip("/") if k.startswith("/library/") else ""
+                        disk_p = os.path.join(LIBRARY_DIR, rel_k) if rel_k else ""
+                        try:
+                            if disk_p and os.path.isfile(disk_p) and round(os.path.getmtime(disk_p)) == mtime:
+                                cur_durs[k] = dur
+                                cur_mtimes[k] = mtime
+                        except Exception:
+                            pass
+                    save_config(fresh_cfg)
+
+            with scan_lock:
+                if _SCAN_PENDING["pending"]:
+                    force = _SCAN_PENDING["force"]
+                    _SCAN_PENDING["pending"] = False
+                    _SCAN_PENDING["force"] = False
+                    continue
+                SCAN_STATE["active"] = False
+                SCAN_STATE["current_file"] = ""
+                SCAN_STATE["remaining"] = 0
+                SCAN_STATE["percent"] = 100
+                break
     finally:
-        SCAN_STATE["active"] = False
-        SCAN_STATE["current_file"] = ""
-        SCAN_STATE["remaining"] = 0
-        SCAN_STATE["percent"] = 100
+        with scan_lock:
+            SCAN_STATE["active"] = False
+            SCAN_STATE["current_file"] = ""
+            SCAN_STATE["remaining"] = 0
+            SCAN_STATE["percent"] = 100
 
 def get_embedded_cover(audio_path):
     try:
@@ -2595,17 +2754,19 @@ def migrate_library_to_genres():
     with config_lock:
         try:
             cfg = load_config()
+            if cfg.get("genre_hierarchy_v1") and cfg.get("genre_self_heal_v1") and (cfg.get("presets_hierarchy_v1") or not cfg.get("presets")):
+                return
             default_genre = "Основное"
             main_genre_path = os.path.join(LIBRARY_DIR, default_genre)
             healed_folders = []
 
-            # 1. Self-healing: if Основное swallowed entire genres (folders that have subdirectories and no direct audio),
+            # 1. One-time self-healing: if Основное swallowed entire genres (excluding known theme containers like Пресеты),
             # restore them to top-level LIBRARY_DIR
-            if os.path.exists(main_genre_path) and os.path.isdir(main_genre_path):
+            if not cfg.get("genre_self_heal_v1") and os.path.exists(main_genre_path) and os.path.isdir(main_genre_path):
                 try:
                     for sub in sorted(os.listdir(main_genre_path)):
                         sub_p = os.path.join(main_genre_path, sub)
-                        if not os.path.isdir(sub_p) or sub.startswith("."):
+                        if not os.path.isdir(sub_p) or sub.startswith(".") or sub in ("Пресеты", "_INCOMING"):
                             continue
                         try:
                             sub_items = os.listdir(sub_p)
@@ -2750,6 +2911,9 @@ def migrate_library_to_genres():
                 save_config(cfg)
 
             if cfg.get("genre_hierarchy_v1"):
+                if not cfg.get("genre_self_heal_v1"):
+                    cfg["genre_self_heal_v1"] = True
+                    save_config(cfg)
                 return
 
             try:
@@ -2759,6 +2923,7 @@ def migrate_library_to_genres():
 
             if not entries:
                 cfg["genre_hierarchy_v1"] = True
+                cfg["genre_self_heal_v1"] = True
                 save_config(cfg)
                 return
 
@@ -2877,21 +3042,19 @@ def migrate_library_to_genres():
                     cfg["order"] = new_order
 
             cfg["genre_hierarchy_v1"] = True
+            cfg["genre_self_heal_v1"] = True
             save_config(cfg)
         except Exception as e:
             print(f"[DynamicSoundboard] Fatal error in migrate_library_to_genres: {e}")
             try:
                 cfg = load_config()
                 cfg["genre_hierarchy_v1"] = True
+                cfg["genre_self_heal_v1"] = True
                 save_config(cfg)
             except Exception:
                 pass
 
 def get_library_data():
-    try:
-        migrate_library_to_genres()
-    except Exception as e:
-        print(f"[DynamicSoundboard] Migration error in get_library_data: {e}")
     config = load_config()
     durations = config.get("durations", {})
     durations_mtime = config.get("durations_mtime", {})
@@ -3029,6 +3192,7 @@ def get_library_data():
                         genres[genre_name][theme_name].append(trk_obj)
 
     # Synchronously probe up to 20 missing/stale tracks so renamed/replaced files have durations immediately
+    probed_immediate = {}
     if missing_tasks:
         immediate_tasks = missing_tasks[:20]
         for f_path, r_key, c_mtime in immediate_tasks:
@@ -3037,6 +3201,7 @@ def get_library_data():
                 if new_dur > 0:
                     durations[r_key] = new_dur
                     durations_mtime[r_key] = c_mtime
+                    probed_immediate[r_key] = (new_dur, c_mtime)
                     updated_durations = True
                     for cat_list in folders.values():
                         for trk in cat_list:
@@ -3053,11 +3218,14 @@ def get_library_data():
         if len(missing_tasks) > 20:
             threading.Thread(target=run_duration_scanner, daemon=True).start()
 
-    if updated_durations:
+    if updated_durations and probed_immediate:
         with config_lock:
             cfg = load_config()
-            cfg.setdefault("durations", {}).update(durations)
-            cfg.setdefault("durations_mtime", {}).update(durations_mtime)
+            cur_durs = cfg.setdefault("durations", {})
+            cur_mtimes = cfg.setdefault("durations_mtime", {})
+            for r_key, (new_dur, c_mtime) in probed_immediate.items():
+                cur_durs[r_key] = new_dur
+                cur_mtimes[r_key] = c_mtime
             save_config(cfg)
             config = cfg
 
@@ -3271,8 +3439,76 @@ def open_folder_in_os(path):
         subprocess.Popen(["xdg-open", target], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 class MultiDeckServer(SimpleHTTPRequestHandler):
+    LOCAL_HOSTNAMES = ("127.0.0.1", "localhost")
+    STATIC_ALLOWLIST = ("/icon.png", "/icon.ico", "/favicon.ico")
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=BASE_DIR, **kwargs)
+
+    def _request_is_local(self):
+        """Local-only API: reject foreign Origin (CSRF) and foreign Host headers (DNS rebinding)."""
+        port = self.server.server_address[1]
+        host = (self.headers.get("Host") or "").strip()
+        if host:
+            try:
+                hp = urllib.parse.urlsplit("//" + host)
+                if hp.hostname not in self.LOCAL_HOSTNAMES or (hp.port is not None and hp.port != port):
+                    return False
+            except ValueError:
+                return False
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin:
+            try:
+                op = urllib.parse.urlsplit(origin)
+                if op.scheme != "http" or op.hostname not in self.LOCAL_HOSTNAMES or (op.port or 80) != port:
+                    return False
+            except ValueError:
+                return False
+        sec_site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if sec_site == "cross-site":
+            return False
+        return True
+
+    LIBRARY_MIME_MAP = {
+        ".mp3": "audio/mpeg",
+        ".wav": "audio/wav",
+        ".ogg": "audio/ogg",
+        ".flac": "audio/flac",
+        ".m4a": "audio/mp4",
+        ".aac": "audio/aac",
+        ".opus": "audio/opus",
+        ".wma": "audio/x-ms-wma",
+        ".mp4": "audio/mp4",
+        ".m4b": "audio/mp4",
+        ".aiff": "audio/aiff",
+        ".aif": "audio/aiff",
+        ".webm": "audio/webm",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp"
+    }
+
+    @classmethod
+    def _library_mime_type(cls, file_path):
+        ext = os.path.splitext(file_path)[1].lower()
+        return cls.LIBRARY_MIME_MAP.get(ext, "application/octet-stream")
+
+    @staticmethod
+    def _is_single_name(name):
+        return bool(name) and name not in (".", "..") and "/" not in name and "\\" not in name and os.path.basename(name) == name
+
+    def _cors_origin(self):
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin and self._request_is_local():
+            return origin
+        return f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def _reject_non_local(self):
+        if self._request_is_local():
+            return False
+        self.send_error(403, "Forbidden: cross-origin request")
+        return True
 
     def send_json(self, data, status=200):
         if isinstance(data, (bytes, bytearray)):
@@ -3284,7 +3520,7 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(payload)))
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Origin", self._cors_origin())
         self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
         self.send_header("Pragma", "no-cache")
         self.send_header("Expires", "0")
@@ -3295,9 +3531,12 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             pass
 
     def do_OPTIONS(self):
+        if self._reject_non_local():
+            return
         self.send_response(200)
         self.send_header("Content-Length", "0")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Origin", self._cors_origin())
+        self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
@@ -3316,10 +3555,11 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             return os.path.join(LIBRARY_DIR, "__access_denied__")
         return super().translate_path(path)
 
-    def send_file_with_range(self, file_path, content_type):
+    def send_file_with_range(self, file_path, content_type, head_only=False):
+        headers_sent = False
         try:
             file_size = os.path.getsize(file_path)
-            range_header = self.headers.get('Range')
+            range_header = (self.headers.get('Range') or '').split(',', 1)[0].strip()
 
             if file_size == 0:
                 self.send_response(200)
@@ -3335,29 +3575,34 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 self.send_header("Content-Length", str(file_size))
                 self.send_header("Accept-Ranges", "bytes")
                 self.end_headers()
+                headers_sent = True
+                if head_only:
+                    return
                 with open(file_path, 'rb') as f:
                     shutil.copyfileobj(f, self.wfile, length=64 * 1024)
                 return
 
             start = None
             end = None
-            range_match = re.match(r"bytes=(\d+)-(\d*)", range_header)
-            suffix_match = re.match(r"bytes=-(\d+)", range_header)
+            range_match = re.match(r"^bytes\s*=\s*(\d+)\s*-\s*(\d*)\s*$", range_header, re.IGNORECASE)
+            suffix_match = re.match(r"^bytes\s*=\s*-\s*(\d+)\s*$", range_header, re.IGNORECASE)
 
             if range_match:
                 start = int(range_match.group(1))
                 end = int(range_match.group(2)) if range_match.group(2) else file_size - 1
-            elif suffix_match:
+                # RFC 9110 14.1.2: a last-byte-pos beyond EOF is clamped, not rejected
+                end = min(end, file_size - 1)
+            elif suffix_match and int(suffix_match.group(1)) > 0:
                 suffix_len = int(suffix_match.group(1))
                 start = max(0, file_size - suffix_len)
                 end = file_size - 1
             else:
-                self.send_error(416, "Requested Range Not Satisfiable")
-                return
+                start, end = file_size, file_size - 1
 
-            if start >= file_size or end >= file_size or start > end:
+            if start >= file_size or start > end:
                 self.send_response(416)
                 self.send_header("Content-Range", f"bytes */{file_size}")
+                self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
 
@@ -3368,6 +3613,9 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             self.send_header("Content-Length", str(length))
             self.send_header("Accept-Ranges", "bytes")
             self.end_headers()
+            headers_sent = True
+            if head_only:
+                return
 
             with open(file_path, 'rb') as f:
                 f.seek(start)
@@ -3382,12 +3630,18 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass
         except Exception as e:
+            if headers_sent:
+                # Never inject an HTTP error page into an already-started audio stream
+                self.close_connection = True
+                return
             try:
                 self.send_error(500, str(e))
             except Exception:
                 pass
 
     def do_GET(self):
+        if self._reject_non_local():
+            return
         clean_path = urllib.parse.unquote(self.path.split('?', 1)[0]).rstrip('/')
         if not clean_path:
             clean_path = '/'
@@ -3431,29 +3685,8 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
         if clean_path.startswith("/library"):
             file_path = self.translate_path(self.path)
             actual_file = find_existing_file_variant(file_path) or file_path
-            if is_safe_library_path(actual_file) and os.path.isfile(actual_file):
-                ext = os.path.splitext(actual_file)[1].lower()
-                mime_map = {
-                    ".mp3": "audio/mpeg",
-                    ".wav": "audio/wav",
-                    ".ogg": "audio/ogg",
-                    ".flac": "audio/flac",
-                    ".m4a": "audio/mp4",
-                    ".aac": "audio/aac",
-                    ".opus": "audio/opus",
-                    ".wma": "audio/x-ms-wma",
-                    ".mp4": "audio/mp4",
-                    ".m4b": "audio/mp4",
-                    ".aiff": "audio/aiff",
-                    ".aif": "audio/aiff",
-                    ".webm": "audio/webm",
-                    ".jpg": "image/jpeg",
-                    ".jpeg": "image/jpeg",
-                    ".png": "image/png",
-                    ".webp": "image/webp"
-                }
-                ctype = mime_map.get(ext, "application/octet-stream")
-                self.send_file_with_range(actual_file, ctype)
+            if is_safe_library_path(actual_file, allow_base=False) and os.path.isfile(actual_file):
+                self.send_file_with_range(actual_file, self._library_mime_type(actual_file))
                 return
             else:
                 self.send_error(404, "File not found")
@@ -3474,9 +3707,11 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             return
 
         if clean_path == "/api/tools_status":
-            is_active = bool(TOOLS_INSTALL_STATE.get("active"))
+            with tools_lock:
+                tools_snapshot = dict(TOOLS_INSTALL_STATE)
+            is_active = bool(tools_snapshot.get("active"))
             st = check_tools_installed(fetch_versions=not is_active)
-            st.update(TOOLS_INSTALL_STATE)
+            st.update(tools_snapshot)
             self.send_json(st)
             return
 
@@ -3500,10 +3735,10 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             query = urllib.parse.urlparse(self.path).query
             task_id = urllib.parse.parse_qs(query).get('task_id', [None])[0]
             with tasks_lock:
-                tasks_list = sorted(list(DOWNLOAD_TASKS.values()), key=lambda x: x.get("created_at", 0), reverse=True)
+                tasks_list = sorted([dict(t) for t in DOWNLOAD_TASKS.values()], key=lambda x: x.get("created_at", 0), reverse=True)
                 task = None
                 if task_id and task_id in DOWNLOAD_TASKS:
-                    task = DOWNLOAD_TASKS[task_id]
+                    task = dict(DOWNLOAD_TASKS[task_id])
                 elif tasks_list:
                     active_tasks = [t for t in tasks_list if t.get("status") in ("queued", "downloading", "processing")]
                     task = active_tasks[0] if active_tasks else tasks_list[0]
@@ -3527,21 +3762,23 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             return
 
         if clean_path == "/api/scan_status":
-            self.send_json(SCAN_STATE)
+            with scan_lock:
+                scan_snapshot = dict(SCAN_STATE)
+            self.send_json(scan_snapshot)
             return
 
         if clean_path == "/api/cover":
             query = urllib.parse.urlparse(self.path).query
             file_path = urllib.parse.parse_qs(query).get('path', [None])[0]
-            if file_path and is_safe_library_path(file_path):
+            if file_path and is_safe_library_path(file_path, allow_base=False):
                 actual_file = find_existing_file_variant(file_path) or file_path
-                if os.path.isfile(actual_file):
+                if is_safe_library_path(actual_file, allow_base=False) and os.path.isfile(actual_file):
                     img_data, mime = get_embedded_cover(actual_file)
                     if img_data:
                         self.send_response(200)
                         self.send_header("Content-Type", mime)
                         self.send_header("Content-Length", str(len(img_data)))
-                        self.send_header("Access-Control-Allow-Origin", "*")
+                        self.send_header("Access-Control-Allow-Origin", self._cors_origin())
                         self.send_header("Cache-Control", "public, max-age=86400")
                         self.end_headers()
                         try:
@@ -3551,7 +3788,7 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                         return
             self.send_response(404)
             self.send_header("Content-Length", "0")
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Origin", self._cors_origin())
             self.end_headers()
             return
 
@@ -3562,24 +3799,8 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             return
 
         if clean_path == "/api/shutdown":
-            with playback_state_lock:
-                RUNTIME_PLAYBACK_STATE.clear()
-            body = b'{"status":"shutting_down"}'
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Connection", "close")
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.end_headers()
-            try:
-                self.wfile.write(body)
-                self.wfile.flush()
-            except Exception:
-                pass
-            def delayed_exit():
-                time.sleep(0.3)
-                os._exit(0)
-            threading.Thread(target=delayed_exit, daemon=True).start()
+            # State-changing endpoint: POST only (prevents <img src> / link-triggered shutdown)
+            self.send_error(405, "Method Not Allowed")
             return
 
         if clean_path in ("/api/library", "/api/tracks"):
@@ -3610,7 +3831,7 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Content-Length", str(len(content)))
                 self.send_header("Content-Disposition", f'attachment; filename="dynamic-soundboard-backup-{date_str}.json"')
-                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Access-Control-Allow-Origin", self._cors_origin())
                 self.end_headers()
                 try:
                     self.wfile.write(content)
@@ -3629,9 +3850,30 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             self.send_json(load_config())
             return
 
-        return super().do_GET()
+        # Never expose BASE_DIR (server.py, .git, directory listings): only allowlisted static assets
+        if clean_path in self.STATIC_ALLOWLIST and os.path.isfile(os.path.join(BASE_DIR, clean_path.lstrip('/'))):
+            return super().do_GET()
+        self.send_error(404, "Not found")
+
+    def do_HEAD(self):
+        if self._reject_non_local():
+            return
+        clean_path = urllib.parse.unquote(self.path.split('?', 1)[0]).rstrip('/') or '/'
+        if clean_path.startswith("/library"):
+            file_path = self.translate_path(self.path)
+            actual_file = find_existing_file_variant(file_path) or file_path
+            if is_safe_library_path(actual_file, allow_base=False) and os.path.isfile(actual_file):
+                self.send_file_with_range(actual_file, self._library_mime_type(actual_file), head_only=True)
+            else:
+                self.send_error(404, "File not found")
+            return
+        if clean_path in ('/', '/index.html', '/hardware', '/hardware.html', '/index_hardware.html') or clean_path in self.STATIC_ALLOWLIST:
+            return super().do_HEAD()
+        self.send_error(404, "Not found")
 
     def do_POST(self):
+        if self._reject_non_local():
+            return
         clean_path = urllib.parse.unquote(self.path.split('?', 1)[0]).rstrip('/')
 
         if clean_path == "/api/upload_cookies":
@@ -3667,16 +3909,34 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 except Exception:
                     pass
 
-            if not TOOLS_INSTALL_STATE["active"]:
-                threading.Thread(target=run_tools_installer, args=(force,), daemon=True).start()
+            with tools_lock:
+                tools_busy = bool(TOOLS_INSTALL_STATE["active"])
+                if not tools_busy:
+                    TOOLS_INSTALL_STATE["active"] = True
+            if not tools_busy:
+                try:
+                    threading.Thread(target=run_tools_installer, args=(force,), daemon=True).start()
+                except Exception:
+                    with tools_lock:
+                        TOOLS_INSTALL_STATE["active"] = False
+                    raise
                 self.send_json({"status": "started"})
             else:
                 self.send_json({"status": "busy", "message": "Установка уже выполняется"}, 409)
             return
 
         if clean_path == "/api/update_ytdlp":
-            if not TOOLS_INSTALL_STATE["active"]:
-                threading.Thread(target=run_ytdlp_update, daemon=True).start()
+            with tools_lock:
+                tools_busy = bool(TOOLS_INSTALL_STATE["active"])
+                if not tools_busy:
+                    TOOLS_INSTALL_STATE["active"] = True
+            if not tools_busy:
+                try:
+                    threading.Thread(target=run_ytdlp_update, daemon=True).start()
+                except Exception:
+                    with tools_lock:
+                        TOOLS_INSTALL_STATE["active"] = False
+                    raise
                 self.send_json({"status": "started"})
             else:
                 self.send_json({"status": "busy", "message": "Операция уже выполняется"}, 409)
@@ -3694,6 +3954,28 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
 
                 if not url:
                     self.send_json({"status": "error", "message": "Empty URL"}, 400)
+                    return
+
+                # Never let a URL be parsed as a yt-dlp CLI option (e.g. "--exec=...")
+                if url.startswith("-") or any(c in url for c in "\r\n\x00"):
+                    self.send_json({"status": "error", "message": "Invalid URL"}, 400)
+                    return
+                url_parsed = urllib.parse.urlparse(url)
+                url_scheme = url_parsed.scheme.lower()
+                if not url_scheme and "://" not in url:
+                    url = "https://" + url
+                    url_parsed = urllib.parse.urlparse(url)
+                    url_scheme = "https"
+                if url_scheme == "spotify":
+                    if not re.match(r'^spotify:(track|album|playlist|artist|episode):[A-Za-z0-9]+$', url, re.I):
+                        self.send_json({"status": "error", "message": "Некорректный Spotify URI"}, 400)
+                        return
+                elif url_scheme in ("http", "https"):
+                    if not url_parsed.hostname:
+                        self.send_json({"status": "error", "message": "Invalid URL"}, 400)
+                        return
+                else:
+                    self.send_json({"status": "error", "message": "Поддерживаются только ссылки http(s)://"}, 400)
                     return
 
                 is_yandex = ("music.yandex." in url) or ("yandex.ru/album/" in url) or ("yandex.ru/artist/" in url) or ("yandex.ru/track/" in url)
@@ -3787,25 +4069,27 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 req = json.loads(body.decode('utf-8'))
                 folder = req.get('folder', '').strip().lstrip('/\\')
                 filename = req.get('file', req.get('filename', '')).strip()
-                filename = os.path.basename(filename)
 
-                if not folder or not filename:
+                if not folder or not self._is_single_name(filename):
                     self.send_json({"status": "error", "message": "Folder and file are required"}, 400)
                     return
 
                 target_file = os.path.abspath(os.path.join(LIBRARY_DIR, folder, filename))
-                if not is_safe_library_path(target_file):
+                if not is_safe_library_path(target_file, allow_base=False):
                     self.send_json({"status": "error", "message": "Access denied"}, 403)
                     return
 
                 actual_file = find_existing_file_variant(target_file)
-                if actual_file and os.path.exists(actual_file):
+                if actual_file and not is_safe_library_path(actual_file, allow_base=False):
+                    self.send_json({"status": "error", "message": "Access denied"}, 403)
+                    return
+                if actual_file and os.path.isfile(actual_file):
                     os.remove(actual_file)
 
                     base_name, _ = os.path.splitext(actual_file)
                     for ext in ['.jpg', '.jpeg', '.png', '.webp']:
                         cov = find_existing_file_variant(base_name + ext)
-                        if cov and os.path.exists(cov):
+                        if cov and is_safe_library_path(cov, allow_base=False) and os.path.isfile(cov):
                             try:
                                 os.remove(cov)
                             except Exception:
@@ -3852,7 +4136,7 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 if dst_folder.startswith("library/"):
                     dst_folder = dst_folder[8:]
 
-                if not src_folder or not dst_folder or not filename:
+                if not src_folder or not dst_folder or not self._is_single_name(filename):
                     self.send_json({"status": "error", "message": "Missing parameters"}, 400)
                     return
 
@@ -3862,12 +4146,15 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
 
                 src_path = os.path.abspath(os.path.join(LIBRARY_DIR, src_folder, filename))
                 dst_dir = os.path.abspath(os.path.join(LIBRARY_DIR, dst_folder))
+                if not is_safe_library_path(src_path, allow_base=False) or not is_safe_library_path(dst_dir, allow_base=False):
+                    self.send_json({"status": "error", "message": "Access denied"}, 403)
+                    return
 
                 actual_src = resolve_library_subpath(os.path.join(src_folder, filename))
                 if not actual_src or not os.path.exists(actual_src):
                     actual_src = find_existing_file_variant(src_path)
-                if not actual_src or not os.path.exists(actual_src):
-                    self.send_json({"status": "error", "message": f"Файл не найден: {src_path}"}, 404)
+                if not actual_src or not os.path.isfile(actual_src):
+                    self.send_json({"status": "error", "message": "Файл не найден"}, 404)
                     return
                 src_path = actual_src
                 filename = os.path.basename(actual_src)
@@ -3878,7 +4165,7 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
 
                 dst_path = os.path.join(dst_dir, filename)
 
-                if not is_safe_library_path(src_path) or not is_safe_library_path(dst_dir) or not is_safe_library_path(dst_path):
+                if not is_safe_library_path(src_path, allow_base=False) or not is_safe_library_path(dst_dir, allow_base=False) or not is_safe_library_path(dst_path, allow_base=False):
                     self.send_json({"status": "error", "message": "Access denied"}, 403)
                     return
 
@@ -3963,18 +4250,21 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 if dst_folder.startswith("library/"):
                     dst_folder = dst_folder[8:]
 
-                if not src_folder or not dst_folder or not filename:
+                if not src_folder or not dst_folder or not self._is_single_name(filename):
                     self.send_json({"status": "error", "message": "Missing parameters"}, 400)
                     return
 
                 src_path = os.path.abspath(os.path.join(LIBRARY_DIR, src_folder, filename))
                 dst_dir = os.path.abspath(os.path.join(LIBRARY_DIR, dst_folder))
+                if not is_safe_library_path(src_path, allow_base=False) or not is_safe_library_path(dst_dir, allow_base=False):
+                    self.send_json({"status": "error", "message": "Access denied"}, 403)
+                    return
 
                 actual_src = resolve_library_subpath(os.path.join(src_folder, filename))
                 if not actual_src or not os.path.exists(actual_src):
                     actual_src = find_existing_file_variant(src_path)
-                if not actual_src or not os.path.exists(actual_src):
-                    self.send_json({"status": "error", "message": f"Файл не найден: {src_path}"}, 404)
+                if not actual_src or not os.path.isfile(actual_src):
+                    self.send_json({"status": "error", "message": "Файл не найден"}, 404)
                     return
                 src_path = actual_src
                 filename = os.path.basename(actual_src)
@@ -3985,7 +4275,7 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
 
                 dst_path = os.path.join(dst_dir, filename)
 
-                if not is_safe_library_path(src_path) or not is_safe_library_path(dst_dir) or not is_safe_library_path(dst_path):
+                if not is_safe_library_path(src_path, allow_base=False) or not is_safe_library_path(dst_dir, allow_base=False) or not is_safe_library_path(dst_path, allow_base=False):
                     self.send_json({"status": "error", "message": "Access denied"}, 403)
                     return
 
@@ -4059,7 +4349,7 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 if dst_folder.startswith("library/"):
                     dst_folder = dst_folder[8:]
 
-                if not src_folder or not dst_folder or not playlist_name:
+                if not src_folder or not dst_folder or not self._is_single_name(playlist_name):
                     self.send_json({"status": "error", "message": "Missing parameters"}, 400)
                     return
 
@@ -4067,17 +4357,26 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                     self.send_json({"status": "ok", "new_playlist_name": playlist_name})
                     return
 
-                src_dir = os.path.abspath(os.path.join(LIBRARY_DIR, src_folder, playlist_name))
+                src_cat_dir = os.path.abspath(os.path.join(LIBRARY_DIR, src_folder))
+                src_dir = os.path.abspath(os.path.join(src_cat_dir, playlist_name))
                 dst_category_dir = os.path.abspath(os.path.join(LIBRARY_DIR, dst_folder))
                 dst_dir = os.path.join(dst_category_dir, playlist_name)
 
-                if not is_safe_library_path(src_dir) or not is_safe_library_path(dst_category_dir) or not is_safe_library_path(dst_dir):
+                if (not is_safe_library_path(src_cat_dir, allow_base=False)
+                        or not is_safe_library_path(src_dir, allow_base=False)
+                        or not is_safe_library_path(dst_category_dir, allow_base=False)
+                        or not is_safe_library_path(dst_dir, allow_base=False)
+                        or Path(src_dir).resolve().parent != Path(src_cat_dir).resolve()):
                     self.send_json({"status": "error", "message": "Access denied"}, 403)
                     return
 
                 actual_src = find_existing_file_variant(src_dir)
                 if not actual_src or not os.path.isdir(actual_src):
-                    self.send_json({"status": "error", "message": f"Плейлист не найден: {src_dir}"}, 404)
+                    self.send_json({"status": "error", "message": "Плейлист не найден"}, 404)
+                    return
+                actual_src_cat = find_existing_file_variant(src_cat_dir) or src_cat_dir
+                if not is_safe_library_path(actual_src, allow_base=False) or Path(actual_src).resolve().parent != Path(actual_src_cat).resolve():
+                    self.send_json({"status": "error", "message": "Access denied"}, 403)
                     return
                 src_dir = actual_src
                 playlist_name = os.path.basename(actual_src)
@@ -4176,23 +4475,27 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 if folder.startswith("library/"):
                     folder = folder[8:]
 
-                if not folder or not playlist_name:
+                if not folder or not self._is_single_name(playlist_name):
                     self.send_json({"status": "error", "message": "Folder and playlist_name are required"}, 400)
                     return
 
-                target_dir = os.path.abspath(os.path.join(LIBRARY_DIR, folder, playlist_name))
-                if not is_safe_library_path(target_dir):
+                cat_dir = os.path.abspath(os.path.join(LIBRARY_DIR, folder))
+                target_dir = os.path.abspath(os.path.join(cat_dir, playlist_name))
+                if not is_safe_library_path(cat_dir, allow_base=False) or not is_safe_library_path(target_dir, allow_base=False):
                     self.send_json({"status": "error", "message": "Access denied"}, 403)
                     return
 
-                cat_dir = os.path.abspath(os.path.join(LIBRARY_DIR, folder))
-                if target_dir == os.path.abspath(LIBRARY_DIR) or target_dir == cat_dir:
+                if target_dir == os.path.abspath(LIBRARY_DIR) or target_dir == cat_dir or Path(target_dir).resolve().parent != Path(cat_dir).resolve():
                     self.send_json({"status": "error", "message": "Cannot delete root library or category directory"}, 400)
                     return
 
                 actual_dir = find_existing_file_variant(target_dir)
                 if not actual_dir or not os.path.exists(actual_dir) or not os.path.isdir(actual_dir):
-                    self.send_json({"status": "error", "message": f"Плейлист не найден: {target_dir}"}, 404)
+                    self.send_json({"status": "error", "message": "Плейлист не найден"}, 404)
+                    return
+                actual_cat = find_existing_file_variant(cat_dir) or cat_dir
+                if not is_safe_library_path(actual_dir, allow_base=False) or Path(actual_dir).resolve().parent != Path(actual_cat).resolve():
+                    self.send_json({"status": "error", "message": "Access denied"}, 403)
                     return
 
                 playlist_name = os.path.basename(actual_dir)
@@ -4279,6 +4582,9 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 if not actual_dir or not os.path.exists(actual_dir) or not os.path.isdir(actual_dir):
                     self.send_json({"status": "error", "message": "Папка не найдена"}, 404)
                     return
+                if not is_safe_library_path(actual_dir, allow_base=False):
+                    self.send_json({"status": "error", "message": "Access denied"}, 403)
+                    return
                 shutil.rmtree(actual_dir)
                 with config_lock:
                     cfg = load_config()
@@ -4311,8 +4617,13 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 filename = os.path.basename(filename)
                 overwrite = params.get('overwrite', ['0'])[0] == '1'
 
-                if not folder or not filename or folder in ('.', '..') or filename in ('.', '..'):
+                if not folder or not self._is_single_name(filename) or folder in ('.', '..'):
                     self.send_json({"status": "error", "message": "No folder or filename"}, 400)
+                    return
+
+                upload_ext = os.path.splitext(filename)[1].lower()
+                if upload_ext not in AUDIO_EXTENSIONS and upload_ext not in IMAGE_EXTENSIONS:
+                    self.send_json({"status": "error", "message": "Неподдерживаемый формат файла"}, 400)
                     return
 
                 target_dir = os.path.abspath(os.path.join(LIBRARY_DIR, folder))
@@ -4322,6 +4633,9 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                     return
 
                 existing_variant = find_existing_file_variant(target_file)
+                if existing_variant and not is_safe_library_path(existing_variant, allow_base=False):
+                    self.send_json({"status": "error", "message": "Access denied"}, 403)
+                    return
                 if existing_variant and not overwrite:
                     self.send_json({"status": "conflict", "message": "Файл уже существует"}, 409)
                     return
@@ -4390,7 +4704,7 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Connection", "close")
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Origin", self._cors_origin())
             self.end_headers()
             try:
                 self.wfile.write(body)
@@ -4398,6 +4712,11 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             except Exception:
                 pass
             def delayed_exit():
+                try:
+                    if os.path.exists(SERVER_PID_FILE):
+                        os.remove(SERVER_PID_FILE)
+                except Exception:
+                    pass
                 time.sleep(0.3)
                 os._exit(0)
             threading.Thread(target=delayed_exit, daemon=True).start()
@@ -4454,9 +4773,9 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 content_length = int(self.headers.get('Content-Length', 0))
                 body = self.rfile.read(content_length)
                 req = json.loads(body.decode('utf-8'))
-                filename = os.path.basename(req.get("filename", ""))
-                filepath = os.path.join(BACKUPS_DIR, filename)
-                if not os.path.isfile(filepath):
+                filename = (req.get("filename") or "").strip()
+                filepath = os.path.join(BACKUPS_DIR, filename) if self._is_single_name(filename) else ""
+                if not filepath or not is_safe_library_path(filepath, base_dir=BACKUPS_DIR, allow_base=False) or not os.path.isfile(filepath):
                     self.send_json({"status": "error", "message": "Файл снимка не найден"}, 404)
                     return
                 with open(filepath, "r", encoding="utf-8") as f:
@@ -4472,8 +4791,31 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
 
 ACTUAL_PORT = None
 
+SERVER_PID_FILE = os.path.join(DATA_DIR, ".server.pid")
+
+def _is_soundboard_pid(t_pid):
+    """Verify that a PID belongs to a Dynamic Soundboard server process (never an arbitrary app)."""
+    try:
+        if sys.platform == "win32":
+            res = subprocess.run(
+                ["tasklist", "/FI", f"PID eq {t_pid}", "/FO", "CSV", "/NH"],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                encoding="utf-8", errors="replace", timeout=3, **SUBPROCESS_KWARGS
+            )
+            image = res.stdout.strip().split('","')[0].strip('"').lower() if res.stdout.strip().startswith('"') else ""
+            return image == "dynamic soundboard.exe"
+        res = subprocess.run(["ps", "-p", str(t_pid), "-o", "command="], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", timeout=3)
+        cmd = res.stdout.strip()
+        return bool(cmd) and ("Dynamic Soundboard" in cmd or "server.py" in cmd)
+    except Exception:
+        return False
+
 def cleanup_previous_instances():
-    """Forcibly terminate any lingering background instances and free occupied ports before startup."""
+    """Terminate only a verified stale Dynamic Soundboard instance recorded in the user-space PID file.
+
+    Never kills arbitrary listeners on ports 8000..8024 or system-wide helper binaries;
+    the port pool fallback in run_server() handles foreign port owners.
+    """
     my_pid = os.getpid()
     safe_pids = {my_pid}
     if hasattr(os, "getppid"):
@@ -4484,103 +4826,39 @@ def cleanup_previous_instances():
         except Exception:
             pass
 
-    # 1. On Windows: terminate other Dynamic Soundboard instances, occupied ports, and helpers
-    if sys.platform == "win32":
-        # 1a. Terminate any other 'Dynamic Soundboard.exe' processes
+    try:
+        with open(SERVER_PID_FILE, "r", encoding="utf-8") as f:
+            old_pid = int(f.read().strip() or "0")
+    except Exception:
+        old_pid = 0
+
+    if old_pid > 4 and old_pid not in safe_pids and _is_soundboard_pid(old_pid):
         try:
-            res = subprocess.run(
-                ["tasklist", "/FI", "IMAGENAME eq Dynamic Soundboard.exe", "/FO", "CSV", "/NH"],
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=3, **SUBPROCESS_KWARGS
-            )
-            for line in res.stdout.splitlines():
-                line = line.strip()
-                if not line or not line.startswith('"'):
-                    continue
-                parts = [p.strip('"') for p in line.split('","')]
-                if len(parts) >= 2:
+            if sys.platform == "win32":
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(old_pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5, **SUBPROCESS_KWARGS)
+            else:
+                os.kill(old_pid, signal.SIGTERM)
+                for _ in range(20):
+                    time.sleep(0.05)
                     try:
-                        p_pid = int(parts[1])
-                        if p_pid not in safe_pids and p_pid > 4:
-                            subprocess.run(["taskkill", "/F", "/T", "/PID", str(p_pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **SUBPROCESS_KWARGS)
-                    except Exception:
-                        pass
+                        os.kill(old_pid, 0)
+                    except OSError:
+                        break
+                else:
+                    os.kill(old_pid, signal.SIGKILL)
+            time.sleep(0.3)
         except Exception:
             pass
 
-        # 1b. Free up occupied ports 8000..8024 (netstat)
-        try:
-            ns = subprocess.run(
-                ["netstat", "-ano", "-p", "tcp"],
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=3, **SUBPROCESS_KWARGS
-            )
-            for line in ns.stdout.splitlines():
-                line = line.strip()
-                if "LISTENING" in line:
-                    parts = line.split()
-                    if len(parts) >= 5:
-                        local_addr = parts[1]
-                        pid_str = parts[4]
-                        port_str = local_addr.rsplit(":", 1)[-1]
-                        if port_str.isdigit():
-                            port_num = int(port_str)
-                            if 8000 <= port_num <= 8024 and pid_str.isdigit():
-                                target_pid = int(pid_str)
-                                if target_pid not in safe_pids and target_pid > 4:
-                                    subprocess.run(
-                                        ["taskkill", "/F", "/T", "/PID", str(target_pid)],
-                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **SUBPROCESS_KWARGS
-                                    )
-        except Exception:
-            pass
-
-        # 1c. Terminate lingering orphaned downloader and converter processes
-        for bin_name in ("yt-dlp.exe", "ffmpeg.exe", "ffprobe.exe"):
-            try:
-                subprocess.run(["taskkill", "/F", "/IM", bin_name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **SUBPROCESS_KWARGS)
-            except Exception:
-                pass
-
-    elif sys.platform in ("darwin", "linux"):
-        # 2a. On macOS/Linux: terminate any other running Dynamic Soundboard instances
-        try:
-            res = subprocess.run(["ps", "-Ao", "pid,command"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=3)
-            for line in res.stdout.splitlines():
-                parts = line.strip().split(None, 1)
-                if len(parts) == 2:
-                    p_pid, cmd = parts[0], parts[1]
-                    if ("Dynamic Soundboard.app" in cmd or "Dynamic Soundboard" in cmd) and "grep" not in cmd:
-                        try:
-                            t_pid = int(p_pid)
-                            if t_pid not in safe_pids:
-                                os.kill(t_pid, signal.SIGKILL)
-                        except Exception:
-                            pass
-        except Exception:
-            pass
-
-        # 2b. Release any occupied ports 8000..8024
-        for p in range(8000, 8025):
-            try:
-                lsof_res = subprocess.run(["lsof", "-ti", f"tcp:{p}"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=1)
-                for pid_str in lsof_res.stdout.splitlines():
-                    pid_str = pid_str.strip()
-                    if pid_str.isdigit():
-                        t_pid = int(pid_str)
-                        if t_pid not in safe_pids:
-                            try:
-                                os.kill(t_pid, signal.SIGKILL)
-                            except Exception:
-                                pass
-            except Exception:
-                pass
-
-    time.sleep(0.3)
+    try:
+        with open(SERVER_PID_FILE, "w", encoding="utf-8") as f:
+            f.write(str(my_pid))
+    except Exception:
+        pass
 
 def run_server():
     global PORT, ACTUAL_PORT
     os.chdir(BASE_DIR)
-    cleanup_orphaned_version_procs()
-    cleanup_previous_instances()
     try:
         migrate_library_to_genres()
     except Exception as e:

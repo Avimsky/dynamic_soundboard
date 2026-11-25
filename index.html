@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Dynamic Soundboard v1.3.3</title>
+    <title>Dynamic Soundboard v1.3.4</title>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Cinzel:wght@600;700;800;900&family=Marcellus&display=swap');
 
@@ -4109,7 +4109,7 @@
                 <span class="lab-mode">[OP-EDITION]</span>
             </div>
             <div class="lab-switch">
-                <span style="font-family:'JetBrains Mono', monospace; font-size:10px; color:#71717a; font-weight:700; letter-spacing:0.06em;">V1.3.3</span>
+                <span style="font-family:'JetBrains Mono', monospace; font-size:10px; color:#71717a; font-weight:700; letter-spacing:0.06em;">V1.3.4</span>
             </div>
         </div>
 
@@ -4602,7 +4602,7 @@
                 <div class="master-card-header">
                     <span>⚙️</span>
                     <span>Инструменты</span>
-                    <span style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.3.3</span>
+                    <span style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.3.4</span>
                 </div>
                 <div class="master-field-group">
                     <span class="master-field-label">Действия</span>
@@ -4756,7 +4756,7 @@
     <div class="modal-overlay" id="guideModal" onclick="if(event.target === this) closeGuideModal()">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v1.3.3</span></h2>
+                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v1.3.4</span></h2>
                 <button class="modal-close-btn" onclick="closeGuideModal()">✕</button>
             </div>
             <div class="modal-body">
@@ -5094,10 +5094,10 @@
         const ALL_DECKS = ['1', '2', '3', '4'];
 
         const decks = {
-            '1': { audio: null, sourceNode: null, trackGain: null, deckGain: null, folder: null, file: null, isPlaying: false, isPaused: false, isCue: false, transitioning: false, isMuted: false, preMuteVol: 0.8 },
-            '2': { audio: null, sourceNode: null, trackGain: null, deckGain: null, folder: null, file: null, isPlaying: false, isPaused: false, isCue: false, transitioning: false, isMuted: false, preMuteVol: 0.5 },
-            '3': { audio: null, sourceNode: null, trackGain: null, deckGain: null, folder: null, file: null, isPlaying: false, isPaused: false, isCue: false, transitioning: false, isMuted: false, preMuteVol: 0.4 },
-            '4': { audio: null, sourceNode: null, trackGain: null, deckGain: null, folder: null, file: null, isPlaying: false, isPaused: false, isCue: false, transitioning: false, isMuted: false, preMuteVol: 0.7 }
+            '1': { audio: null, sourceNode: null, trackGain: null, deckGain: null, folder: null, file: null, isPlaying: false, isPaused: false, isCue: false, transitioning: false, isMuted: false, preMuteVol: 0.8, loadSeq: 0, fadeTimer: null, fadingOut: false },
+            '2': { audio: null, sourceNode: null, trackGain: null, deckGain: null, folder: null, file: null, isPlaying: false, isPaused: false, isCue: false, transitioning: false, isMuted: false, preMuteVol: 0.5, loadSeq: 0, fadeTimer: null, fadingOut: false },
+            '3': { audio: null, sourceNode: null, trackGain: null, deckGain: null, folder: null, file: null, isPlaying: false, isPaused: false, isCue: false, transitioning: false, isMuted: false, preMuteVol: 0.4, loadSeq: 0, fadeTimer: null, fadingOut: false },
+            '4': { audio: null, sourceNode: null, trackGain: null, deckGain: null, folder: null, file: null, isPlaying: false, isPaused: false, isCue: false, transitioning: false, isMuted: false, preMuteVol: 0.7, loadSeq: 0, fadeTimer: null, fadingOut: false }
         };
 
         const deckPlaylists = {
@@ -5127,6 +5127,7 @@
         let currentBootId = null;
         let isRestoringPlayback = false;
         let hasRestoredPlayback = false;
+        let hasHydratedDeckDefaults = false;
         let lastServerSyncTime = 0;
         let lastPeriodicSaveTime = 0;
         let gestureUnlockAttached = false;
@@ -5391,21 +5392,16 @@
         const FADE = 1.5;
         const CROSSFADE_TIME = 2.0;
 
-        function createEqualPowerCurves(numPoints = 64) {
-            const fadeIn = new Float32Array(numPoints);
-            const fadeOut = new Float32Array(numPoints);
-            for (let i = 0; i < numPoints; i++) {
-                const x = i / (numPoints - 1);
-                fadeIn[i] = Math.sin(x * 0.5 * Math.PI);
-                fadeOut[i] = Math.cos(x * 0.5 * Math.PI);
+        function cancelGainAutomation(gainParam, now) {
+            if (!gainParam) return;
+            if (typeof gainParam.cancelAndHoldAtTime === 'function') {
+                gainParam.cancelAndHoldAtTime(now);
+            } else {
+                const cur = gainParam.value;
+                gainParam.cancelScheduledValues(0);
+                gainParam.setValueAtTime(cur, now);
             }
-            fadeIn[0] = 0.0001;
-            fadeIn[numPoints - 1] = 1.0;
-            fadeOut[0] = 1.0;
-            fadeOut[numPoints - 1] = 0.0001;
-            return { fadeIn, fadeOut };
         }
-        const { fadeIn: EQUAL_POWER_IN, fadeOut: EQUAL_POWER_OUT } = createEqualPowerCurves(64);
 
         let masterVolume = 1.0;
         let preMuteMasterVol = 1.0;
@@ -5438,6 +5434,7 @@
 
         let fadeOutTimer = null;
         let isFadingOut = false;
+        let fadedOutDecks = [];
 
         function setFadeOutVisuals(active) {
             ALL_DECKS.forEach(d => {
@@ -5455,6 +5452,7 @@
                 fadeOutTimer = null;
             }
             isFadingOut = false;
+            fadedOutDecks = [];
             setFadeOutVisuals(false);
             if (typeof sceneState !== 'undefined' && sceneState && sceneState.active) {
                 exitScenePreset(false);
@@ -5466,7 +5464,7 @@
             });
             if (masterGain && audioCtx) {
                 const t = audioCtx.currentTime;
-                masterGain.gain.cancelScheduledValues(t);
+                cancelGainAutomation(masterGain.gain, t);
                 masterGain.gain.setValueAtTime(1.0, t);
             }
             showToast('■ Все деки остановлены', 2000);
@@ -5498,26 +5496,33 @@
                 });
                 if (masterGain && audioCtx) {
                     const t = audioCtx.currentTime;
-                    masterGain.gain.cancelScheduledValues(t);
+                    cancelGainAutomation(masterGain.gain, t);
                     masterGain.gain.setValueAtTime(1.0, t);
                 }
                 showToast('⏸ Быстрая пауза всех дек', 1500);
                 return;
             }
 
-            const anyPlaying = ALL_DECKS.some(deckKey => {
+            const playingDecks = ALL_DECKS.filter(deckKey => {
                 const d = decks[deckKey];
                 return d.isPlaying && d.audio && !d.isPaused && !d.isCue;
             });
 
-            if (anyPlaying) {
+            if (playingDecks.length > 0) {
+                fadedOutDecks = playingDecks.slice();
+                if (document.hidden) {
+                    playingDecks.forEach(d => pauseDeck(d, true));
+                    const t = audioCtx.currentTime;
+                    cancelGainAutomation(masterGain.gain, t);
+                    masterGain.gain.setValueAtTime(1.0, t);
+                    return;
+                }
+
                 isFadingOut = true;
                 setFadeOutVisuals(true);
                 const now = audioCtx.currentTime;
-                const curVal = masterGain.gain.value;
-                masterGain.gain.cancelScheduledValues(now);
-                masterGain.gain.setValueAtTime(curVal, now);
-                masterGain.gain.linearRampToValueAtTime(0.0001, now + duration);
+                cancelGainAutomation(masterGain.gain, now);
+                masterGain.gain.linearRampToValueAtTime(0.0, now + duration);
 
                 showToast(`⏳ Плавный увод звука (${duration}с)...`, 2200);
 
@@ -5526,22 +5531,26 @@
                     fadeOutTimer = null;
                     setFadeOutVisuals(false);
                     ALL_DECKS.forEach(d => {
-                        if (decks[d] && decks[d].isPlaying && !decks[d].isPaused) {
+                        if (decks[d] && decks[d].isPlaying && !decks[d].isPaused && !decks[d].isCue) {
                             pauseDeck(d, true);
                         }
                     });
                     if (masterGain && audioCtx) {
                         const t = audioCtx.currentTime;
-                        masterGain.gain.cancelScheduledValues(t);
+                        cancelGainAutomation(masterGain.gain, t);
                         masterGain.gain.setValueAtTime(1.0, t);
                     }
                 }, duration * 1000 + 60);
             } else {
-                const decksToResume = ALL_DECKS.filter(k => decks[k].isPlaying && (decks[k].isPaused || decks[k].isCue));
+                const snapshotCandidates = fadedOutDecks.filter(k => decks[k] && decks[k].isPlaying && decks[k].isPaused && !decks[k].isCue);
+                const decksToResume = snapshotCandidates.length > 0
+                    ? snapshotCandidates
+                    : ALL_DECKS.filter(k => decks[k].isPlaying && decks[k].isPaused && !decks[k].isCue);
+                fadedOutDecks = [];
                 if (decksToResume.length > 0) {
                     const now = audioCtx.currentTime;
-                    masterGain.gain.cancelScheduledValues(now);
-                    masterGain.gain.setValueAtTime(0.0001, now);
+                    cancelGainAutomation(masterGain.gain, now);
+                    masterGain.gain.setValueAtTime(0.0, now);
                     decksToResume.forEach(k => togglePauseDeck(k));
                     masterGain.gain.linearRampToValueAtTime(1.0, now + 1.2);
                     showToast('▶ Плавное возобновление звука...', 1600);
@@ -5837,9 +5846,10 @@
             sceneState.tracks = [];
             updateSceneVisuals();
 
+            const audioToPause = sceneAudioEl;
             setTimeout(() => {
-                if (sceneAudioEl) {
-                    sceneAudioEl.pause();
+                if (audioToPause && !sceneState.active) {
+                    audioToPause.pause();
                 }
             }, 1250);
 
@@ -6209,7 +6219,17 @@
 
         function escapeCssUrl(url) {
             if (!url) return '';
-            return String(url).replace(/\\/g, '/').replace(/'/g, '%27').replace(/"/g, '%22');
+            return String(url)
+                .replace(/\\/g, '/')
+                .replace(/[\r\n]/g, '')
+                .replace(/&/g, '&amp;')
+                .replace(/'/g, '%27')
+                .replace(/"/g, '%22')
+                .replace(/\(/g, '%28')
+                .replace(/\)/g, '%29')
+                .replace(/;/g, '%3B')
+                .replace(/</g, '%3C')
+                .replace(/>/g, '%3E');
         }
 
         function isItemFavorite(item) {
@@ -6505,10 +6525,19 @@
             }
         }
 
+        let fetchLibrarySeq = 0;
+
         async function fetchLibrary(isManual = false) {
+            const reqSeq = ++fetchLibrarySeq;
             try {
                 const res = await fetch('/api/library');
-                libraryData = await res.json();
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const nextLibraryData = await res.json();
+                if (reqSeq !== fetchLibrarySeq) return;
+                if (!nextLibraryData || typeof nextLibraryData !== 'object' || !nextLibraryData.config) {
+                    throw new Error('Invalid library response');
+                }
+                libraryData = nextLibraryData;
                 if (!libraryData.config.favorites) libraryData.config.favorites = [];
                 if (!libraryData.config.deck_folders) libraryData.config.deck_folders = { '1':[], '2':[], '3':[], '4':[] };
                 if (!libraryData.config.decks) libraryData.config.decks = {};
@@ -6560,34 +6589,42 @@
                     } catch (e) {}
                 }
 
-                ALL_DECKS.forEach(d => {
-                    const cfg = libraryData.config.decks[d] || {};
-                    const check = document.getElementById(`auto_${d}`);
-                    if (check && cfg.autoplay !== undefined) check.checked = cfg.autoplay;
-                    const fader = document.querySelector(`#deckBox_${d} input[type="range"]`);
-                    const volVal = (cfg.volume !== undefined) ? cfg.volume : (fader ? parseFloat(fader.value) : 0.8);
-                    if (fader) {
-                        fader.value = volVal;
-                        const pct = Math.round(volVal * 100);
-                        fader.style.background = `linear-gradient(90deg, var(--deck-${d}) ${pct}%, #000000 ${pct}%)`;
-                    }
-                    const pctElem = document.getElementById(`volPercent_${d}`);
-                    if (pctElem) pctElem.textContent = `${Math.round(volVal * 100)}%`;
-                    decks[d].preMuteVol = volVal > 0.001 ? volVal : (decks[d].preMuteVol || 0.8);
-                    const icon = document.getElementById(`volIcon_${d}`);
-                    if (icon) {
-                        if (volVal <= 0.001) {
-                            icon.innerText = "🔇";
-                            icon.classList.add('muted');
-                            decks[d].isMuted = true;
-                        } else {
-                            icon.innerText = volVal < 0.35 ? "🔉" : "🔊";
-                            icon.classList.remove('muted');
-                            decks[d].isMuted = false;
+                if (!hasHydratedDeckDefaults) {
+                    hasHydratedDeckDefaults = true;
+                    ALL_DECKS.forEach(d => {
+                        const cfg = libraryData.config.decks[d] || {};
+                        const check = document.getElementById(`auto_${d}`);
+                        if (check && cfg.autoplay !== undefined) check.checked = cfg.autoplay;
+                        const fader = document.querySelector(`#deckBox_${d} input[type="range"]`);
+                        const volVal = (cfg.volume !== undefined) ? cfg.volume : (fader ? parseFloat(fader.value) : 0.8);
+                        if (fader) {
+                            fader.value = volVal;
+                            const pct = Math.round(volVal * 100);
+                            fader.style.background = `linear-gradient(90deg, var(--deck-${d}) ${pct}%, #000000 ${pct}%)`;
                         }
-                    }
-                    updateDeckVisuals(d);
-                });
+                        const pctElem = document.getElementById(`volPercent_${d}`);
+                        if (pctElem) pctElem.textContent = `${Math.round(volVal * 100)}%`;
+                        decks[d].preMuteVol = volVal > 0.001 ? volVal : (decks[d].preMuteVol || 0.8);
+                        const icon = document.getElementById(`volIcon_${d}`);
+                        if (icon) {
+                            if (volVal <= 0.001) {
+                                icon.innerText = "🔇";
+                                icon.classList.add('muted');
+                                decks[d].isMuted = true;
+                            } else {
+                                icon.innerText = volVal < 0.35 ? "🔉" : "🔊";
+                                icon.classList.remove('muted');
+                                decks[d].isMuted = false;
+                            }
+                        }
+                        if (decks[d].deckGain && audioCtx) {
+                            decks[d].deckGain.gain.setValueAtTime(decks[d].isMuted ? 0 : volVal, audioCtx.currentTime);
+                        }
+                        updateDeckVisuals(d);
+                    });
+                } else {
+                    ALL_DECKS.forEach(d => updateDeckVisuals(d));
+                }
 
                 currentBootId = libraryData.boot_id || null;
                 renderDropdowns();
@@ -6772,10 +6809,14 @@
 
                     let delHtml = '';
                     if (fullKey === activeTab) {
-                        delHtml = `<span class="tab-del-icon" title="Удалить тему «${escapeHtml(theme)}»" onclick="promptDeleteTheme(event, '${escapeHtml(fullKey)}')">✕</span>`;
+                        delHtml = `<span class="tab-del-icon" title="Удалить тему «${escapeHtml(theme)}»">✕</span>`;
                     }
 
                     btn.innerHTML = `<span>${escapeHtml(theme)}</span> ${dotsHtml} ${delHtml}`;
+                    const delIcon = btn.querySelector('.tab-del-icon');
+                    if (delIcon) {
+                        delIcon.onclick = (e) => promptDeleteTheme(e, fullKey);
+                    }
                     btn.onclick = (e) => {
                         if (e.target.closest('.tab-del-icon')) return;
                         activeTab = fullKey;
@@ -6783,6 +6824,7 @@
                     };
 
                     btn.ondragover = (e) => {
+                        if (dragSourceQueueSlot !== null) return;
                         e.preventDefault();
                         if (fullKey !== activeTab) btn.classList.add('tab-drag-over');
                     };
@@ -6793,6 +6835,7 @@
                         e.preventDefault();
                         e.stopPropagation();
                         btn.classList.remove('tab-drag-over');
+                        if (dragSourceQueueSlot !== null) return;
                         const srcFolder = dragSourceFolder || activeTab;
                         if (fullKey !== srcFolder) {
                             if (dragSourceType === 'playlist' && dragSourcePlaylist) {
@@ -7392,6 +7435,7 @@
             card.addEventListener('dragend', handleDragEnd);
 
             card.ondragover = (e) => {
+                if (dragSourceQueueSlot !== null) return;
                 if (dragSourceType === 'playlist') {
                     e.preventDefault();
                     card.classList.add('drag-over');
@@ -7407,6 +7451,7 @@
                 e.preventDefault();
                 e.stopPropagation();
                 card.classList.remove('tab-drag-over', 'drag-over');
+                if (dragSourceQueueSlot !== null) return;
                 if (dragSourceType === 'playlist' && dragSourcePlaylist && dragSourcePlaylist !== item.playlist_name) {
                     if (dragSourceFolder === item.folder) {
                         const list = libraryData.folders[activeTab];
@@ -7629,14 +7674,6 @@
             if (!track) return;
 
             playInDeck(deckKey, track.folder, track.file, autoPlay, 0, !autoPlay);
-
-            setTimeout(() => {
-                const titleElem = document.getElementById(`deckTitle_${deckKey}`);
-                if (titleElem) {
-                    titleElem.innerText = `📁 ${pl.title}: ${track.title} (${pl.index + 1}/${pl.tracks.length})`;
-                    titleElem.title = track.title;
-                }
-            }, 80);
         }
 
         let modalPlaylistSearchQuery = '';
@@ -7721,6 +7758,7 @@
         function createPlaylistTrackCard(t, plItem, index, selectOptionsHtml) {
             const card = document.createElement('div');
             card.draggable = true;
+            card.dataset.type = 'track';
             card.dataset.file = t.file;
             card.dataset.folder = t.folder;
             card.dataset.playlist = plItem.playlist_name;
@@ -8105,8 +8143,13 @@
                     stopScenePresetOnManualDeckStart();
                     togglePauseDeck(deckKey);
                 } else {
-                    rewindDeck(deckKey);
                     d.isCue = true;
+                    if (d.trackGain && audioCtx) {
+                        const now = audioCtx.currentTime;
+                        cancelGainAutomation(d.trackGain.gain, now);
+                        d.trackGain.gain.setValueAtTime(0.0, now);
+                    }
+                    rewindDeck(deckKey);
                     updateDeckVisuals(deckKey);
                     renderCards();
                 }
@@ -8140,13 +8183,17 @@
             this.classList.add('dragging'); 
         }
         function handleDragOver(e) { 
+            if (dragSourceQueueSlot !== null) return;
             e.preventDefault(); 
             this.classList.add('drag-over'); 
             return false; 
         }
         function handleDragLeave() { this.classList.remove('drag-over'); }
         function handleDrop(e) {
+            e.preventDefault();
             e.stopPropagation();
+            this.classList.remove('drag-over');
+            if (dragSourceQueueSlot !== null) return false;
             const targetFile = this.dataset.file;
             const targetPlaylist = this.dataset.playlist;
 
@@ -8207,13 +8254,19 @@
 
         async function playInDeck(deckKey, folder, filename, autoPlay = true, startTime = 0, isCue = null) {
             initAudio();
-            if (audioCtx.state === 'suspended') await audioCtx.resume();
+            if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
 
             if (autoPlay && !isCue) {
                 stopScenePresetOnManualDeckStart();
             }
 
             const d = decks[deckKey];
+            const reqSeq = (d.loadSeq = (d.loadSeq || 0) + 1);
+            if (d.fadeTimer) {
+                clearTimeout(d.fadeTimer);
+                d.fadeTimer = null;
+            }
+            d.fadingOut = false;
             const now = audioCtx.currentTime;
 
             if (d.audio && d.trackGain) {
@@ -8226,10 +8279,9 @@
                 oldAudio.onpause = null;
                 oldAudio.ontimeupdate = null;
                 oldAudio.onloadedmetadata = null;
-                oldGain.gain.cancelScheduledValues(now);
-                oldGain.gain.setValueAtTime(oldGain.gain.value, now);
+                cancelGainAutomation(oldGain.gain, now);
                 const fadeDur = autoPlay ? (startTime > 0 ? 0.08 : FADE) : 0.05;
-                oldGain.gain.linearRampToValueAtTime(0.0001, now + fadeDur);
+                oldGain.gain.linearRampToValueAtTime(0.0, now + fadeDur);
                 setTimeout(() => {
                     oldAudio.onerror = null;
                     try { oldAudio.pause(); } catch (e) {}
@@ -8246,7 +8298,7 @@
             audio.loop = false;
 
             audio.onerror = (e) => {
-                if (d.audio !== audio || !audio.getAttribute('src')) return;
+                if (d.loadSeq !== reqSeq || d.audio !== audio || !audio.getAttribute('src')) return;
                 const err = audio.error;
                 console.error(`Audio loading error on deck ${deckKey} for ${filename}:`, err);
                 const msg = (err && err.code === 4) 
@@ -8272,7 +8324,9 @@
             }
 
             audio.onended = () => {
-                const isAuto = document.getElementById(`auto_${deckKey}`).checked;
+                if (d.loadSeq !== reqSeq || d.audio !== audio) return;
+                if (!d.isPlaying || d.isPaused || d.isCue || isFadingOut || d.fadingOut) return;
+                const isAuto = document.getElementById(`auto_${deckKey}`)?.checked;
                 if (isAuto) {
                     stepTrackDeck(deckKey, 1);
                 } else {
@@ -8282,6 +8336,7 @@
             };
 
             audio.onplay = () => {
+                if (d.loadSeq !== reqSeq || d.audio !== audio || d.fadingOut) return;
                 d.isPaused = false;
                 d.isCue = false;
                 updateDeckVisuals(deckKey);
@@ -8294,20 +8349,31 @@
             sourceNode.connect(trackGain);
             trackGain.connect(d.deckGain);
 
+            d.audio = audio;
+            d.sourceNode = sourceNode;
+            d.trackGain = trackGain;
+            d.folder = folder;
+            d.file = filename;
+            d.pendingAutoplay = false;
+            d.transitioning = false;
+
             if (autoPlay) {
                 if (d.deckGain && audioCtx) {
                     const fader = document.getElementById(`volFader_${deckKey}`);
                     const targetVol = d.isMuted ? 0 : (fader && Number.isFinite(parseFloat(fader.value)) ? parseFloat(fader.value) : (libraryData.config?.decks?.[deckKey]?.volume ?? 0.8));
-                    d.deckGain.gain.cancelScheduledValues(now);
+                    cancelGainAutomation(d.deckGain.gain, now);
                     d.deckGain.gain.setValueAtTime(targetVol, now);
                 }
                 const rampDur = startTime > 0 ? 0.08 : FADE;
-                trackGain.gain.setValueAtTime(0.0001, now);
+                trackGain.gain.setValueAtTime(0.0, now);
                 trackGain.gain.linearRampToValueAtTime(1.0, now + rampDur);
+                d.isPlaying = true;
+                d.isPaused = false;
+                d.isCue = false;
                 const playPromise = audio.play();
                 if (playPromise !== undefined) {
                     playPromise.catch(err => {
-                        if (audio.error) return;
+                        if (d.loadSeq !== reqSeq || d.audio !== audio || audio.error) return;
                         console.warn(`Autoplay blocked on deck ${deckKey}:`, err);
                         d.isPaused = true;
                         d.pendingAutoplay = true;
@@ -8315,27 +8381,25 @@
                         setupGestureAudioUnlock();
                     });
                 }
-                d.isPlaying = true;
-                d.isPaused = false;
-                d.isCue = false;
             } else {
-                trackGain.gain.setValueAtTime(1.0, now);
+                trackGain.gain.setValueAtTime(0.0, now);
                 d.isPlaying = true;
                 d.isPaused = true;
                 d.isCue = (isCue !== null && isCue !== undefined) ? Boolean(isCue) : (startTime === 0);
             }
 
-            d.audio = audio;
-            d.sourceNode = sourceNode;
-            d.trackGain = trackGain;
-            d.folder = folder;
-            d.file = filename;
-            d.transitioning = false;
-
             const titleEl = document.getElementById(`deckTitle_${deckKey}`);
             if (titleEl) {
-                titleEl.innerText = filename;
-                titleEl.title = filename;
+                const pl = deckPlaylists[deckKey];
+                const plTrack = (pl && pl.active && Array.isArray(pl.tracks)) ? pl.tracks[pl.index] : null;
+                if (plTrack && plTrack.file === filename && plTrack.folder === folder) {
+                    const trTitle = plTrack.title || filename;
+                    titleEl.innerText = `📁 ${pl.title}: ${trTitle} (${pl.index + 1}/${pl.tracks.length})`;
+                    titleEl.title = trTitle;
+                } else {
+                    titleEl.innerText = filename;
+                    titleEl.title = filename;
+                }
             }
             document.getElementById(`curTime_${deckKey}`).innerText = startTime > 0 ? formatTime(startTime) : "0:00";
 
@@ -8350,6 +8414,7 @@
             }
 
             const applyDur = () => {
+                if (d.loadSeq !== reqSeq || d.audio !== audio) return;
                 if (audio.duration) {
                     document.getElementById(`totTime_${deckKey}`).innerText = formatTime(audio.duration);
                     const pct = startTime > 0 ? Math.min(100, (startTime / audio.duration) * 100) : 0;
@@ -8367,7 +8432,9 @@
 
             updateDeckVisuals(deckKey);
             renderCards();
-            updateMediaSession(deckKey, filename);
+            if (autoPlay) {
+                updateMediaSession(deckKey, filename);
+            }
             savePlaybackState();
         }
 
@@ -8386,26 +8453,35 @@
             const d = decks[deckKey];
             if (!d || !d.isPlaying || !d.audio || d.isPaused) return;
 
+            const useImmediate = immediate || document.hidden;
             const now = audioCtx ? audioCtx.currentTime : 0;
+            if (d.fadeTimer) {
+                clearTimeout(d.fadeTimer);
+                d.fadeTimer = null;
+            }
             if (d.trackGain && audioCtx) {
-                d.trackGain.gain.cancelScheduledValues(now);
-                if (immediate) {
-                    d.trackGain.gain.setValueAtTime(0.0001, now);
+                cancelGainAutomation(d.trackGain.gain, now);
+                if (useImmediate) {
+                    d.trackGain.gain.setValueAtTime(0.0, now);
                 } else {
-                    d.trackGain.gain.setValueAtTime(d.trackGain.gain.value, now);
-                    d.trackGain.gain.linearRampToValueAtTime(0.0001, now + 0.3);
+                    d.trackGain.gain.linearRampToValueAtTime(0.0, now + 0.3);
                 }
             }
 
             d.isPaused = true;
             d.isCue = false;
 
-            if (immediate) {
+            if (useImmediate) {
+                d.fadingOut = false;
                 if (d.audio) d.audio.pause();
                 savePlaybackState();
             } else {
-                setTimeout(() => {
-                    if (d.audio && d.isPaused) d.audio.pause();
+                const targetAudio = d.audio;
+                d.fadingOut = true;
+                d.fadeTimer = setTimeout(() => {
+                    d.fadeTimer = null;
+                    d.fadingOut = false;
+                    if (d.audio === targetAudio && d.isPaused) targetAudio.pause();
                     savePlaybackState();
                 }, 300);
             }
@@ -8423,20 +8499,28 @@
 
             if (d.isPlaying && d.audio) {
                 if (d.isPaused || d.isCue) {
+                    if (d.fadeTimer) {
+                        clearTimeout(d.fadeTimer);
+                        d.fadeTimer = null;
+                    }
+                    d.fadingOut = false;
                     d.isPaused = false;
                     d.isCue = false;
                     const now = audioCtx.currentTime;
                     if (d.deckGain && audioCtx) {
                         const fader = document.getElementById(`volFader_${deckKey}`);
                         const targetVol = d.isMuted ? 0 : (fader && Number.isFinite(parseFloat(fader.value)) ? parseFloat(fader.value) : (libraryData.config?.decks?.[deckKey]?.volume ?? 0.8));
-                        d.deckGain.gain.cancelScheduledValues(now);
+                        cancelGainAutomation(d.deckGain.gain, now);
                         d.deckGain.gain.setValueAtTime(targetVol, now);
                     }
-                    d.trackGain.gain.cancelScheduledValues(now);
-                    d.trackGain.gain.setValueAtTime(0.0001, now);
+                    cancelGainAutomation(d.trackGain.gain, now);
+                    if (d.audio.paused) {
+                        d.trackGain.gain.setValueAtTime(0.0, now);
+                    }
                     d.trackGain.gain.linearRampToValueAtTime(1.0, now + 0.3);
                     d.audio.play().catch(() => {});
                     updateDeckVisuals(deckKey);
+                    updateMediaSession(deckKey, d.file);
                     savePlaybackState();
                 }
                 return;
@@ -8451,14 +8535,14 @@
             initAudio();
             const anyPlaying = ALL_DECKS.some(deckKey => {
                 const d = decks[deckKey];
-                return d.isPlaying && d.audio && !d.isPaused;
+                return d.isPlaying && d.audio && !d.isPaused && !d.isCue;
             });
 
             if (anyPlaying) {
                 // Pause ALL decks that are currently playing
                 ALL_DECKS.forEach(deckKey => {
                     const d = decks[deckKey];
-                    if (d.isPlaying && d.audio && !d.isPaused) {
+                    if (d.isPlaying && d.audio && !d.isPaused && !d.isCue) {
                         pauseDeck(deckKey);
                     }
                 });
@@ -8467,10 +8551,10 @@
                 }
             } else {
                 stopScenePresetOnManualDeckStart();
-                // Launch/resume ALL decks on which tracks are placed
+                // Launch/resume ALL decks on which non-Cued tracks are placed
                 const decksWithTracks = ALL_DECKS.filter(deckKey => {
                     const d = decks[deckKey];
-                    return Boolean(d.file);
+                    return Boolean(d.file) && !d.isCue;
                 });
 
                 if (decksWithTracks.length > 0) {
@@ -8480,7 +8564,7 @@
                     if ('mediaSession' in navigator) {
                         navigator.mediaSession.playbackState = 'playing';
                     }
-                } else {
+                } else if (!ALL_DECKS.some(deckKey => Boolean(decks[deckKey].file))) {
                     // Fallback if no decks have tracks: start first track on Deck 1
                     togglePauseDeck('1');
                 }
@@ -8523,10 +8607,17 @@
 
         function stopDeck(deckKey, immediate = false) {
             const d = decks[deckKey];
+            d.loadSeq = (d.loadSeq || 0) + 1;
+            if (d.fadeTimer) {
+                clearTimeout(d.fadeTimer);
+                d.fadeTimer = null;
+            }
+            d.fadingOut = false;
             if (!audioCtx || !d.audio || !d.trackGain) {
                 d.isPlaying = false;
                 d.isPaused = false;
                 d.isCue = false;
+                d.pendingAutoplay = false;
                 d.audio = null;
                 d.sourceNode = null;
                 d.trackGain = null;
@@ -8555,9 +8646,8 @@
 
             const now = audioCtx.currentTime;
             const fadeDur = immediate ? 0.03 : FADE;
-            d.trackGain.gain.cancelScheduledValues(now);
-            d.trackGain.gain.setValueAtTime(d.trackGain.gain.value, now);
-            d.trackGain.gain.linearRampToValueAtTime(0.0001, now + fadeDur);
+            cancelGainAutomation(d.trackGain.gain, now);
+            d.trackGain.gain.linearRampToValueAtTime(0.0, now + fadeDur);
 
             const oldAudio = d.audio;
             const oldGain = d.trackGain;
@@ -8656,6 +8746,9 @@
             };
 
             audio.onended = () => {
+                const d = decks[deckKey];
+                if (!d || d.audio !== audio) return;
+                if (!d.isPlaying || d.isPaused || d.isCue || isFadingOut || d.fadingOut) return;
                 const isAuto = document.getElementById(`auto_${deckKey}`)?.checked;
                 if (isAuto) {
                     stepTrackDeck(deckKey, 1);
@@ -8666,8 +8759,10 @@
             };
 
             audio.onplay = () => {
-                decks[deckKey].isPaused = false;
-                decks[deckKey].isCue = false;
+                const d = decks[deckKey];
+                if (!d || d.audio !== audio || d.fadingOut) return;
+                d.isPaused = false;
+                d.isCue = false;
                 updateDeckVisuals(deckKey);
                 renderCards();
             };
@@ -8855,6 +8950,12 @@
             }
 
             // 5. Seamless Web Audio nodes rewiring
+            if (src.fadeTimer) { clearTimeout(src.fadeTimer); src.fadeTimer = null; }
+            if (target.fadeTimer) { clearTimeout(target.fadeTimer); target.fadeTimer = null; }
+            src.fadingOut = false;
+            target.fadingOut = false;
+            src.loadSeq = (src.loadSeq || 0) + 1;
+            target.loadSeq = (target.loadSeq || 0) + 1;
             const audioSrc = src.audio;
             const trackGainSrc = src.trackGain;
             const sourceNodeSrc = src.sourceNode;
@@ -9810,7 +9911,7 @@
         function crossfadePair(deck1Key, deck2Key) {
             initAudio();
             if (audioCtx && audioCtx.state === 'suspended') {
-                audioCtx.resume();
+                audioCtx.resume().catch(() => {});
             }
             const now = audioCtx.currentTime;
             const d1 = decks[deck1Key];
@@ -9857,22 +9958,46 @@
             const from = decks[fromDeckKey];
             const to = decks[toDeckKey];
 
-            // Затухание уходящей деки по кривой Equal Power (без падения громкости)
-            if (from.audio && from.trackGain && from.isPlaying && !from.isPaused) {
-                from.trackGain.gain.cancelScheduledValues(now);
-                from.trackGain.gain.setValueCurveAtTime(EQUAL_POWER_OUT, now, CROSSFADE_TIME);
+            if (from.fadeTimer) {
+                clearTimeout(from.fadeTimer);
+                from.fadeTimer = null;
+            }
+            if (to.fadeTimer) {
+                clearTimeout(to.fadeTimer);
+                to.fadeTimer = null;
+            }
+            to.fadingOut = false;
 
-                setTimeout(() => {
-                    if (from.audio) from.audio.pause();
+            // 2.0s linear crossfade out on outgoing deck
+            if (from.audio && from.trackGain && from.isPlaying && !from.isPaused) {
+                const targetAudio = from.audio;
+                from.fadingOut = true;
+                cancelGainAutomation(from.trackGain.gain, now);
+                from.trackGain.gain.linearRampToValueAtTime(0.0, now + CROSSFADE_TIME);
+
+                if (document.hidden) {
+                    from.fadingOut = false;
+                    targetAudio.pause();
                     from.isPaused = true;
                     from.isCue = false;
                     updateDeckVisuals(fromDeckKey);
                     renderCards();
-                    savePlaybackState();
-                }, CROSSFADE_TIME * 1000);
+                } else {
+                    from.fadeTimer = setTimeout(() => {
+                        from.fadeTimer = null;
+                        if (from.audio !== targetAudio || !from.fadingOut) return;
+                        from.fadingOut = false;
+                        targetAudio.pause();
+                        from.isPaused = true;
+                        from.isCue = false;
+                        updateDeckVisuals(fromDeckKey);
+                        renderCards();
+                        savePlaybackState();
+                    }, CROSSFADE_TIME * 1000);
+                }
             }
 
-            // Плавный ввод целевой деки по кривой Equal Power и мгновенный сброс индикации CUE
+            // 2.0s linear crossfade in on target deck and immediate CUE reset
             if (to.audio && to.isPaused) {
                 stopScenePresetOnManualDeckStart();
                 to.isPaused = false;
@@ -9880,15 +10005,19 @@
                 if (to.deckGain && audioCtx) {
                     const fader = document.getElementById(`volFader_${toDeckKey}`);
                     const targetVol = to.isMuted ? 0 : (fader && Number.isFinite(parseFloat(fader.value)) ? parseFloat(fader.value) : (libraryData.config?.decks?.[toDeckKey]?.volume ?? 0.8));
-                    to.deckGain.gain.cancelScheduledValues(now);
+                    cancelGainAutomation(to.deckGain.gain, now);
                     to.deckGain.gain.setValueAtTime(targetVol, now);
                 }
                 updateDeckVisuals(toDeckKey);
                 renderCards();
 
-                to.trackGain.gain.cancelScheduledValues(now);
-                to.trackGain.gain.setValueCurveAtTime(EQUAL_POWER_IN, now, CROSSFADE_TIME);
+                cancelGainAutomation(to.trackGain.gain, now);
+                if (to.audio.paused) {
+                    to.trackGain.gain.setValueAtTime(0.0, now);
+                }
+                to.trackGain.gain.linearRampToValueAtTime(1.0, now + CROSSFADE_TIME);
                 to.audio.play().catch(() => {});
+                updateMediaSession(toDeckKey, to.file);
             } else if (!to.isPlaying) {
                 const assignedFolders = libraryData.config.deck_folders[toDeckKey] || [];
                 let targetFolder = assignedFolders.length > 0 ? assignedFolders[0] : activeTab;
@@ -9902,19 +10031,56 @@
                 updateDeckVisuals(toDeckKey);
                 renderCards();
 
-                to.trackGain.gain.cancelScheduledValues(now);
-                to.trackGain.gain.setValueCurveAtTime(EQUAL_POWER_IN, now, CROSSFADE_TIME);
+                cancelGainAutomation(to.trackGain.gain, now);
+                to.trackGain.gain.linearRampToValueAtTime(1.0, now + CROSSFADE_TIME);
             }
             savePlaybackState();
         }
 
         function resetApp() {
             isRestoringPlayback = true;
-            ALL_DECKS.forEach(d => stopDeck(d, true));
+            if (fadeOutTimer) {
+                clearTimeout(fadeOutTimer);
+                fadeOutTimer = null;
+            }
+            isFadingOut = false;
+            fadedOutDecks = [];
+            setFadeOutVisuals(false);
+            if (typeof sceneState !== 'undefined' && sceneState && sceneState.active) {
+                exitScenePreset(false);
+            }
+            if (sceneResumeTimer) {
+                clearTimeout(sceneResumeTimer);
+                sceneResumeTimer = null;
+            }
+            ALL_DECKS.forEach(d => {
+                stopDeck(d, true);
+                decks[d].deckGain = null;
+            });
+            const oldSceneAudio = sceneAudioEl || document.getElementById('sceneAudio');
+            if (oldSceneAudio) {
+                oldSceneAudio.onended = null;
+                try { oldSceneAudio.pause(); } catch (e) {}
+                oldSceneAudio.removeAttribute('src');
+                try { oldSceneAudio.load(); } catch (e) {}
+                const freshSceneAudio = document.createElement('audio');
+                freshSceneAudio.id = 'sceneAudio';
+                freshSceneAudio.preload = 'auto';
+                freshSceneAudio.style.display = 'none';
+                if (oldSceneAudio.parentNode) {
+                    oldSceneAudio.parentNode.replaceChild(freshSceneAudio, oldSceneAudio);
+                }
+            }
+            sceneAudioEl = null;
+            sceneMediaSource = null;
+            sceneDeckGain = null;
+            sceneTrackGain = null;
+            masterGain = null;
             if (audioCtx) {
                 audioCtx.close().catch(() => {});
                 audioCtx = null;
             }
+            hasHydratedDeckDefaults = false;
             isRestoringPlayback = false;
             clearPlaybackState();
             fetchLibrary();
@@ -10125,7 +10291,7 @@
             }
         });
 
-        setInterval(() => {
+        const playbackUiInterval = setInterval(() => {
             let anyPlaying = false;
             ALL_DECKS.forEach(deckKey => {
                 const d = decks[deckKey];
@@ -10253,9 +10419,14 @@
             }
         }
 
-        window.addEventListener('focus', () => {
+        function handleWindowFocus() {
+            if (dragSourceFile || dragSourcePlaylist || dragSourceQueueSlot !== null) return;
+            if (document.querySelector('.multiselect-dropdown.open') || document.getElementById('presetDropdownMenu')?.classList.contains('open')) return;
+            const activeEl = document.activeElement;
+            if (activeEl && activeEl.tagName === 'SELECT') return;
             fetchLibrary();
-        });
+        }
+        window.addEventListener('focus', handleWindowFocus);
 
         function shutdownApp() {
             const modal = document.getElementById('shutdownModal');
@@ -10282,16 +10453,58 @@
                 btn.innerText = "Остановка...";
             }
 
+            window.removeEventListener('focus', handleWindowFocus);
+            if (playbackUiInterval) clearInterval(playbackUiInterval);
+            if (downloadsPollInterval) {
+                clearInterval(downloadsPollInterval);
+                downloadsPollInterval = null;
+            }
+            if (typeof toolsPollTimer !== 'undefined' && toolsPollTimer) {
+                clearInterval(toolsPollTimer);
+                toolsPollTimer = null;
+            }
+            if (typeof startupToolsTimer !== 'undefined' && startupToolsTimer) {
+                clearTimeout(startupToolsTimer);
+                startupToolsTimer = null;
+            }
+            if (typeof startupDownloadsTimer !== 'undefined' && startupDownloadsTimer) {
+                clearTimeout(startupDownloadsTimer);
+                startupDownloadsTimer = null;
+            }
+            if (fadeOutTimer) {
+                clearTimeout(fadeOutTimer);
+                fadeOutTimer = null;
+            }
+            if (sceneResumeTimer) {
+                clearTimeout(sceneResumeTimer);
+                sceneResumeTimer = null;
+            }
+
             // 1. Быстро и безопасно глушим звук на всех деках
             ALL_DECKS.forEach(k => {
                 try {
                     const d = decks[k];
-                    if (d && d.audio) {
-                        d.audio.pause();
-                        d.audio.src = '';
+                    if (d) {
+                        if (d.fadeTimer) {
+                            clearTimeout(d.fadeTimer);
+                            d.fadeTimer = null;
+                        }
+                        if (d.audio) {
+                            d.audio.onended = null;
+                            d.audio.onerror = null;
+                            d.audio.pause();
+                            d.audio.src = '';
+                        }
                     }
                 } catch (e) {}
             });
+            if (sceneAudioEl) {
+                try {
+                    sceneAudioEl.onended = null;
+                    sceneAudioEl.pause();
+                    sceneAudioEl.src = '';
+                } catch (e) {}
+            }
             if (audioCtx) {
                 try { audioCtx.close(); } catch (e) {}
             }
@@ -10372,6 +10585,7 @@
 
         let activeDownloadsList = [];
         let downloadsPollInterval = null;
+        let isPollingDownloads = false;
         let finishedTasksSet = new Set();
 
         async function downloadFromYoutube() {
@@ -10451,14 +10665,18 @@
         }
 
         function startDownloadsPolling() {
-            if (downloadsPollInterval) clearInterval(downloadsPollInterval);
+            if (!downloadsPollInterval) {
+                downloadsPollInterval = setInterval(pollDownloads, 800);
+            }
             pollDownloads();
-            downloadsPollInterval = setInterval(pollDownloads, 800);
         }
 
         async function pollDownloads() {
+            if (isPollingDownloads) return;
+            isPollingDownloads = true;
             try {
                 const res = await fetch('/api/downloads');
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const data = await res.json();
                 const tasks = data.tasks || [];
                 activeDownloadsList = tasks;
@@ -10480,13 +10698,16 @@
                     fetchLibrary();
                 }
 
-                // If no active tasks left, slow down polling to save resources
-                if (activeCount === 0 && downloadsPollInterval) {
+                if (activeCount > 0 && !downloadsPollInterval) {
+                    downloadsPollInterval = setInterval(pollDownloads, 800);
+                } else if (activeCount === 0 && downloadsPollInterval) {
                     clearInterval(downloadsPollInterval);
-                    downloadsPollInterval = setInterval(pollDownloads, 4000);
+                    downloadsPollInterval = null;
                 }
             } catch (e) {
                 console.error("Ошибка опроса загрузок:", e);
+            } finally {
+                isPollingDownloads = false;
             }
         }
 
@@ -10544,8 +10765,9 @@
                 const isCancelled = t.status === 'cancelled';
                 const isActive = ['queued', 'downloading', 'processing'].includes(t.status);
 
-                item.className = `download-item status-${t.status || 'queued'}`;
-                item.id = `dl_${t.id}`;
+                const safeStatus = ['queued', 'downloading', 'processing', 'finished', 'error', 'cancelled'].includes(t.status) ? t.status : 'queued';
+                item.className = `download-item status-${safeStatus}`;
+                item.id = `dl_${escapeHtml(String(t.id ?? ''))}`;
 
                 let statusIcon = '⬇️';
                 let statusLabel = 'Скачивание';
@@ -10588,7 +10810,7 @@
                         </div>
                     </div>
                     <div class="download-progress-bar-bg">
-                        <div class="download-progress-bar-fill fill-${t.status || 'queued'}" style="width: ${pct}%;"></div>
+                        <div class="download-progress-bar-fill fill-${safeStatus}" style="width: ${pct}%;"></div>
                     </div>
                     <div class="download-item-footer">
                         <span class="download-item-msg" title="${safeMsg}">${safeMsg}</span>
@@ -10925,6 +11147,9 @@
                 const data = await res.json();
                 if (data.status === 'ok') {
                     libraryData.config = data.config;
+                    try {
+                        localStorage.setItem('ds_favorites_backup', JSON.stringify(libraryData.config.favorites || []));
+                    } catch (e) {}
                     cancelPendingRestore();
                     renderDropdowns();
                     renderUI();
@@ -10958,18 +11183,22 @@
                 snaps.slice(0, 10).forEach(s => {
                     const row = document.createElement('div');
                     row.className = 'snapshot-item';
-                    const sizeKb = Math.round(s.size / 1024);
+                    const sizeKb = Math.round((Number(s.size) || 0) / 1024);
                     row.innerHTML = `
                         <div style="min-width: 0;">
                             <div style="color: #f1f5f9; font-weight: 600;">${escapeHtml(s.filename)}</div>
-                            <div style="color: #64748b; font-size: 10px;">${s.date} · ${sizeKb} KB</div>
+                            <div style="color: #64748b; font-size: 10px;">${escapeHtml(s.date)} · ${sizeKb} KB</div>
                         </div>
                         <div>
-                            <button class="preset-icon-btn" onclick="restoreSnapshotFile('${escapeHtml(s.filename)}')" title="Восстановить из этого снимка" style="width: auto; padding: 0 8px; font-size: 10px; background: rgba(16, 185, 129, 0.2); border-color: #10b981; color: #34d399;">
+                            <button class="preset-icon-btn btn-restore-snap" type="button" title="Восстановить из этого снимка" style="width: auto; padding: 0 8px; font-size: 10px; background: rgba(16, 185, 129, 0.2); border-color: #10b981; color: #34d399;">
                                 ⚡ Восстановить
                             </button>
                         </div>
                     `;
+                    const restoreBtn = row.querySelector('.btn-restore-snap');
+                    if (restoreBtn) {
+                        restoreBtn.onclick = () => restoreSnapshotFile(s.filename);
+                    }
                     listEl.appendChild(row);
                 });
             } catch (e) {
@@ -10989,6 +11218,9 @@
                 const data = await res.json();
                 if (data.status === 'ok') {
                     libraryData.config = data.config;
+                    try {
+                        localStorage.setItem('ds_favorites_backup', JSON.stringify(libraryData.config.favorites || []));
+                    } catch (e) {}
                     renderDropdowns();
                     renderUI();
                     renderPresetSlots();
@@ -11072,7 +11304,7 @@
             if (!p) return;
 
             initAudio();
-            if (audioCtx.state === 'suspended') await audioCtx.resume();
+            if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
 
             // Если играла сцена-пресет, останавливаем её при переключении на пресет сетапа
             if (typeof sceneState !== 'undefined' && sceneState && sceneState.active) {
@@ -11176,25 +11408,37 @@
                     trackCount = getPresetSlotTracks(slot.folder).length;
                 }
 
+                const safeSlotId = Number(slot.id) || 0;
                 const sCard = document.createElement('div');
-                sCard.className = `backup-preset-card ${sceneState.active && sceneState.presetId === slot.id ? 'active-preset' : ''}`;
+                sCard.className = `backup-preset-card ${sceneState.active && sceneState.presetId === safeSlotId ? 'active-preset' : ''}`;
                 sCard.style.padding = '8px 10px';
                 sCard.innerHTML = `
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <div>
-                            <span class="preset-slot-num" style="display:inline-flex; width:16px; height:16px; font-size:9px; vertical-align:middle; margin-right:4px;">${slot.id}</span>
+                            <span class="preset-slot-num" style="display:inline-flex; width:16px; height:16px; font-size:9px; vertical-align:middle; margin-right:4px;">${safeSlotId}</span>
                             <span style="font-weight: 600; color: #f1f5f9; font-size: 12px;">${slot.name ? escapeHtml(slot.name) : '<i style="color:#52525b;">Пустой слот</i>'}</span>
                             ${slot.name ? `<span style="font-size:9px; color:#94a3b8; margin-left:4px;">(${trackCount} TRK)</span>` : ''}
                         </div>
                         <div style="display: flex; gap: 4px;">
-                            ${slot.name ? `<button class="action-btn" onclick="startScenePreset(${slot.id}); closeBackupPresetsModal();" style="padding: 2px 7px; font-size: 10px; background: #f59e0b; color: #000; font-weight: 700;">▶ Старт</button>` : ''}
-                            <button class="action-btn" onclick="editPresetSlot(${slot.id})" style="padding: 2px 7px; font-size: 10px; background: #272736;">✎</button>
+                            ${slot.name ? `<button class="action-btn btn-start-scene-preset" type="button" style="padding: 2px 7px; font-size: 10px; background: #f59e0b; color: #000; font-weight: 700;">▶ Старт</button>` : ''}
+                            <button class="action-btn btn-edit-scene-preset" type="button" style="padding: 2px 7px; font-size: 10px; background: #272736;">✎</button>
                         </div>
                     </div>
                     <div style="font-size: 9px; color: #64748b; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                         📁 ${slot.folder ? escapeHtml(slot.folder) : 'Папка не выбрана'}
                     </div>
                 `;
+                const startSceneBtn = sCard.querySelector('.btn-start-scene-preset');
+                if (startSceneBtn) {
+                    startSceneBtn.onclick = () => {
+                        startScenePreset(safeSlotId);
+                        closeBackupPresetsModal();
+                    };
+                }
+                const editSceneBtn = sCard.querySelector('.btn-edit-scene-preset');
+                if (editSceneBtn) {
+                    editSceneBtn.onclick = () => editPresetSlot(safeSlotId);
+                }
                 sceneGrid.appendChild(sCard);
             });
             container.appendChild(sceneGrid);
@@ -11241,22 +11485,28 @@
                         <div>
                             <span class="preset-card-name">${escapeHtml(pName)}</span>
                             ${isActive ? '<span style="margin-left: 8px; font-size: 9px; background: #f59e0b; color: #000; font-weight: 800; padding: 1px 5px; border-radius: 3px;">АКТИВЕН</span>' : ''}
-                            <span class="preset-card-date" style="margin-left: 8px;">${dateStr}</span>
+                            <span class="preset-card-date" style="margin-left: 8px;">${escapeHtml(dateStr)}</span>
                         </div>
                         <div style="display: flex; gap: 6px;">
-                            <button class="action-btn" onclick="applyDeckPreset('${escapeHtml(pName)}')" style="font-size: 11px; padding: 3px 8px; background: #0284c7; font-weight: 700;" title="Загрузить этот сетап в 4 деки">
+                            <button class="action-btn btn-apply-deck-preset" type="button" style="font-size: 11px; padding: 3px 8px; background: #0284c7; font-weight: 700;" title="Загрузить этот сетап в 4 деки">
                                 ⚡ Загрузить
                             </button>
-                            <button class="action-btn" onclick="saveCurrentMixAsPreset('${escapeHtml(pName)}')" style="font-size: 11px; padding: 3px 6px; background: #334155;" title="Перезаписать текущим состоянием">
+                            <button class="action-btn btn-save-deck-preset" type="button" style="font-size: 11px; padding: 3px 6px; background: #334155;" title="Перезаписать текущим состоянием">
                                 💾 Обновить
                             </button>
-                            <button class="action-btn" onclick="deleteDeckPresetAction('${escapeHtml(pName)}')" style="font-size: 11px; padding: 3px 6px; background: #7f1d1d; color: #fca5a5;" title="Удалить этот сетап">
+                            <button class="action-btn btn-del-deck-preset" type="button" style="font-size: 11px; padding: 3px 6px; background: #7f1d1d; color: #fca5a5;" title="Удалить этот сетап">
                                 🗑
                             </button>
                         </div>
                     </div>
                     <div class="preset-decks-grid">${gridHtml}</div>
                 `;
+                const applyBtn = card.querySelector('.btn-apply-deck-preset');
+                if (applyBtn) applyBtn.onclick = () => applyDeckPreset(pName);
+                const saveBtn = card.querySelector('.btn-save-deck-preset');
+                if (saveBtn) saveBtn.onclick = () => saveCurrentMixAsPreset(pName);
+                const delBtn = card.querySelector('.btn-del-deck-preset');
+                if (delBtn) delBtn.onclick = () => deleteDeckPresetAction(pName);
                 container.appendChild(card);
             });
         }
@@ -11276,7 +11526,7 @@
                     const res = await fetch('/api/backup/export');
                     cachedStructureManifest = await res.json();
                 } catch (e) {
-                    treeEl.innerHTML = `<div style="color:#ef4444; padding:10px;">Ошибка загрузки структуры: ${e.message}</div>`;
+                    treeEl.innerHTML = `<div style="color:#ef4444; padding:10px;">Ошибка загрузки структуры: ${escapeHtml(e.message)}</div>`;
                     return;
                 }
             }
@@ -11680,6 +11930,7 @@
         }
 
         let isPollingTools = false;
+        let toolsPollTimer = null;
         function pollToolsInstallStatus(runDiagOnSuccess = false) {
             if (isPollingTools) return;
             isPollingTools = true;
@@ -11690,7 +11941,8 @@
             const statusEl = document.getElementById('ytStatusText');
 
             let lastMsg = '';
-            const timer = setInterval(async () => {
+            toolsPollTimer = setInterval(async () => {
+                const timer = toolsPollTimer;
                 try {
                     const res = await fetch('/api/tools_status');
                     const data = await res.json();
@@ -11754,8 +12006,8 @@
         initDeckDragAndDrop();
         initTrackQueue();
         initMediaSession();
-        setTimeout(checkExternalTools, 600);
-        setTimeout(pollDownloads, 700);
+        let startupToolsTimer = setTimeout(checkExternalTools, 600);
+        let startupDownloadsTimer = setTimeout(pollDownloads, 700);
         fetchLibrary();
     </script>
 </body>
