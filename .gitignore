@@ -1,5 +1,4 @@
 library/*
-!library/config.json
 build/
 dist/
 dmg_staging/
