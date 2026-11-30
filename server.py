@@ -35,7 +35,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.4.1"
 __version__ = APP_VERSION
 PORT = 8000
 
@@ -2205,6 +2205,25 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
                 "message": f"Spotify: {err_msg}"
             })
 
+def _is_soundcloud_collection(url):
+    """Return True if URL points to a SoundCloud set, album, artist feed, or profile."""
+    try:
+        parsed = urllib.parse.urlparse(url.strip())
+        host = (parsed.hostname or "").lower()
+        if not (host == "soundcloud.com" or host.endswith(".soundcloud.com")):
+            return False
+        if host == "on.soundcloud.com":
+            return False
+        parts = [p for p in parsed.path.strip("/").split("/") if p]
+        if len(parts) == 1:
+            return True
+        if len(parts) >= 2 and parts[1] in ("sets", "tracks", "albums", "likes", "reposts", "popular-tracks"):
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def execute_download_task(task_id, url, target_folder, browser, mode="single"):
     is_yandex_url = ("music.yandex." in url) or ("yandex.ru/album/" in url) or ("yandex.ru/artist/" in url) or ("yandex.ru/track/" in url)
     if is_yandex_url:
@@ -2230,7 +2249,8 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
         ("list=" in url and "v=" not in url) or
         ("/playlists/" in url) or
         ("/album/" in url and "/track/" not in url) or
-        ("/artist/" in url)
+        ("/artist/" in url) or
+        _is_soundcloud_collection(url)
     )
     is_playlist_job = (mode == "playlist") or (mode == "auto" and is_pure_playlist)
 

@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Dynamic Soundboard v1.4.0</title>
+    <title>Dynamic Soundboard v1.4.1</title>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Cinzel:wght@600;700;800;900&family=Marcellus&display=swap');
 
@@ -321,6 +321,53 @@
         .crossfade-btn.ac, .crossfade-btn.p13 { border-left: 3px solid var(--deck-1); border-right: 3px solid var(--deck-3); }
         .crossfade-btn.bc, .crossfade-btn.p23 { border-left: 3px solid var(--deck-2); border-right: 3px solid var(--deck-3); }
         .crossfade-btn.cd, .crossfade-btn.p34 { border-left: 3px solid var(--deck-3); border-right: 3px solid var(--deck-4); }
+
+        .crossfade-duration-pill {
+            display: inline-flex;
+            align-items: center;
+            background: #141418;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 999px;
+            padding: 2px 4px;
+            gap: 4px;
+            margin-left: 4px;
+            box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+        }
+        .crossfade-step-btn {
+            background: #22222a;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: #d4d4d8;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            font-weight: 700;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            transition: background 0.1s ease, color 0.1s ease;
+        }
+        .crossfade-step-btn:hover {
+            background: #2e2e38;
+            color: #fff;
+            border-color: rgba(255, 255, 255, 0.22);
+        }
+        .crossfade-step-btn:active {
+            transform: scale(0.92);
+        }
+        .crossfade-duration-val {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            font-weight: 700;
+            color: #fbbf24;
+            min-width: 34px;
+            text-align: center;
+            user-select: none;
+        }
 
         .decks-container {
             display: grid;
@@ -4109,7 +4156,7 @@
                 <span class="lab-mode">[OP-EDITION]</span>
             </div>
             <div class="lab-switch">
-                <span style="font-family:'JetBrains Mono', monospace; font-size:10px; color:#71717a; font-weight:700; letter-spacing:0.06em;">V1.4.0</span>
+                <span style="font-family:'JetBrains Mono', monospace; font-size:10px; color:#71717a; font-weight:700; letter-spacing:0.06em;">V1.4.1</span>
             </div>
         </div>
 
@@ -4120,6 +4167,11 @@
                 <button class="crossfade-btn p13" onclick="crossfadePair('1', '3')" title="Плавное переключение между деками 1 и 3 [Shift+2 или W]">⚡ 1 ⇄ 3 <span class="btn-sub-legend">W</span></button>
                 <button class="crossfade-btn p23" onclick="crossfadePair('2', '3')" title="Плавное переключение между деками 2 и 3 [Shift+3 или E]">⚡ 2 ⇄ 3 <span class="btn-sub-legend">E</span></button>
                 <button class="crossfade-btn p34" onclick="crossfadePair('3', '4')" title="Плавное переключение между деками 3 и 4 [Shift+4 или R]">⚡ 3 ⇄ 4 <span class="btn-sub-legend">R</span></button>
+                <div class="crossfade-duration-pill" title="Длительность фейда при переключении дек (0.5–10.0 с)">
+                    <button class="crossfade-step-btn" onclick="adjustCrossfadeTime(-0.5)" title="Уменьшить фейд на 0.5с">−</button>
+                    <span class="crossfade-duration-val" id="crossfadeDurationVal">3.5с</span>
+                    <button class="crossfade-step-btn" onclick="adjustCrossfadeTime(0.5)" title="Увеличить фейд на 0.5с">+</button>
+                </div>
             </div>
 
             <div class="hardware-speaker-grill" title="Internal monitor speaker"></div>
@@ -4564,7 +4616,7 @@
             <div class="master-card">
                 <div class="master-card-header">
                     <span>⬇️</span>
-                    <span>Spotify, YouTube & Яндекс.Музыка</span>
+                    <span>Spotify, YouTube, SoundCloud & Яндекс.Музыка</span>
                 </div>
                 <div class="master-field-group">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
@@ -4572,7 +4624,7 @@
                         <a href="javascript:void(0)" onclick="openCookieGuideModal()" style="font-size: 11px; color: var(--dnd-gold); text-decoration: underline;" title="Пошаговая инструкция по настройке куки">❓ Как получить куки?</a>
                     </div>
                     <div class="master-row">
-                        <select id="ytCookieSelect" class="master-select" title="Источник куки для Яндекс.Музыки и YouTube (для Spotify куки не требуются)" onchange="onCookieSelectChange()">
+                        <select id="ytCookieSelect" class="master-select" title="Источник куки для Яндекс.Музыки, YouTube и SoundCloud (для Spotify и публичного SoundCloud куки не требуются)" onchange="onCookieSelectChange()">
                             <option value="none">🚫 Без куки</option>
                             <option value="yandex">🟡 Яндекс.Браузер</option>
                             <option value="safari">🧭 Safari (Mac)</option>
@@ -4590,7 +4642,7 @@
                 <div class="master-field-group">
                     <span class="master-field-label">Ссылка на трек, альбом или плейлист</span>
                     <div class="master-row">
-                        <input type="text" id="ytUrlInput" class="master-input" placeholder="Spotify, YouTube или Яндекс.Музыка (трек, альбом, плейлист)..." onkeydown="if(event.key==='Enter') downloadFromYoutube()">
+                        <input type="text" id="ytUrlInput" class="master-input" placeholder="Spotify, YouTube, SoundCloud или Яндекс.Музыка..." onkeydown="if(event.key==='Enter') downloadFromYoutube()">
                         <button class="master-btn purple" id="ytDownloadBtn" onclick="downloadFromYoutube()">Скачать</button>
                     </div>
                     <div id="ytStatusText" class="master-status-text"></div>
@@ -4602,7 +4654,7 @@
                 <div class="master-card-header">
                     <span>⚙️</span>
                     <span>Инструменты</span>
-                    <span style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.4.0</span>
+                    <span style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.4.1</span>
                 </div>
                 <div class="master-field-group">
                     <span class="master-field-label">Действия</span>
@@ -4757,7 +4809,7 @@
     <div class="modal-overlay" id="guideModal" onclick="if(event.target === this) closeGuideModal()">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v1.4.0</span></h2>
+                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v1.4.1</span></h2>
                 <button class="modal-close-btn" onclick="closeGuideModal()">✕</button>
             </div>
             <div class="modal-body">
@@ -4799,10 +4851,11 @@
                     <li><b>Фоновое управление:</b> мультимедийные клавиши клавиатуры (Воспроизведение/Пауза, Следующий/Предыдущий трек) управляют звуком даже когда браузер свернут или вкладка не активна.</li>
                 </ul>
 
-                <h3>5. Загрузка с сервисов (Spotify, YouTube и Яндекс.Музыка)</h3>
+                <h3>5. Загрузка с сервисов (Spotify, YouTube, SoundCloud и Яндекс.Музыка)</h3>
                 <ul>
                     <li>Если при первом запуске горит кнопка <b>⚙️ Установить компоненты</b> — нажмите её, приложение автоматически загрузит необходимые модули.</li>
                     <li><b>🎧 Spotify:</b> вставьте ссылку на трек, альбом, плейлист или артиста (<code>open.spotify.com/...</code> или <code>spotify:...</code>). Загрузка происходит автоматически с поиском совпадений аудиопотока и сохранением оригинальных тегов и обложки альбома (куки не требуются).</li>
+                    <li><b>☁️ SoundCloud:</b> вставьте ссылку на трек, сет (плейлист/альбом) или страницу артиста (<code>soundcloud.com/...</code>). Загрузка работает с сохранением обложки и тегов (куки не требуются для публичных треков).</li>
                     <li><b>🎵 Яндекс.Музыка:</b> поддерживаются ссылки на треки, альбомы, плейлисты и страницы артистов. Для загрузки необходима авторизация с активной подпиской <b>Яндекс Плюс</b>.</li>
                     <li><b>🟡 Яндекс.Браузер / Chrome / Safari / Edge / Firefox:</b> автоматически подтягивает авторизованную сессию из выбранного браузера.</li>
                     <li><b>📄 Свой файл авторизации:</b> универсальный способ загрузки через кнопку <b>📂 Выбрать файл</b> (с помощью утилиты <a href="https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc" target="_blank" rel="noopener noreferrer" style="color: var(--dnd-gold); text-decoration: underline;">«Get cookies.txt LOCALLY»</a>).</li>
@@ -5391,17 +5444,68 @@
         }
 
         const FADE = 1.5;
-        const CROSSFADE_TIME = 2.0;
+        let CROSSFADE_TIME = (() => {
+            const saved = parseFloat(localStorage.getItem('epic_crossfade_time'));
+            return Number.isFinite(saved) && saved >= 0.5 && saved <= 10.0 ? saved : 3.5;
+        })();
+
+        function setCrossfadeTime(val, persist = true) {
+            const clamped = Math.round(Math.min(10.0, Math.max(0.5, Number(val) || 3.5)) * 2) / 2;
+            CROSSFADE_TIME = clamped;
+            const el = document.getElementById('crossfadeDurationVal');
+            if (el) el.textContent = `${clamped.toFixed(1)}с`;
+            if (persist) {
+                localStorage.setItem('epic_crossfade_time', String(clamped));
+                if (libraryData && libraryData.config) {
+                    libraryData.config.crossfade_time = clamped;
+                }
+                fetch('/api/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ crossfade_time: clamped })
+                }).catch(() => {});
+            }
+        }
+
+        function adjustCrossfadeTime(delta) {
+            setCrossfadeTime(CROSSFADE_TIME + delta, true);
+        }
 
         function cancelGainAutomation(gainParam, now) {
             if (!gainParam) return;
             if (typeof gainParam.cancelAndHoldAtTime === 'function') {
                 gainParam.cancelAndHoldAtTime(now);
+                gainParam.setValueAtTime(gainParam.value, now);
             } else {
                 const cur = gainParam.value;
                 gainParam.cancelScheduledValues(0);
                 gainParam.setValueAtTime(cur, now);
             }
+        }
+
+        function scheduleFadeCurve(gainParam, now, target, duration, startOverride = null) {
+            if (!gainParam) return;
+            cancelGainAutomation(gainParam, now);
+            const start = startOverride !== null ? startOverride : gainParam.value;
+            if (duration <= 0.01) {
+                gainParam.setValueAtTime(target, now);
+                return;
+            }
+            const steps = 64;
+            const curve = new Float32Array(steps);
+            for (let i = 0; i < steps; i++) {
+                const t = i / (steps - 1);
+                if (target < start) {
+                    const remain = Math.pow(1 - t, 1.8);
+                    curve[i] = target + (start - target) * remain;
+                } else {
+                    const progress = 0.5 * (1 - Math.cos(t * Math.PI));
+                    curve[i] = start + (target - start) * progress;
+                }
+            }
+            curve[0] = start;
+            curve[steps - 1] = target;
+            gainParam.setValueCurveAtTime(curve, now, duration);
         }
 
         let masterVolume = 1.0;
@@ -6550,6 +6654,11 @@
                 }
                 while (libraryData.config.scene_presets.length < 6) {
                     libraryData.config.scene_presets.push({ id: libraryData.config.scene_presets.length + 1, name: '', folder: '' });
+                }
+                if (Number.isFinite(Number(libraryData.config.crossfade_time))) {
+                    setCrossfadeTime(libraryData.config.crossfade_time, false);
+                } else {
+                    setCrossfadeTime(CROSSFADE_TIME, false);
                 }
 
                 // Seamless migration: map legacy A, B, C, D to 1, 2, 3, 4
@@ -9969,12 +10078,11 @@
             }
             to.fadingOut = false;
 
-            // 2.0s linear crossfade out on outgoing deck
+            // Deep crossfade out on outgoing deck
             if (from.audio && from.trackGain && from.isPlaying && !from.isPaused) {
                 const targetAudio = from.audio;
                 from.fadingOut = true;
-                cancelGainAutomation(from.trackGain.gain, now);
-                from.trackGain.gain.linearRampToValueAtTime(0.0, now + CROSSFADE_TIME);
+                scheduleFadeCurve(from.trackGain.gain, now, 0.0, CROSSFADE_TIME);
 
                 if (document.hidden) {
                     from.fadingOut = false;
@@ -10012,11 +10120,8 @@
                 updateDeckVisuals(toDeckKey);
                 renderCards();
 
-                cancelGainAutomation(to.trackGain.gain, now);
-                if (to.audio.paused) {
-                    to.trackGain.gain.setValueAtTime(0.0, now);
-                }
-                to.trackGain.gain.linearRampToValueAtTime(1.0, now + CROSSFADE_TIME);
+                const startGain = to.audio.paused ? 0.0 : null;
+                scheduleFadeCurve(to.trackGain.gain, now, 1.0, CROSSFADE_TIME, startGain);
                 to.audio.play().catch(() => {});
                 updateMediaSession(toDeckKey, to.file);
             } else if (!to.isPlaying) {
@@ -10032,8 +10137,7 @@
                 updateDeckVisuals(toDeckKey);
                 renderCards();
 
-                cancelGainAutomation(to.trackGain.gain, now);
-                to.trackGain.gain.linearRampToValueAtTime(1.0, now + CROSSFADE_TIME);
+                scheduleFadeCurve(to.trackGain.gain, now, 1.0, CROSSFADE_TIME);
             }
             savePlaybackState();
         }
@@ -10592,7 +10696,7 @@
         async function downloadFromYoutube() {
             const input = document.getElementById('ytUrlInput');
             const url = input.value.trim();
-            if (!url) return alert("Вставьте ссылку на Spotify, YouTube или Яндекс.Музыку (трек, альбом или плейлист)!");
+            if (!url) return alert("Вставьте ссылку на Spotify, YouTube, SoundCloud или Яндекс.Музыку (трек, альбом или плейлист)!");
 
             const folderSelect = document.getElementById('targetFolderSelect');
             const folder = folderSelect.value || activeTab;

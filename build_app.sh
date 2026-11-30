@@ -35,10 +35,16 @@ fi
   --icon "app_icon.icns" \
   server.py
 
-# 4. Внедрение версии в Info.plist бандла macOS
+# 4. Внедрение версии и Liquid Glass иконки (Assets.car) в бандл macOS
+if [ -f "Assets.car" ] && [ -d "dist/$APP_NAME.app/Contents/Resources" ]; then
+    cp "Assets.car" "dist/$APP_NAME.app/Contents/Resources/Assets.car"
+fi
 if [ -f "dist/$APP_NAME.app/Contents/Info.plist" ]; then
     plutil -replace CFBundleShortVersionString -string "$VERSION" "dist/$APP_NAME.app/Contents/Info.plist" 2>/dev/null || true
     plutil -replace CFBundleVersion -string "$VERSION" "dist/$APP_NAME.app/Contents/Info.plist" 2>/dev/null || true
+    if [ -f "dist/$APP_NAME.app/Contents/Resources/Assets.car" ]; then
+        plutil -replace CFBundleIconName -string "audio_icon" "dist/$APP_NAME.app/Contents/Info.plist" 2>/dev/null || true
+    fi
 fi
 
 # 5. Очистка xattr и повторная ad-hoc подпись после изменения Info.plist
