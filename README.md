@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.4.2-gold.svg?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-1.4.3-gold.svg?style=for-the-badge)
 ![Platform](https://img.shields.io/badge/platform-macOS%20|%20Windows-blue.svg?style=for-the-badge)
 ![Python](https://img.shields.io/badge/python-3.10+-brightgreen.svg?style=for-the-badge)
 ![Dependencies](https://img.shields.io/badge/dependencies-Zero%20Remote-purple.svg?style=for-the-badge)
@@ -66,12 +66,12 @@
 ## Установка и запуск
 
 ### macOS (Apple Silicon & Intel)
-1. Скачайте **`DynamicSoundboard-1.4.2.dmg`** из раздела [Releases](../../releases/latest).
+1. Скачайте **`DynamicSoundboard-1.4.3.dmg`** из раздела [Releases](../../releases/latest).
 2. Откройте образ и перетащите **Dynamic Soundboard.app** в папку **Applications**.
 3. При первом запуске нажмите по приложению **Правой кнопкой мыши -> Открыть (Open)** (требуется для приложений без платной подписи Apple Developer).
 
 ### Windows 10/11
-1. Скачайте архив **`DynamicSoundboard-1.4.2-Windows.zip`** из раздела [Releases](../../releases/latest).
+1. Скачайте архив **`DynamicSoundboard-1.4.3-Windows.zip`** из раздела [Releases](../../releases/latest).
 2. Распакуйте архив в любую удобную папку.
 3. Запустите файл **`Start.bat`** (или **`Dynamic Soundboard.exe`**).
 
@@ -143,7 +143,7 @@ build_windows.bat
 :: Или в PowerShell:
 .\build_windows.ps1
 ```
-Архив с готовым портативным приложением появится в папке `dist/`: `DynamicSoundboard-1.4.2-Windows.zip`.
+Архив с готовым портативным приложением появится в папке `dist/`: `DynamicSoundboard-1.4.3-Windows.zip`.
 
 ---
 
