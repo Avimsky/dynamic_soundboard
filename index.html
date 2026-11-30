@@ -4155,7 +4155,8 @@
                 <span class="lab-title">DYNAMIC SOUNDBOARD</span>
                 <span class="lab-mode">[OP-EDITION]</span>
             </div>
-            <div class="lab-switch">
+            <div class="lab-switch" style="display:flex; align-items:center; gap:8px;">
+                <button id="appUpdateBadge" onclick="downloadAppUpdate()" style="display:none; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.45); color:#fbbf24; font-family:'JetBrains Mono', monospace; font-size:10px; font-weight:700; padding:2px 8px; border-radius:4px; cursor:pointer; letter-spacing:0.04em;" title="Нажмите, чтобы скачать обновление">Доступна новая версия</button>
                 <span style="font-family:'JetBrains Mono', monospace; font-size:10px; color:#71717a; font-weight:700; letter-spacing:0.06em;">V1.4.2</span>
             </div>
         </div>
@@ -12122,8 +12123,13 @@
                         btn.textContent = `Обновить до v${data.latest_version}`;
                         btn.style.display = '';
                     }
+                    const badge = document.getElementById('appUpdateBadge');
+                    if (badge) {
+                        badge.textContent = `Доступна v${data.latest_version} — Обновить`;
+                        badge.style.display = '';
+                    }
                     if (typeof showToast === 'function') {
-                        showToast(`Доступна новая версия v${data.latest_version}`, 'info');
+                        showToast(`Доступна новая версия v${data.latest_version}`, 6000);
                     }
                 }
             } catch (e) {
@@ -12134,6 +12140,7 @@
         async function downloadAppUpdate() {
             if (!_appUpdateInfo) return;
             const btn = document.getElementById('appUpdateBtn');
+            const badge = document.getElementById('appUpdateBadge');
             if (!_appUpdateInfo.download_url) {
                 if (_appUpdateInfo.release_url) window.open(_appUpdateInfo.release_url, '_blank');
                 return;
@@ -12141,6 +12148,10 @@
             if (btn) {
                 btn.disabled = true;
                 btn.textContent = 'Скачивание...';
+            }
+            if (badge) {
+                badge.disabled = true;
+                badge.textContent = 'Скачивание...';
             }
             try {
                 const res = await fetch('/api/app_update/download', {
@@ -12154,6 +12165,7 @@
                 const data = await res.json();
                 if (res.ok && data.status === 'ok') {
                     if (btn) btn.textContent = 'Открыто в Загрузках';
+                    if (badge) badge.textContent = 'Открыто в Загрузках';
                 } else {
                     throw new Error(data.message || 'Download failed');
                 }
@@ -12161,6 +12173,10 @@
                 if (btn) {
                     btn.disabled = false;
                     btn.textContent = `Обновить до v${_appUpdateInfo.latest_version}`;
+                }
+                if (badge) {
+                    badge.disabled = false;
+                    badge.textContent = `Доступна v${_appUpdateInfo.latest_version} — Обновить`;
                 }
                 if (_appUpdateInfo.release_url) window.open(_appUpdateInfo.release_url, '_blank');
             }
