@@ -4,7 +4,7 @@ set -e
 APP_NAME="Dynamic Soundboard"
 VERSION=$(grep 'APP_VERSION = ' server.py | head -n 1 | cut -d '"' -f 2)
 if [ -z "$VERSION" ]; then
-    VERSION="1.4.3"
+    VERSION="1.4.5"
 fi
 DMG_NAME="DynamicSoundboard.dmg"
 VERSIONED_DMG="DynamicSoundboard-${VERSION}.dmg"

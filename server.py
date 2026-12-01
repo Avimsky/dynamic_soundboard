@@ -35,7 +35,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "1.4.3"
+APP_VERSION = "1.4.5"
 __version__ = APP_VERSION
 PORT = 8000
 
@@ -1473,6 +1473,7 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
         track_match = re.search(r'/track/(\d+)', url)
         album_match = re.search(r'/album/(\d+)', url)
         playlist_match = re.search(r'(?:users/([^/]+)/)?playlists/(\d+)', url)
+        playlist_uuid_match = re.search(r'/playlists/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})', url)
 
         # 1. Single track
         if track_match:
@@ -1555,18 +1556,26 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
             return
 
         # 3. Playlist
-        if playlist_match:
-            user = playlist_match.group(1) or 'yamusic-daily'
-            kind = playlist_match.group(2)
-            with tasks_lock:
-                _safe_task_update(task_id, {"message": f"Загрузка плейлиста #{kind}..."})
+        if playlist_match or playlist_uuid_match:
+            if playlist_uuid_match:
+                pl_uuid = playlist_uuid_match.group(1)
+                with tasks_lock:
+                    _safe_task_update(task_id, {"message": f"Загрузка плейлиста {pl_uuid[:8]}..."})
+                pl_api_url = f"https://api.music.yandex.net/playlist/{pl_uuid}"
+                pl_fallback_title = f"Playlist_{pl_uuid[:8]}"
+            else:
+                user = playlist_match.group(1) or 'yamusic-daily'
+                kind = playlist_match.group(2)
+                with tasks_lock:
+                    _safe_task_update(task_id, {"message": f"Загрузка плейлиста #{kind}..."})
+                pl_api_url = f"https://api.music.yandex.net/users/{user}/playlists/{kind}"
+                pl_fallback_title = f"Playlist_{kind}"
 
-            pl_api_url = f"https://api.music.yandex.net/users/{user}/playlists/{kind}"
             req = urllib.request.Request(pl_api_url, headers=headers)
             with urllib.request.urlopen(req, context=get_secure_ssl_context(), timeout=15) as resp:
                 pl_data = json.loads(resp.read().decode('utf-8')).get('result', {})
 
-            pl_title = pl_data.get('title') or f"Playlist_{kind}"
+            pl_title = pl_data.get('title') or pl_fallback_title
             pl_folder_name = sanitize_filename(pl_title)
             pl_dest_dir = os.path.join(dest_folder, pl_folder_name)
             if not is_safe_library_path(pl_dest_dir, allow_base=False):
