@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Dynamic Soundboard v1.4.5</title>
+    <title>Dynamic Soundboard v1.4.6</title>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Cinzel:wght@600;700;800;900&family=Marcellus&display=swap');
 
@@ -122,8 +122,8 @@
             animation: pulse-lab-led 2s infinite ease-in-out;
         }
         @keyframes pulse-lab-led {
-            0%, 100% { opacity: 1; filter: drop-shadow(0 0 5px #ff5500); }
-            50% { opacity: 0.45; filter: drop-shadow(0 0 1px #ff5500); }
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.45; }
         }
         .lab-title {
             color: #ffffff;
@@ -231,6 +231,41 @@
         }
         .fade-all-btn.fading-out {
             animation: fade-btn-ramp 2.0s cubic-bezier(0.2, 0.8, 0.2, 1) forwards !important;
+        }
+        .master-vol-wrap {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 8px;
+            border-radius: 6px;
+            background: rgba(18, 18, 22, 0.85);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .master-vol-btn {
+            background: transparent;
+            border: none;
+            color: #e4e4e7;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            cursor: pointer;
+            padding: 2px 4px;
+            border-radius: 4px;
+        }
+        .master-vol-btn:hover { background: rgba(255, 255, 255, 0.08); }
+        .master-vol-btn.muted { color: #f87171; }
+        .master-vol-slider {
+            width: 72px;
+            accent-color: #f59e0b;
+            cursor: pointer;
+        }
+        .master-vol-val {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            color: #a1a1aa;
+            min-width: 32px;
+            text-align: right;
         }
 
         @keyframes fade-btn-ramp {
@@ -566,6 +601,7 @@
             transition: color 0.2s ease;
             user-select: none;
             padding: 0 4px;
+            contain: layout style paint;
         }
         .deck-box[data-deck="1"].is-playing .oled-graphic-badge { color: var(--deck-1); }
         .deck-box[data-deck="2"].is-playing .oled-graphic-badge { color: var(--deck-2); }
@@ -577,7 +613,7 @@
             transform-origin: center;
         }
         .deck-box.is-playing .tape-reel {
-            animation: spin-tape-reel 1.8s linear infinite;
+            animation: spin-tape-reel 1.8s steps(12, end) infinite;
             transform-box: fill-box;
             transform-origin: center;
         }
@@ -598,20 +634,22 @@
             width: 2px;
             background: currentColor;
             border-radius: 1px;
-            height: 3px;
-            transition: height 0.1s ease;
+            height: 13px;
+            transform-origin: bottom center;
+            transform: scaleY(0.23);
             opacity: 0.55;
         }
         .deck-box.is-playing .m-bar {
             opacity: 1;
+            will-change: transform, opacity;
         }
         .deck-box.is-playing .m-bar.mb1 { animation: meter-bounce 0.45s infinite alternate ease-in-out; }
         .deck-box.is-playing .m-bar.mb2 { animation: meter-bounce 0.65s 0.12s infinite alternate ease-in-out; }
         .deck-box.is-playing .m-bar.mb3 { animation: meter-bounce 0.5s 0.25s infinite alternate ease-in-out; }
         .deck-box.is-playing .m-bar.mb4 { animation: meter-bounce 0.58s 0.35s infinite alternate ease-in-out; }
         @keyframes meter-bounce {
-            0% { height: 3px; opacity: 0.5; }
-            100% { height: 13px; opacity: 1; }
+            0% { transform: scaleY(0.23); opacity: 0.5; }
+            100% { transform: scaleY(1); opacity: 1; }
         }
 
         /* Shift Legends & Secondary Typography */
@@ -889,7 +927,7 @@
             height: 9px;
             border-color: rgba(255, 255, 255, 0.25);
         }
-        .progress-fill { height: 100%; width: 0%; border-radius: 3px; transition: width 0.1s linear; position: relative; }
+        .progress-fill { height: 100%; width: 0%; border-radius: 3px; position: relative; }
         .progress-fill::after {
             content: '';
             position: absolute;
@@ -1597,6 +1635,7 @@
             position: relative;
             box-sizing: border-box;
             width: 100%;
+            contain: layout style;
             box-shadow: 
                 inset 0 1px 0 rgba(255, 255, 255, 0.06),
                 0 4px 14px rgba(0,0,0,0.6);
@@ -1680,7 +1719,7 @@
             height: 20px;
             padding: 0 6px;
             border-radius: 3px;
-            background: rgba(12, 12, 16, 0.7);
+            background: rgba(12, 12, 16, 0.84);
             border: 1px solid rgba(255, 255, 255, 0.14);
             color: #a1a1aa;
             display: inline-flex;
@@ -1688,9 +1727,8 @@
             justify-content: center;
             cursor: pointer;
             user-select: none;
-            backdrop-filter: blur(4px);
             opacity: 0.35;
-            transition: all 0.15s ease;
+            transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
             box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 4px rgba(0, 0, 0, 0.6);
             z-index: 30;
             outline: none;
@@ -2863,6 +2901,234 @@
             display: inline-block;
         }
 
+        /* Playlist View Toggle (CARDS | LIST) & Sync Button */
+        .pl-view-toggle {
+            display: inline-flex;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.45);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 5px;
+            padding: 2px;
+            gap: 2px;
+        }
+        .pl-view-btn {
+            height: 22px;
+            padding: 0 8px;
+            border: none;
+            border-radius: 3px;
+            background: transparent;
+            color: #71717a;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 9px;
+            font-weight: 800;
+            letter-spacing: 0.05em;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .pl-view-btn:hover {
+            color: #e4e4e7;
+        }
+        .pl-view-btn.active {
+            background: rgba(192, 132, 252, 0.22);
+            color: #e9d5ff;
+            box-shadow: inset 0 0 0 1px rgba(192, 132, 252, 0.45);
+        }
+
+        .pl-modal-sync-btn {
+            height: 24px;
+            padding: 0 9px;
+            border-radius: 4px;
+            background: rgba(0, 229, 255, 0.12);
+            border: 1px solid rgba(0, 229, 255, 0.35);
+            color: #67e8f9;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 9.5px;
+            font-weight: 800;
+            letter-spacing: 0.05em;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            outline: none;
+            transition: all 0.15s;
+        }
+        .pl-modal-sync-btn:hover {
+            background: rgba(0, 229, 255, 0.25);
+            border-color: var(--deck-1);
+            color: #fff;
+            box-shadow: 0 0 10px rgba(0, 229, 255, 0.35);
+        }
+        .pl-modal-sync-btn.unlinked {
+            background: rgba(255, 255, 255, 0.06);
+            border-color: rgba(255, 255, 255, 0.16);
+            color: #94a3b8;
+        }
+        .pl-modal-sync-btn.unlinked:hover {
+            background: rgba(255, 255, 255, 0.14);
+            border-color: rgba(255, 255, 255, 0.35);
+            color: #f8fafc;
+            box-shadow: none;
+        }
+
+        .card-sync-btn {
+            height: 20px;
+            padding: 0 6px;
+            border-radius: 4px;
+            background: rgba(12, 22, 28, 0.85);
+            border: 1px solid rgba(0, 229, 255, 0.35);
+            color: #67e8f9;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 8px;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+            z-index: 30;
+            outline: none;
+            box-sizing: border-box;
+        }
+        .playlist-card:hover .card-sync-btn {
+            opacity: 0.92;
+        }
+        .card-sync-btn:hover {
+            opacity: 1 !important;
+            border-color: var(--deck-1) !important;
+            color: #fff !important;
+            background: rgba(0, 229, 255, 0.25) !important;
+            box-shadow: 0 0 8px rgba(0, 229, 255, 0.4) !important;
+        }
+
+        /* Compact List Mode inside Pop-up Folder */
+        .pl-tracks-list {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            width: 100%;
+            box-sizing: border-box;
+            padding-bottom: 16px;
+        }
+        .pl-track-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            height: 38px;
+            padding: 0 10px;
+            border-radius: 6px;
+            background: #14151f;
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            cursor: pointer;
+            transition: background 0.12s, border-color 0.12s, transform 0.1s;
+            box-sizing: border-box;
+            user-select: none;
+        }
+        .pl-track-row:hover {
+            background: #1a1c29;
+            border-color: rgba(255, 255, 255, 0.18);
+        }
+        .pl-track-row.pinned {
+            border-left: 3px solid var(--dnd-gold);
+            background: rgba(245, 158, 11, 0.06);
+        }
+        .pl-track-row.playing-in-1, .pl-track-row.playing-in-A { border-color: var(--deck-1) !important; background: rgba(0, 229, 255, 0.08); box-shadow: 0 0 10px rgba(0, 229, 255, 0.22); }
+        .pl-track-row.playing-in-2, .pl-track-row.playing-in-B { border-color: var(--deck-2) !important; background: rgba(255, 85, 0, 0.08); box-shadow: 0 0 10px rgba(255, 85, 0, 0.22); }
+        .pl-track-row.playing-in-3, .pl-track-row.playing-in-C { border-color: var(--deck-3) !important; background: rgba(0, 230, 118, 0.08); box-shadow: 0 0 10px rgba(0, 230, 118, 0.22); }
+        .pl-track-row.playing-in-4, .pl-track-row.playing-in-D { border-color: var(--deck-4) !important; background: rgba(192, 132, 252, 0.08); box-shadow: 0 0 10px rgba(192, 132, 252, 0.22); }
+        .pl-track-row.cue-in-1, .pl-track-row.cue-in-A { border: 1.5px dashed var(--deck-1) !important; }
+        .pl-track-row.cue-in-2, .pl-track-row.cue-in-B { border: 1.5px dashed var(--deck-2) !important; }
+        .pl-track-row.cue-in-3, .pl-track-row.cue-in-C { border: 1.5px dashed var(--deck-3) !important; }
+        .pl-track-row.cue-in-4, .pl-track-row.cue-in-D { border: 1.5px dashed var(--deck-4) !important; }
+
+        .pl-row-idx {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            font-weight: 700;
+            color: #64748b;
+            width: 26px;
+            flex-shrink: 0;
+            text-align: right;
+        }
+        .pl-row-cover {
+            width: 26px;
+            height: 26px;
+            border-radius: 4px;
+            background-color: #0b0c12;
+            background-size: cover;
+            background-position: center;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .pl-row-title {
+            flex: 1;
+            min-width: 0;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #e2e8f0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .pl-row-cue-badge {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 8.5px;
+            font-weight: 800;
+            padding: 2px 6px;
+            border-radius: 3px;
+            background: rgba(255, 255, 255, 0.12);
+            color: #f8fafc;
+            flex-shrink: 0;
+        }
+        .pl-row-duration {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10.5px;
+            color: #94a3b8;
+            flex-shrink: 0;
+            min-width: 38px;
+            text-align: right;
+        }
+        .pl-row-actions {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+        .pl-row-actions .send-btn {
+            position: static;
+            opacity: 0.85;
+            width: 20px;
+            height: 20px;
+            font-size: 9.5px;
+            border-width: 1.2px;
+        }
+        .pl-track-row:hover .pl-row-actions .send-btn {
+            opacity: 1;
+        }
+        .pl-row-actions .fav-star-btn,
+        .pl-row-actions .card-del-btn,
+        .pl-row-actions .card-move-select {
+            position: static;
+            opacity: 0.78;
+            height: 20px;
+            font-size: 8px;
+            padding: 0 5px;
+        }
+        .pl-track-row:hover .pl-row-actions .fav-star-btn,
+        .pl-track-row:hover .pl-row-actions .card-del-btn,
+        .pl-track-row:hover .pl-row-actions .card-move-select,
+        .pl-row-actions .fav-star-btn.active {
+            opacity: 1;
+        }
+        .pl-row-actions .card-move-select {
+            width: 44px;
+            min-width: 44px;
+            max-width: 44px;
+        }
+            display: inline-block;
+        }
+
         .modal-overlay {
             display: none;
             position: fixed;
@@ -3546,16 +3812,15 @@
             height: 20px;
             padding: 0 5px;
             border-radius: 3px;
-            background: rgba(12, 12, 16, 0.7);
+            background: rgba(12, 12, 16, 0.84);
             border: 1px solid rgba(255, 255, 255, 0.14);
             color: #a1a1aa;
             display: inline-flex;
             align-items: center;
             justify-content: center;
             cursor: pointer;
-            backdrop-filter: blur(4px);
             opacity: 0.35;
-            transition: all 0.15s ease;
+            transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
             z-index: 30;
             outline: none;
             box-sizing: border-box;
@@ -4157,7 +4422,7 @@
             </div>
             <div class="lab-switch" style="display:flex; align-items:center; gap:8px;">
                 <button id="appUpdateBadge" onclick="downloadAppUpdate()" style="display:none; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.45); color:#fbbf24; font-family:'JetBrains Mono', monospace; font-size:10px; font-weight:700; padding:2px 8px; border-radius:4px; cursor:pointer; letter-spacing:0.04em;" title="Нажмите, чтобы скачать обновление">Доступна новая версия</button>
-                <span style="font-family:'JetBrains Mono', monospace; font-size:10px; color:#71717a; font-weight:700; letter-spacing:0.06em;">V1.4.5</span>
+                <span style="font-family:'JetBrains Mono', monospace; font-size:10px; color:#71717a; font-weight:700; letter-spacing:0.06em;">V1.4.6</span>
             </div>
         </div>
 
@@ -4200,6 +4465,11 @@
             </div>
 
             <div class="master-panic-section">
+                <div class="master-vol-wrap" title="Общая громкость Dynamic Soundboard (Ctrl+Shift+J / K, Mute: Ctrl+Shift+U)">
+                    <button class="master-vol-btn" id="masterMuteBtn" onclick="toggleMasterMute()" title="Mute/Unmute Master [Ctrl+Shift+U]">MASTER</button>
+                    <input type="range" class="master-vol-slider" id="masterVolSlider" min="0" max="1" step="0.01" value="1" oninput="changeMasterVolume(this.value)">
+                    <span class="master-vol-val" id="masterVolVal">100%</span>
+                </div>
                 <button class="panic-btn fade-all-btn" onclick="fadeOutAllDecks(2.0)" title="Плавный увод звука со всех дек за 2 секунды [Пробел]">⏳ Плавный увод <span class="btn-sub-legend">SPACE</span></button>
                 <button class="panic-btn stop-all-btn" onclick="stopAllDecks()" title="Экстренная остановка воспроизведения на всех деках">■ Стоп всё <span class="btn-sub-legend">ESC</span></button>
             </div>
@@ -4655,7 +4925,7 @@
                 <div class="master-card-header">
                     <span>⚙️</span>
                     <span>Инструменты</span>
-                    <span style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.4.5</span>
+                    <span style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.4.6</span>
                 </div>
                 <div class="master-field-group">
                     <span class="master-field-label">Действия</span>
@@ -4711,8 +4981,13 @@
                         <input type="text" id="plModalSearchInput" class="pl-modal-search-input" placeholder="🔍 Поиск в папке..." oninput="handlePlaylistModalSearch(this.value)">
                         <button id="plModalSearchClear" class="pl-modal-search-clear" onclick="clearPlaylistModalSearch()" style="display:none;" title="Очистить поиск">✕</button>
                     </div>
+                    <div class="pl-view-toggle" title="Режим отображения треков">
+                        <button type="button" id="plViewBtnCards" class="pl-view-btn active" onclick="setPlaylistModalViewMode('cards')">⊞ CARDS</button>
+                        <button type="button" id="plViewBtnList" class="pl-view-btn" onclick="setPlaylistModalViewMode('list')">☰ LIST</button>
+                    </div>
                 </div>
                 <div class="pl-head-right">
+                    <button type="button" id="plModalSyncBtn" class="pl-modal-sync-btn" onclick="syncCurrentModalPlaylist()" title="Синхронизировать с источником">↻ SYNC</button>
                     <select id="plModalMoveSelect" class="pl-modal-move-select" title="Перенести этот плейлист в другую папку"></select>
                     <button class="pl-modal-del-btn" id="plModalDelBtn" title="Удалить этот плейлист из библиотеки" onclick="deleteCurrentModalPlaylist()">CLR</button>
                     <button class="pl-modal-close" onclick="closePlaylistModal()" title="Закрыть (Esc)">✕</button>
@@ -4810,7 +5085,7 @@
     <div class="modal-overlay" id="guideModal" onclick="if(event.target === this) closeGuideModal()">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v1.4.5</span></h2>
+                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v1.4.6</span></h2>
                 <button class="modal-close-btn" onclick="closeGuideModal()">✕</button>
             </div>
             <div class="modal-body">
@@ -5509,14 +5784,79 @@
             gainParam.setValueCurveAtTime(curve, now, duration);
         }
 
-        let masterVolume = 1.0;
-        let preMuteMasterVol = 1.0;
+        let masterVolume = (() => {
+            const saved = parseFloat(localStorage.getItem('ds_master_volume'));
+            return Number.isFinite(saved) ? Math.max(0, Math.min(1, saved)) : 1.0;
+        })();
+        let preMuteMasterVol = masterVolume > 0.05 ? masterVolume : 1.0;
+        let isMasterMuted = masterVolume <= 0.001;
+        let activeControlDeck = '1';
+
+        function syncMasterVolumeUi() {
+            const slider = document.getElementById('masterVolSlider');
+            const valEl = document.getElementById('masterVolVal');
+            const btn = document.getElementById('masterMuteBtn');
+            const pct = Math.round(masterVolume * 100);
+            if (slider) slider.value = masterVolume;
+            if (valEl) valEl.textContent = `${pct}%`;
+            if (btn) btn.classList.toggle('muted', isMasterMuted || masterVolume <= 0.001);
+        }
+
+        function changeMasterVolume(val, showFeedback = false) {
+            const num = Math.max(0, Math.min(1, parseFloat(val) || 0));
+            masterVolume = num;
+            isMasterMuted = num <= 0.001;
+            if (!isMasterMuted) preMuteMasterVol = num;
+            localStorage.setItem('ds_master_volume', String(num));
+            if (masterGain && audioCtx && !isFadingOut) {
+                const t = audioCtx.currentTime;
+                cancelGainAutomation(masterGain.gain, t);
+                masterGain.gain.setValueAtTime(num, t);
+            }
+            syncMasterVolumeUi();
+            if (showFeedback) {
+                showToast(`Master: ${Math.round(num * 100)}%`, 900);
+            }
+        }
+
+        function stepMasterVolume(delta) {
+            changeMasterVolume(Math.round((masterVolume + delta) * 100) / 100, true);
+        }
+
+        function toggleMasterMute() {
+            if (isMasterMuted || masterVolume <= 0.001) {
+                const restore = preMuteMasterVol > 0.05 ? preMuteMasterVol : 1.0;
+                changeMasterVolume(restore, true);
+            } else {
+                preMuteMasterVol = masterVolume;
+                changeMasterVolume(0, true);
+            }
+        }
+
+        function cycleActiveControlDeck() {
+            const idx = ALL_DECKS.indexOf(activeControlDeck);
+            activeControlDeck = ALL_DECKS[(idx + 1) % ALL_DECKS.length];
+            showToast(`Активная дека для крутилки: ${activeControlDeck}`, 1100);
+        }
+
+        function stepActiveOrSceneVolume(delta) {
+            if (typeof sceneState !== 'undefined' && sceneState && sceneState.active) {
+                const next = Math.max(0, Math.min(1, Math.round((sceneVolume + delta) * 100) / 100));
+                changeSceneVolume(next);
+                showToast(`Сцена: ${Math.round(next * 100)}%`, 900);
+                return;
+            }
+            const cur = getDeckVol(activeControlDeck);
+            const next = Math.max(0, Math.min(1, Math.round((cur + delta) * 100) / 100));
+            changeDeckVol(activeControlDeck, next);
+            showToast(`Дека ${activeControlDeck}: ${Math.round(next * 100)}%`, 900);
+        }
 
         function initAudio() {
             if (!audioCtx) {
                 audioCtx = new (window.AudioContext || window.webkitAudioContext)();
                 masterGain = audioCtx.createGain();
-                masterGain.gain.setValueAtTime(1.0, audioCtx.currentTime);
+                masterGain.gain.setValueAtTime(masterVolume, audioCtx.currentTime);
                 masterGain.connect(audioCtx.destination);
 
                 ALL_DECKS.forEach(d => {
@@ -5571,7 +5911,7 @@
             if (masterGain && audioCtx) {
                 const t = audioCtx.currentTime;
                 cancelGainAutomation(masterGain.gain, t);
-                masterGain.gain.setValueAtTime(1.0, t);
+                masterGain.gain.setValueAtTime(masterVolume, t);
             }
             showToast('■ Все деки остановлены', 2000);
         }
@@ -5603,7 +5943,7 @@
                 if (masterGain && audioCtx) {
                     const t = audioCtx.currentTime;
                     cancelGainAutomation(masterGain.gain, t);
-                    masterGain.gain.setValueAtTime(1.0, t);
+                    masterGain.gain.setValueAtTime(masterVolume, t);
                 }
                 showToast('⏸ Быстрая пауза всех дек', 1500);
                 return;
@@ -5620,7 +5960,7 @@
                     playingDecks.forEach(d => pauseDeck(d, true));
                     const t = audioCtx.currentTime;
                     cancelGainAutomation(masterGain.gain, t);
-                    masterGain.gain.setValueAtTime(1.0, t);
+                    masterGain.gain.setValueAtTime(masterVolume, t);
                     return;
                 }
 
@@ -5644,7 +5984,7 @@
                     if (masterGain && audioCtx) {
                         const t = audioCtx.currentTime;
                         cancelGainAutomation(masterGain.gain, t);
-                        masterGain.gain.setValueAtTime(1.0, t);
+                        masterGain.gain.setValueAtTime(masterVolume, t);
                     }
                 }, duration * 1000 + 60);
             } else {
@@ -5658,7 +5998,7 @@
                     cancelGainAutomation(masterGain.gain, now);
                     masterGain.gain.setValueAtTime(0.0, now);
                     decksToResume.forEach(k => togglePauseDeck(k));
-                    masterGain.gain.linearRampToValueAtTime(1.0, now + 1.2);
+                    masterGain.gain.linearRampToValueAtTime(masterVolume, now + 1.2);
                     showToast('▶ Плавное возобновление звука...', 1600);
                 } else {
                     showToast('ℹ️ Нет активных дек для затухания', 1500);
@@ -6740,6 +7080,14 @@
                 currentBootId = libraryData.boot_id || null;
                 renderDropdowns();
                 renderUI();
+                if (activeModalPlaylist && document.getElementById('playlistModalOverlay')?.style.display === 'flex') {
+                    const prevQuery = modalPlaylistSearchQuery;
+                    const plList = (libraryData.folders && libraryData.folders[activeModalPlaylist.folder]) || [];
+                    const refreshedPl = plList.find(x => x && x.type === 'playlist' && x.playlist_name === activeModalPlaylist.playlist_name);
+                    if (refreshedPl) {
+                        openPlaylistModal(refreshedPl, prevQuery);
+                    }
+                }
                 if (typeof renderPresetSlots === 'function') renderPresetSlots();
                 if (document.getElementById('backupPresetsModal')?.style.display === 'flex') {
                     if (typeof refreshBackupModalData === 'function') refreshBackupModalData();
@@ -7319,6 +7667,15 @@
                 };
             }
 
+            const syncBtn = card.querySelector('.card-sync-btn');
+            if (syncBtn) {
+                syncBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    syncPlaylistItem(item);
+                };
+            }
+
             const delBtn = card.querySelector('.card-del-btn');
             if (delBtn) {
                 delBtn.onclick = (e) => {
@@ -7454,6 +7811,7 @@
                     ${cueBadgeHtml}
                     <button class="fav-star-btn ${isFav ? 'active' : ''}" type="button" title="${isFav ? 'Открепить плейлист' : 'Закрепить плейлист сверху'}"><span class="pin-led"></span>PIN</button>
                     <div class="card-top-right">
+                        ${item.source_url ? '<button class="card-sync-btn" type="button" title="Синхронизировать с источником (докачать новые, убрать удалённые)">SYNC</button>' : ''}
                         ${moveSelectHtml}
                         <button class="card-queue-btn" type="button" title="Добавить в очередь быстрого доступа">+Q</button>
                         <button class="card-del-btn" type="button" title="Удалить плейлист из библиотеки">CLR</button>
@@ -7516,6 +7874,15 @@
                 };
             }
 
+            const syncBtn = card.querySelector('.card-sync-btn');
+            if (syncBtn) {
+                syncBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    syncPlaylistItem(item);
+                };
+            }
+
             const delBtn = card.querySelector('.card-del-btn');
             if (delBtn) {
                 delBtn.onclick = (e) => {
@@ -7538,7 +7905,7 @@
             });
 
             card.onclick = (e) => {
-                if (e.target.closest('.send-btn') || e.target.closest('.fav-star-btn') || e.target.closest('.card-move-select') || e.target.closest('.card-del-btn')) return;
+                if (e.target.closest('.send-btn') || e.target.closest('.fav-star-btn') || e.target.closest('.card-move-select') || e.target.closest('.card-del-btn') || e.target.closest('.card-sync-btn')) return;
                 openPlaylistModal(item);
             };
 
@@ -7866,6 +8233,252 @@
             return optHtml;
         }
 
+        let playlistModalViewMode = (localStorage.getItem('ds_pl_view_mode') === 'list') ? 'list' : 'cards';
+
+        function updatePlaylistModalViewToggle() {
+            const btnCards = document.getElementById('plViewBtnCards');
+            const btnList = document.getElementById('plViewBtnList');
+            if (btnCards) btnCards.classList.toggle('active', playlistModalViewMode === 'cards');
+            if (btnList) btnList.classList.toggle('active', playlistModalViewMode === 'list');
+        }
+
+        function setPlaylistModalViewMode(mode) {
+            playlistModalViewMode = (mode === 'list') ? 'list' : 'cards';
+            try { localStorage.setItem('ds_pl_view_mode', playlistModalViewMode); } catch (e) {}
+            updatePlaylistModalViewToggle();
+            renderPlaylistModalTracks();
+        }
+
+        async function syncPlaylistItem(plItem) {
+            if (!plItem || !plItem.source_url) return;
+            const url = plItem.source_url.trim();
+            const cookieSelect = document.getElementById('ytCookieSelect');
+            const cookiesFrom = cookieSelect ? cookieSelect.value : 'none';
+            const isYandex = url.includes('music.yandex.') || url.includes('yandex.ru/album') || url.includes('yandex.ru/artist') || url.includes('yandex.ru/track');
+            const uploadBtn = document.getElementById('uploadCookieBtn');
+            const hasCustomCookies = uploadBtn && (uploadBtn.innerText.includes('✓') || uploadBtn.innerText.includes('Заменить'));
+
+            if (isYandex && cookiesFrom === 'none' && !hasCustomCookies) {
+                openCookieGuideModal();
+                showToast('Для синхронизации Яндекс.Музыки выберите браузер с куками или загрузите cookies.txt', 3500);
+                return;
+            }
+
+            try {
+                const res = await fetch('/api/download_youtube', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        url: url,
+                        folder: plItem.folder,
+                        playlist_name: plItem.playlist_name,
+                        browser: cookiesFrom,
+                        cookies_from: cookiesFrom,
+                        mode: 'playlist'
+                    })
+                });
+                const data = await res.json();
+                if (data.status === 'started') {
+                    const manager = document.getElementById('downloadsManager');
+                    if (manager) manager.style.display = 'block';
+                    startDownloadsPolling();
+                    showToast(`Синхронизация «${plItem.title}» запущена`, 2500);
+                } else {
+                    showToast(data.message || 'Ошибка запуска синхронизации', 3500);
+                }
+            } catch (err) {
+                showToast('Ошибка: ' + err.message, 3500);
+            }
+        }
+
+        async function syncCurrentModalPlaylist() {
+            if (!activeModalPlaylist) return;
+            if (activeModalPlaylist.source_url) {
+                await syncPlaylistItem(activeModalPlaylist);
+                return;
+            }
+            const inputUrl = prompt('Вставьте ссылку на плейлист (Яндекс.Музыка, Spotify, YouTube или SoundCloud):', '');
+            if (!inputUrl || !inputUrl.trim()) return;
+            try {
+                const res = await fetch('/api/playlist_source', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        folder: activeModalPlaylist.folder,
+                        playlist_name: activeModalPlaylist.playlist_name,
+                        url: inputUrl.trim()
+                    })
+                });
+                const data = await res.json();
+                if (data.status === 'ok' && data.source_url) {
+                    activeModalPlaylist.source_url = data.source_url;
+                    updatePlaylistModalSyncBtn(activeModalPlaylist);
+                    await syncPlaylistItem(activeModalPlaylist);
+                    fetchLibrary();
+                } else {
+                    showToast(data.message || 'Не удалось сохранить ссылку', 3500);
+                }
+            } catch (err) {
+                showToast('Ошибка: ' + err.message, 3500);
+            }
+        }
+
+        function updatePlaylistModalSyncBtn(plItem) {
+            const syncBtn = document.getElementById('plModalSyncBtn');
+            if (!syncBtn) return;
+            const hasUrl = Boolean(plItem && plItem.source_url);
+            syncBtn.classList.toggle('unlinked', !hasUrl);
+            if (hasUrl) {
+                syncBtn.innerText = '↻ SYNC';
+                syncBtn.title = `Синхронизировать с источником:\n${plItem.source_url}`;
+            } else {
+                syncBtn.innerText = '🔗 LINK';
+                syncBtn.title = 'Привязать ссылку на плейлист для синхронизации';
+            }
+        }
+
+        function bindPlaylistTrackEvents(el, t, plItem) {
+            const pinBtn = el.querySelector('.fav-star-btn');
+            if (pinBtn) {
+                pinBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    toggleFavorite(t.folder, t.file, false);
+                };
+            }
+
+            const delBtn = el.querySelector('.card-del-btn');
+            if (delBtn) {
+                delBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    deleteTrackFromLibrary(t.folder, t.file, t.title, plItem);
+                };
+            }
+
+            const moveSelect = el.querySelector('.card-move-select');
+            if (moveSelect) {
+                moveSelect.onclick = (e) => e.stopPropagation();
+                moveSelect.onmousedown = (e) => e.stopPropagation();
+                moveSelect.onchange = async (e) => {
+                    const targetFolder = e.target.value;
+                    if (!targetFolder) return;
+                    moveSelect.disabled = true;
+                    if (targetFolder.startsWith("copy:")) {
+                        await copyTrackToPreset(t.folder, t.file, targetFolder.substring(5));
+                        moveSelect.disabled = false;
+                        moveSelect.value = '';
+                        return;
+                    }
+                    const ok = await moveTrackToFolder(t.folder, targetFolder, t.file);
+                    if (!ok) {
+                        moveSelect.disabled = false;
+                        moveSelect.value = '';
+                    }
+                };
+            }
+
+            ALL_DECKS.forEach(deckKey => {
+                const btn = el.querySelector(`.send-${deckKey.toLowerCase()}`);
+                if (btn) {
+                    btn.onclick = (e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        if (deckPlaylists[deckKey]) deckPlaylists[deckKey].active = false;
+                        const autoPlay = !e.altKey;
+                        routeToDeck(deckKey, t.folder, t.file, autoPlay);
+                    };
+                }
+            });
+
+            el.onclick = (e) => {
+                if (e.target.closest('.send-btn') || e.target.closest('.fav-star-btn') || e.target.closest('.card-move-select') || e.target.closest('.card-del-btn')) return;
+                let targetDeck = '1';
+                for (const d of ALL_DECKS) {
+                    if (isFolderAssignedToDeck(d, plItem.folder)) {
+                        targetDeck = d;
+                        break;
+                    }
+                }
+                if (deckPlaylists[targetDeck]) deckPlaylists[targetDeck].active = false;
+                const autoPlay = !e.altKey;
+                routeToDeck(targetDeck, t.folder, t.file, autoPlay);
+            };
+
+            el.addEventListener('dragstart', handleDragStart);
+            el.addEventListener('dragover', handleDragOver);
+            el.addEventListener('dragleave', handleDragLeave);
+            el.addEventListener('drop', handleDrop);
+            el.addEventListener('dragend', handleDragEnd);
+        }
+
+        function createPlaylistTrackRow(t, plItem, index, selectOptionsHtml) {
+            const row = document.createElement('div');
+            row.draggable = true;
+            row.dataset.type = 'track';
+            row.dataset.file = t.file;
+            row.dataset.folder = t.folder;
+            row.dataset.playlist = plItem.playlist_name;
+            row.dataset.index = index;
+
+            const isFav = isItemFavorite(t);
+            let playClass = '';
+            let cueBadgeHtml = '';
+            ALL_DECKS.forEach(d => {
+                if (decks[d].folder === t.folder && decks[d].file === t.file && decks[d].isPlaying) {
+                    if (decks[d].isCue) {
+                        playClass = `cue-in-${d}`;
+                        cueBadgeHtml = `<span class="pl-row-cue-badge">НА СТАРТЕ [${d}]</span>`;
+                    } else {
+                        playClass = `playing-in-${d}`;
+                    }
+                }
+            });
+
+            row.className = `pl-track-row ${isFav ? 'pinned' : ''} ${playClass}`;
+            const coverStyle = t.cover ? `background-image: url('${escapeCssUrl(t.cover)}');` : '';
+            const durNum = Number(t.duration) || 0;
+            const durStr = durNum > 0 ? formatTime(durNum) : '';
+            const moveSelectHtml = selectOptionsHtml
+                ? `<select class="card-move-select" title="Перенести трек в другую папку или плейлист">${selectOptionsHtml}</select>`
+                : '';
+
+            row.innerHTML = `
+                <span class="pl-row-idx">#${index + 1}</span>
+                <div class="pl-row-cover" style="${coverStyle}">
+                    <svg class="card-cover-placeholder" style="${t.cover ? 'display:none;' : ''}" width="16" height="10" viewBox="0 0 44 26" fill="none"><rect x="1" y="1" width="42" height="24" rx="3" stroke="#383846" stroke-width="1.5"/><circle cx="13" cy="13" r="4.5" stroke="#4b5563" stroke-width="1.5"/><circle cx="31" cy="13" r="4.5" stroke="#4b5563" stroke-width="1.5"/></svg>
+                </div>
+                <div class="pl-row-title" title="${escapeHtml(t.title)}">${escapeHtml(t.title)}</div>
+                ${cueBadgeHtml}
+                <span class="pl-row-duration">${durStr}</span>
+                <div class="pl-row-actions">
+                    <button class="send-btn send-1" title="Дека 1 (⌥ или Alt: на старт)">1</button>
+                    <button class="send-btn send-2" title="Дека 2 (⌥ или Alt: на старт)">2</button>
+                    <button class="send-btn send-3" title="Дека 3 (⌥ или Alt: на старт)">3</button>
+                    <button class="send-btn send-4" title="Дека 4 (⌥ или Alt: на старт)">4</button>
+                    <button class="fav-star-btn ${isFav ? 'active' : ''}" type="button" title="${isFav ? 'Открепить из избранного' : 'Закрепить сверху'}"><span class="pin-led"></span>PIN</button>
+                    ${moveSelectHtml}
+                    <button class="card-del-btn" type="button" title="Удалить трек из библиотеки">CLR</button>
+                </div>
+            `;
+
+            if (t.cover) {
+                const imgProbe = new Image();
+                imgProbe.src = t.cover;
+                imgProbe.onerror = () => {
+                    const coverEl = row.querySelector('.pl-row-cover');
+                    if (coverEl) {
+                        coverEl.style.backgroundImage = 'none';
+                        const ph = coverEl.querySelector('.card-cover-placeholder');
+                        if (ph) ph.style.display = '';
+                    }
+                };
+            }
+
+            bindPlaylistTrackEvents(row, t, plItem);
+            return row;
+        }
+
         function createPlaylistTrackCard(t, plItem, index, selectOptionsHtml) {
             const card = document.createElement('div');
             card.draggable = true;
@@ -7940,118 +8553,53 @@
                 };
             }
 
-            // PIN Button
-            card.querySelector('.fav-star-btn').onclick = (e) => {
-                e.stopPropagation();
-                e.preventDefault();
-                toggleFavorite(t.folder, t.file, false);
-            };
-
-            // Delete Track Button
-            const delBtn = card.querySelector('.card-del-btn');
-            if (delBtn) {
-                delBtn.onclick = (e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    deleteTrackFromLibrary(t.folder, t.file, t.title, plItem);
-                };
-            }
-
-            // Move Track Select
-            const moveSelect = card.querySelector('.card-move-select');
-            if (moveSelect) {
-                moveSelect.onclick = (e) => e.stopPropagation();
-                moveSelect.onmousedown = (e) => e.stopPropagation();
-                moveSelect.onchange = async (e) => {
-                    const targetFolder = e.target.value;
-                    if (!targetFolder) return;
-                    moveSelect.disabled = true;
-                    if (targetFolder.startsWith("copy:")) {
-                        await copyTrackToPreset(t.folder, t.file, targetFolder.substring(5));
-                        moveSelect.disabled = false;
-                        moveSelect.value = '';
-                        return;
-                    }
-                    const ok = await moveTrackToFolder(t.folder, targetFolder, t.file);
-                    if (!ok) {
-                        moveSelect.disabled = false;
-                        moveSelect.value = '';
-                    }
-                };
-            }
-
-            // Send Buttons 1..4
-            ALL_DECKS.forEach(deckKey => {
-                const btn = card.querySelector(`.send-${deckKey.toLowerCase()}`);
-                if (btn) {
-                    btn.onclick = (e) => {
-                        e.stopPropagation();
-                        e.preventDefault();
-                        if (deckPlaylists[deckKey]) deckPlaylists[deckKey].active = false;
-                        const autoPlay = !e.altKey;
-                        routeToDeck(deckKey, t.folder, t.file, autoPlay);
-                    };
-                }
-            });
-
-            // Card Click
-            card.onclick = (e) => {
-                if (e.target.closest('.send-btn') || e.target.closest('.fav-star-btn') || e.target.closest('.card-move-select') || e.target.closest('.card-del-btn')) return;
-                let targetDeck = '1';
-                for (const d of ALL_DECKS) {
-                    if (isFolderAssignedToDeck(d, plItem.folder)) {
-                        targetDeck = d;
-                        break;
-                    }
-                }
-                if (deckPlaylists[targetDeck]) deckPlaylists[targetDeck].active = false;
-                const autoPlay = !e.altKey;
-                routeToDeck(targetDeck, t.folder, t.file, autoPlay);
-            };
-
-            // Drag and Drop
-            card.addEventListener('dragstart', handleDragStart);
-            card.addEventListener('dragover', handleDragOver);
-            card.addEventListener('dragleave', handleDragLeave);
-            card.addEventListener('drop', handleDrop);
-            card.addEventListener('dragend', handleDragEnd);
-
+            bindPlaylistTrackEvents(card, t, plItem);
             return card;
         }
 
         function updateModalCardPlaybackStates() {
             const overlay = document.getElementById('playlistModalOverlay');
             if (!overlay || overlay.style.display !== 'flex') return;
-            const cards = overlay.querySelectorAll('.track-card');
-            cards.forEach(card => {
-                const file = card.dataset.file;
-                const folder = card.dataset.folder;
+            const items = overlay.querySelectorAll('.track-card, .pl-track-row');
+            items.forEach(item => {
+                const file = item.dataset.file;
+                const folder = item.dataset.folder;
                 if (!file) return;
 
                 const isFav = isItemFavorite({ folder: folder, file: file });
-                card.classList.toggle('pinned', isFav);
-                const pinBtn = card.querySelector('.fav-star-btn');
+                item.classList.toggle('pinned', isFav);
+                const pinBtn = item.querySelector('.fav-star-btn');
                 if (pinBtn) pinBtn.classList.toggle('active', isFav);
 
                 ALL_DECKS.forEach(d => {
-                    card.classList.remove(`playing-in-${d}`, `cue-in-${d}`);
+                    item.classList.remove(`playing-in-${d}`, `cue-in-${d}`);
                 });
-                const existingBadge = card.querySelector('.card-cue-badge');
+                const existingBadge = item.querySelector('.card-cue-badge, .pl-row-cue-badge');
                 if (existingBadge) existingBadge.remove();
 
                 ALL_DECKS.forEach(d => {
                     if (decks[d].folder === folder && decks[d].file === file && decks[d].isPlaying) {
                         if (decks[d].isCue) {
-                            card.classList.add(`cue-in-${d}`);
-                            const cover = card.querySelector('.card-cover');
-                            if (cover && !cover.querySelector('.card-cue-badge')) {
-                                const badge = document.createElement('div');
-                                badge.className = 'card-cue-badge';
-                                badge.innerText = `НА СТАРТЕ [${d}]`;
-                                cover.appendChild(badge);
+                            item.classList.add(`cue-in-${d}`);
+                            if (item.classList.contains('pl-track-row')) {
+                                const titleEl = item.querySelector('.pl-row-title');
+                                if (titleEl && !item.querySelector('.pl-row-cue-badge')) {
+                                    const badge = document.createElement('span');
+                                    badge.className = 'pl-row-cue-badge';
+                                    badge.innerText = `НА СТАРТЕ [${d}]`;
+                                    titleEl.insertAdjacentElement('afterend', badge);
+                                }
+                            } else {
+                                const cover = item.querySelector('.card-cover');
+                                if (cover && !cover.querySelector('.card-cue-badge')) {
+                                    const badge = document.createElement('div');
+                                    badge.className = 'card-cue-badge';
+                                    badge.innerText = `НА СТАРТЕ [${d}]`;
+                                    cover.appendChild(badge);
+                                }
                             }
                         } else {
-                            card.classList.add(`playing-in-${d}`);
+                            item.classList.add(`playing-in-${d}`);
                         }
                     }
                 });
@@ -8063,6 +8611,7 @@
             const list = document.getElementById('plTracksList');
             if (!list) return;
             list.innerHTML = '';
+            list.className = (playlistModalViewMode === 'list') ? 'pl-tracks-list' : 'pl-cards-grid';
 
             const tracks = activeModalPlaylist.tracks || [];
             let filteredTracks = tracks;
@@ -8084,8 +8633,11 @@
 
             filteredTracks.forEach((t, i) => {
                 const actualIndex = tracks.indexOf(t);
-                const card = createPlaylistTrackCard(t, activeModalPlaylist, actualIndex > -1 ? actualIndex : i, selectOptionsHtml);
-                list.appendChild(card);
+                const idx = actualIndex > -1 ? actualIndex : i;
+                const el = (playlistModalViewMode === 'list')
+                    ? createPlaylistTrackRow(t, activeModalPlaylist, idx, selectOptionsHtml)
+                    : createPlaylistTrackCard(t, activeModalPlaylist, idx, selectOptionsHtml);
+                list.appendChild(el);
             });
         }
 
@@ -8105,9 +8657,9 @@
             renderPlaylistModalTracks();
         }
 
-        function openPlaylistModal(plItem) {
+        function openPlaylistModal(plItem, preserveQuery = '') {
             activeModalPlaylist = plItem;
-            modalPlaylistSearchQuery = '';
+            modalPlaylistSearchQuery = preserveQuery || '';
 
             const overlay = document.getElementById('playlistModalOverlay');
             const title = document.getElementById('plModalTitle');
@@ -8116,8 +8668,10 @@
             const searchInput = document.getElementById('plModalSearchInput');
             const searchClear = document.getElementById('plModalSearchClear');
 
-            if (searchInput) searchInput.value = '';
-            if (searchClear) searchClear.style.display = 'none';
+            if (searchInput) searchInput.value = modalPlaylistSearchQuery;
+            if (searchClear) searchClear.style.display = modalPlaylistSearchQuery ? 'inline-flex' : 'none';
+            updatePlaylistModalViewToggle();
+            updatePlaylistModalSyncBtn(plItem);
 
             const count = plItem.tracks ? plItem.tracks.length : (plItem.track_count || 0);
             if (title) title.innerText = plItem.title;
@@ -8161,6 +8715,9 @@
 
             renderPlaylistModalTracks();
             overlay.style.display = 'flex';
+            if (navigator.keyboard && navigator.keyboard.lock) {
+                navigator.keyboard.lock(['Escape']).catch(() => {});
+            }
         }
 
         function closePlaylistModal(e) {
@@ -8168,6 +8725,9 @@
             document.getElementById('playlistModalOverlay').style.display = 'none';
             activeModalPlaylist = null;
             modalPlaylistSearchQuery = '';
+            if (navigator.keyboard && navigator.keyboard.unlock) {
+                try { navigator.keyboard.unlock(); } catch (err) {}
+            }
         }
 
         function startCurrentModalPlaylist(deckKey) {
@@ -9781,8 +10341,17 @@
                     for (const f of Object.values(libraryData.folders)) {
                         const found = f.find(it => dragSourceType === 'playlist'
                             ? (it.type === 'playlist' && (it.playlist_name === dragSourcePlaylist || it.title === dragSourcePlaylist))
-                            : (it.file === dragSourceFile));
+                            : (it.file === dragSourceFile && (!folder || it.folder === folder)));
                         if (found) { item = found; break; }
+                        if (dragSourceType !== 'playlist' && dragSourceFile) {
+                            for (const pl of f) {
+                                if (pl.type === 'playlist' && Array.isArray(pl.tracks)) {
+                                    const plTrack = pl.tracks.find(t => t.file === dragSourceFile && (!folder || t.folder === folder));
+                                    if (plTrack) { item = plTrack; break; }
+                                }
+                            }
+                            if (item) break;
+                        }
                     }
                 }
 
@@ -10242,6 +10811,12 @@
 
         window.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
+                const plOverlay = document.getElementById('playlistModalOverlay');
+                const plOpen = plOverlay && plOverlay.style.display !== 'none' && plOverlay.style.display !== '';
+                if (plOpen || currentSearchQuery) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
                 const s = document.getElementById('librarySearchInput');
                 if (s) s.blur();
                 if (currentSearchQuery) {
@@ -10281,6 +10856,30 @@
 
             // Do not trigger hotkeys if user is focused inside a text input/textarea
             if (isTyping) return;
+
+            // Remote/XPPen Ctrl+Shift+<Key> fallback when epic_audio tab is focused directly
+            if (e.ctrlKey && e.shiftKey && !e.metaKey && !e.altKey) {
+                const ctrlShiftMap = {
+                    KeyK: 'dial_sound_up',
+                    KeyJ: 'dial_sound_down',
+                    KeyU: 'master_mute',
+                    KeyS: 'fade_all',
+                    Digit1: 'deck_1',
+                    Digit2: 'deck_2',
+                    Digit3: 'deck_3',
+                    Digit4: 'deck_4',
+                    KeyQ: 'crossfade_1_2',
+                    KeyW: 'crossfade_1_3',
+                    KeyE: 'crossfade_2_3',
+                    KeyR: 'crossfade_3_4'
+                };
+                const mapped = ctrlShiftMap[e.code];
+                if (mapped) {
+                    e.preventDefault();
+                    handleRemoteAction(mapped);
+                    return;
+                }
+            }
 
             // Preserve browser system shortcuts like Cmd+R, Ctrl+Shift+I, Cmd+W, etc.
             if (e.metaKey || e.ctrlKey) return;
@@ -10397,19 +10996,252 @@
             }
         });
 
+        let heldDeckKey = null;
+        let heldDeckIsLongHold = false;
+        let heldDeckUsedForDial = false;
+        let deckHoldTimer = null;
+        let pendingDeckTap = null;
+        let pendingDeckTapTimer = null;
+        let temporaryDeckTarget = null;
+        let temporaryDeckTimer = null;
+
+        function clearDeckTapTimer() {
+            if (pendingDeckTapTimer) {
+                clearTimeout(pendingDeckTapTimer);
+                pendingDeckTapTimer = null;
+            }
+            pendingDeckTap = null;
+        }
+
+        function activateTemporaryDeckVolume(deckKey, announce) {
+            temporaryDeckTarget = deckKey;
+            if (temporaryDeckTimer) clearTimeout(temporaryDeckTimer);
+            temporaryDeckTimer = setTimeout(() => {
+                temporaryDeckTarget = null;
+                temporaryDeckTimer = null;
+                if (heldDeckKey === deckKey) {
+                    heldDeckKey = null;
+                    heldDeckIsLongHold = false;
+                    heldDeckUsedForDial = false;
+                }
+                showToast('Мастер-громкость', 700);
+            }, 2000);
+            if (announce) {
+                showToast(`Дека ${deckKey}: крутилка громкости`, 1200);
+            }
+        }
+
+        function handleDeckKeyDown(dk) {
+            activeControlDeck = dk;
+            // Auto-repeat while held -> lock deck volume mode and cancel any pending tap
+            if (heldDeckKey === dk || pendingDeckTap === dk) {
+                clearDeckTapTimer();
+                if (deckHoldTimer) {
+                    clearTimeout(deckHoldTimer);
+                    deckHoldTimer = null;
+                }
+                const wasAlreadyLong = heldDeckIsLongHold;
+                heldDeckKey = dk;
+                heldDeckIsLongHold = true;
+                activateTemporaryDeckVolume(dk, !wasAlreadyLong);
+                return;
+            }
+            clearDeckTapTimer();
+            if (deckHoldTimer) clearTimeout(deckHoldTimer);
+            heldDeckKey = dk;
+            heldDeckIsLongHold = false;
+            heldDeckUsedForDial = false;
+            deckHoldTimer = setTimeout(() => {
+                deckHoldTimer = null;
+                if (heldDeckKey === dk) {
+                    heldDeckIsLongHold = true;
+                    activateTemporaryDeckVolume(dk, true);
+                }
+            }, 350);
+        }
+
+        function handleDeckKeyUp(dk) {
+            if (heldDeckKey !== dk) return;
+            if (deckHoldTimer) {
+                clearTimeout(deckHoldTimer);
+                deckHoldTimer = null;
+            }
+            const usedDial = heldDeckUsedForDial;
+            const wasLongHold = heldDeckIsLongHold;
+            heldDeckKey = null;
+            heldDeckUsedForDial = false;
+            heldDeckIsLongHold = false;
+
+            if (usedDial || wasLongHold) {
+                // Keep deck target active briefly after release so user can still turn dial
+                activateTemporaryDeckVolume(dk, false);
+                return;
+            }
+
+            // Quick tap: wait briefly in case user turns dial immediately after tapping
+            clearDeckTapTimer();
+            pendingDeckTap = dk;
+            pendingDeckTapTimer = setTimeout(() => {
+                const target = pendingDeckTap;
+                pendingDeckTap = null;
+                pendingDeckTapTimer = null;
+                if (target) togglePauseDeck(target);
+            }, 280);
+        }
+
+        function stepSpecificDeckVolume(deckKey, delta) {
+            const cur = getDeckVol(deckKey);
+            const next = Math.max(0, Math.min(1, Math.round((cur + delta) * 100) / 100));
+            changeDeckVol(deckKey, next);
+            showToast(`Дека ${deckKey}: ${Math.round(next * 100)}%`, 900);
+        }
+
+        function handleSoundDialStep(delta) {
+            if (heldDeckKey) {
+                if (deckHoldTimer) {
+                    clearTimeout(deckHoldTimer);
+                    deckHoldTimer = null;
+                }
+                heldDeckUsedForDial = true;
+                activateTemporaryDeckVolume(heldDeckKey, false);
+                stepSpecificDeckVolume(heldDeckKey, delta);
+                return;
+            }
+            if (pendingDeckTap) {
+                const dk = pendingDeckTap;
+                clearDeckTapTimer();
+                activateTemporaryDeckVolume(dk, false);
+            }
+            if (temporaryDeckTarget) {
+                activateTemporaryDeckVolume(temporaryDeckTarget, false);
+                stepSpecificDeckVolume(temporaryDeckTarget, delta);
+                return;
+            }
+            stepMasterVolume(delta);
+        }
+
+        function handleRemoteAction(action) {
+            if (!action) return;
+            switch (action) {
+                case 'dial_sound_up':
+                    handleSoundDialStep(0.02);
+                    break;
+                case 'dial_sound_down':
+                    handleSoundDialStep(-0.02);
+                    break;
+                case 'master_vol_up':
+                    stepMasterVolume(0.02);
+                    break;
+                case 'master_vol_down':
+                    stepMasterVolume(-0.02);
+                    break;
+                case 'master_mute':
+                    toggleMasterMute();
+                    break;
+                case 'active_vol_up':
+                    stepActiveOrSceneVolume(0.02);
+                    break;
+                case 'active_vol_down':
+                    stepActiveOrSceneVolume(-0.02);
+                    break;
+                case 'fade_all':
+                    if (typeof sceneState !== 'undefined' && sceneState && sceneState.active) {
+                        exitScenePreset(true);
+                    } else {
+                        fadeOutAllDecks(2.0);
+                    }
+                    break;
+                case 'deck_1_down':
+                case 'deck_2_down':
+                case 'deck_3_down':
+                case 'deck_4_down': {
+                    handleDeckKeyDown(action.split('_')[1]);
+                    break;
+                }
+                case 'deck_1_up':
+                case 'deck_2_up':
+                case 'deck_3_up':
+                case 'deck_4_up': {
+                    handleDeckKeyUp(action.split('_')[1]);
+                    break;
+                }
+                case 'deck_1':
+                case 'deck_2':
+                case 'deck_3':
+                case 'deck_4': {
+                    const dk = action.split('_')[1];
+                    activeControlDeck = dk;
+                    if (pendingDeckTap === dk) {
+                        clearDeckTapTimer();
+                        activateTemporaryDeckVolume(dk, true);
+                        break;
+                    }
+                    clearDeckTapTimer();
+                    pendingDeckTap = dk;
+                    pendingDeckTapTimer = setTimeout(() => {
+                        const target = pendingDeckTap;
+                        pendingDeckTap = null;
+                        pendingDeckTapTimer = null;
+                        if (target) togglePauseDeck(target);
+                    }, 320);
+                    break;
+                }
+                case 'crossfade_1_2':
+                    crossfadePair('1', '2');
+                    break;
+                case 'crossfade_1_3':
+                    crossfadePair('1', '3');
+                    break;
+                case 'crossfade_2_3':
+                    crossfadePair('2', '3');
+                    break;
+                case 'crossfade_3_4':
+                    crossfadePair('3', '4');
+                    break;
+                case 'cycle_deck':
+                    cycleActiveControlDeck();
+                    break;
+            }
+        }
+
+        function initRemoteControlStream() {
+            syncMasterVolumeUi();
+            if (typeof EventSource === 'undefined') return;
+            try {
+                const es = new EventSource('/api/remote_stream');
+                es.onmessage = (ev) => {
+                    try {
+                        const data = JSON.parse(ev.data);
+                        if (data && data.action) handleRemoteAction(data.action);
+                    } catch (_) {}
+                };
+            } catch (_) {}
+        }
+        initRemoteControlStream();
+
         const playbackUiInterval = setInterval(() => {
             let anyPlaying = false;
+            const uiVisible = !document.hidden;
             ALL_DECKS.forEach(deckKey => {
                 const d = decks[deckKey];
                 if (!d.isPlaying || !d.audio || d.isPaused || !d.audio.duration) return;
                 anyPlaying = true;
 
+                if (!uiVisible) return;
+
                 const cur = d.audio.currentTime;
                 const dur = d.audio.duration;
 
-                const pct = (cur / dur) * 100;
-                document.getElementById(`progFill_${deckKey}`).style.width = `${pct}%`;
-                document.getElementById(`curTime_${deckKey}`).innerText = formatTime(cur);
+                const pctStr = `${((cur / dur) * 100).toFixed(2)}%`;
+                const progEl = document.getElementById(`progFill_${deckKey}`);
+                if (progEl && progEl.style.width !== pctStr) {
+                    progEl.style.width = pctStr;
+                }
+                const timeStr = formatTime(cur);
+                const curEl = document.getElementById(`curTime_${deckKey}`);
+                if (curEl && curEl.textContent !== timeStr) {
+                    curEl.textContent = timeStr;
+                }
             });
 
             if (anyPlaying) {
@@ -10419,7 +11251,7 @@
                     savePlaybackState();
                 }
             }
-        }, 150);
+        }, 250);
 
         window.addEventListener('beforeunload', () => {
             savePlaybackState(true);

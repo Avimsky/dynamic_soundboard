@@ -31,17 +31,34 @@ import unicodedata
 import re
 import uuid
 import signal
+import queue
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "1.4.5"
+APP_VERSION = "1.4.6"
 __version__ = APP_VERSION
 PORT = 8000
 
 SERVER_BOOT_ID = str(uuid.uuid4())
 RUNTIME_PLAYBACK_STATE = {}
 playback_state_lock = threading.Lock()
+REMOTE_CLIENTS = []
+remote_clients_lock = threading.Lock()
+
+
+def broadcast_remote_action(payload: dict) -> int:
+    """Push a remote control action payload to all connected SSE clients."""
+    with remote_clients_lock:
+        clients = list(REMOTE_CLIENTS)
+    delivered = 0
+    for q in clients:
+        try:
+            q.put_nowait(payload)
+            delivered += 1
+        except queue.Full:
+            pass
+    return delivered
 
 if getattr(sys, 'frozen', False):
     BASE_DIR = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(sys.executable)))
@@ -1258,7 +1275,93 @@ def get_yandex_oauth_token(browser):
         pass
     return ""
 
-def download_single_yandex_track(track_id, dest_dir, oauth_token=None, task_id=None, item_curr=1, item_total=1):
+PLAYLIST_META_FILE = ".playlist_meta.json"
+
+def detect_playlist_provider(url):
+    u = (url or "").strip().lower()
+    if ("music.yandex." in u) or ("yandex.ru/album/" in u) or ("yandex.ru/artist/" in u) or ("yandex.ru/track/" in u):
+        return "yandex"
+    if ("open.spotify.com" in u) or ("spotify.link" in u) or u.startswith("spotify:"):
+        return "spotify"
+    return "ytdlp"
+
+def load_playlist_meta(pl_dir):
+    if not pl_dir:
+        return {}
+    meta_path = os.path.join(pl_dir, PLAYLIST_META_FILE)
+    if not os.path.isfile(meta_path):
+        return {}
+    try:
+        with open(meta_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+def save_playlist_meta(pl_dir, meta):
+    if not pl_dir or not isinstance(meta, dict):
+        return
+    if not is_safe_library_path(pl_dir, allow_base=False):
+        return
+    os.makedirs(pl_dir, exist_ok=True)
+    meta_path = os.path.join(pl_dir, PLAYLIST_META_FILE)
+    tmp_path = os.path.join(pl_dir, f"{PLAYLIST_META_FILE}.tmp")
+    try:
+        meta["updated_at"] = round(time.time())
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(meta, f, ensure_ascii=False, indent=2)
+        os.replace(tmp_path, meta_path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except Exception:
+                pass
+
+def remove_track_file_and_metadata(folder_rel, filename):
+    """Safely delete a track file, its sidecar cover, and its config.json references."""
+    if not folder_rel or not filename or "/" in filename or "\\" in filename or filename in (".", ".."):
+        return False
+    target_file = os.path.abspath(os.path.join(LIBRARY_DIR, folder_rel, filename))
+    if not is_safe_library_path(target_file, allow_base=False):
+        return False
+    actual_file = find_existing_file_variant(target_file)
+    if not actual_file or not is_safe_library_path(actual_file, allow_base=False) or not os.path.isfile(actual_file):
+        return False
+
+    os.remove(actual_file)
+    base_name, _ = os.path.splitext(actual_file)
+    for ext in ['.jpg', '.jpeg', '.png', '.webp']:
+        cov = find_existing_file_variant(base_name + ext)
+        if cov and is_safe_library_path(cov, allow_base=False) and os.path.isfile(cov):
+            try:
+                os.remove(cov)
+            except Exception:
+                pass
+
+    with config_lock:
+        cfg = load_config()
+        raw_key = f"/library/{folder_rel}/{filename}"
+        norm_key = f"/library/{norm(folder_rel)}/{norm(filename)}"
+        durations = cfg.get("durations", {})
+        durations_mtime = cfg.get("durations_mtime", {})
+        durations.pop(raw_key, None)
+        durations.pop(norm_key, None)
+        durations_mtime.pop(raw_key, None)
+        durations_mtime.pop(norm_key, None)
+
+        target_fav = norm_fav(f"{folder_rel}/{filename}")
+        cfg["favorites"] = [f for f in cfg.get("favorites", []) if norm_fav(f) != target_fav]
+
+        if "order" in cfg and isinstance(cfg["order"], dict):
+            for f_key in [folder_rel, norm(folder_rel)]:
+                if f_key in cfg["order"] and isinstance(cfg["order"][f_key], list):
+                    cfg["order"][f_key] = [x for x in cfg["order"][f_key] if x != filename and norm(x) != norm(filename)]
+
+        save_config(cfg)
+    return True
+
+def download_single_yandex_track(track_id, dest_dir, oauth_token=None, task_id=None, item_curr=1, item_total=1, out_info=None):
     headers = {
         'User-Agent': 'YandexMusic/2026.08',
         'X-Yandex-Music-Client': 'YandexMusicWeb/1.0',
@@ -1444,9 +1547,13 @@ def download_single_yandex_track(track_id, dest_dir, oauth_token=None, task_id=N
             try: os.remove(temp_cover)
             except Exception: pass
 
+    if out_info is not None and isinstance(out_info, dict):
+        out_info["file"] = clean_fname
+        out_info["is_preview"] = bool(is_preview)
+
     return True, display_name, is_preview
 
-def execute_yandex_download_task(task_id, url, target_folder, browser, mode="single"):
+def execute_yandex_download_task(task_id, url, target_folder, browser, mode="single", playlist_dir_name=None):
     target_clean = (target_folder or '').strip().lstrip('/\\')
     dest_folder = os.path.abspath(os.path.join(LIBRARY_DIR, target_clean)) if target_clean else os.path.join(LIBRARY_DIR, "_INCOMING")
     if not is_safe_library_path(dest_folder, allow_base=False):
@@ -1576,24 +1683,92 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
                 pl_data = json.loads(resp.read().decode('utf-8')).get('result', {})
 
             pl_title = pl_data.get('title') or pl_fallback_title
-            pl_folder_name = sanitize_filename(pl_title)
-            pl_dest_dir = os.path.join(dest_folder, pl_folder_name)
+            if playlist_dir_name:
+                pl_folder_name = playlist_dir_name.strip().lstrip('/\\')
+            else:
+                pl_folder_name = sanitize_filename(pl_title)
+            pl_dest_dir = os.path.abspath(os.path.join(dest_folder, pl_folder_name))
             if not is_safe_library_path(pl_dest_dir, allow_base=False):
                 raise RuntimeError("Недопустимое имя папки плейлиста")
             os.makedirs(pl_dest_dir, exist_ok=True)
 
             tracks_raw = pl_data.get('tracks', [])
-            all_tracks = []
+            parsed_tracks = []
+            current_ids = set()
             for item in tracks_raw:
                 t_obj = item.get('track', item)
-                t_id = t_obj.get('id') if isinstance(t_obj, dict) else None
-                if t_id:
-                    all_tracks.append(str(t_id))
+                if not isinstance(t_obj, dict):
+                    continue
+                t_id = t_obj.get('id')
+                if not t_id:
+                    continue
+                t_id_str = str(t_id)
+                current_ids.add(t_id_str)
+                is_available = (t_obj.get('available', True) is not False) and not t_obj.get('error')
+                expected_fname = None
+                if t_obj.get('title'):
+                    t_title = t_obj.get('title')
+                    if t_obj.get('version'):
+                        t_title = f"{t_title} ({t_obj.get('version')})"
+                    t_artists = ', '.join([a.get('name', '') for a in t_obj.get('artists', []) if a.get('name')]) or 'Unknown Artist'
+                    expected_fname = sanitize_filename(f"{t_artists} - {t_title}") + ".mp3"
+                parsed_tracks.append((t_id_str, is_available, expected_fname))
 
-            if not all_tracks:
+            if not parsed_tracks:
                 raise RuntimeError("В плейлисте не найдено треков для загрузки")
 
-            total = len(all_tracks)
+            meta = load_playlist_meta(pl_dest_dir)
+            is_sync = bool(playlist_dir_name) or bool(meta)
+            tracked = meta.get("tracks") if isinstance(meta.get("tracks"), dict) else {}
+            meta["url"] = url
+            meta["provider"] = "yandex"
+            meta["tracks"] = tracked
+
+            removed_count = 0
+            if is_sync:
+                folder_rel = os.path.relpath(pl_dest_dir, LIBRARY_DIR).replace("\\", "/")
+                for old_id in list(tracked.keys()):
+                    if old_id not in current_ids:
+                        old_rec = tracked.get(old_id)
+                        old_file = old_rec.get("file") if isinstance(old_rec, dict) else None
+                        if old_file and remove_track_file_and_metadata(folder_rel, old_file):
+                            removed_count += 1
+                        tracked.pop(old_id, None)
+
+            to_download = []
+            for t_id_str, is_available, expected_fname in parsed_tracks:
+                if not is_available:
+                    continue
+                rec = tracked.get(t_id_str)
+                rec_file = rec.get("file") if isinstance(rec, dict) else None
+                rec_preview = bool(rec.get("is_preview")) if isinstance(rec, dict) else False
+                on_disk_rec = bool(rec_file and os.path.isfile(os.path.join(pl_dest_dir, rec_file)))
+                on_disk_exp = bool(expected_fname and os.path.isfile(os.path.join(pl_dest_dir, expected_fname)))
+
+                if on_disk_rec and not rec_preview:
+                    continue
+                if not rec_file and on_disk_exp:
+                    tracked[t_id_str] = {"file": expected_fname, "is_preview": False}
+                    continue
+                to_download.append(t_id_str)
+
+            save_playlist_meta(pl_dest_dir, meta)
+
+            if not to_download:
+                with tasks_lock:
+                    msg = f"Плейлист синхронизирован (+0, -{removed_count})" if removed_count else "Плейлист актуален, новых треков нет"
+                    _safe_task_update(task_id, {
+                        "title": pl_title,
+                        "status": "finished",
+                        "percent": 100,
+                        "track_percent": 100,
+                        "speed": "",
+                        "eta": "",
+                        "message": msg
+                    })
+                return
+
+            total = len(to_download)
             with tasks_lock:
                 _safe_task_update(task_id, {
                     "title": pl_title,
@@ -1602,25 +1777,33 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
                 })
 
             any_preview = False
-            for idx, trk_id in enumerate(all_tracks, 1):
+            for idx, trk_id in enumerate(to_download, 1):
                 with tasks_lock:
                     if DOWNLOAD_TASKS.get(task_id, {}).get("status") == "cancelled":
                         return
-                ok, trk_name, is_prev = download_single_yandex_track(trk_id, pl_dest_dir, oauth_token=oauth_token, task_id=task_id, item_curr=idx, item_total=total)
+                trk_out = {}
+                ok, trk_name, is_prev = download_single_yandex_track(trk_id, pl_dest_dir, oauth_token=oauth_token, task_id=task_id, item_curr=idx, item_total=total, out_info=trk_out)
                 if not ok:
                     return
+                if trk_out.get("file"):
+                    tracked[trk_id] = trk_out
+                    save_playlist_meta(pl_dest_dir, meta)
                 if is_prev:
                     any_preview = True
 
             with tasks_lock:
                 note = " (превью: база куки заблокирована или нет Плюса. Закройте браузер или загрузите cookies.txt)" if any_preview else ""
+                if is_sync:
+                    summary = f"Плейлист синхронизирован (+{total}, -{removed_count})! Папка: {pl_folder_name}{note}"
+                else:
+                    summary = f"Плейлист загружен ({total} треков)! Папка: {pl_folder_name}{note}"
                 _safe_task_update(task_id, {
                     "status": "finished",
                     "percent": 100,
                     "track_percent": 100,
                     "speed": "",
                     "eta": "",
-                    "message": f"Плейлист загружен ({total} треков)! Папка: {pl_folder_name}{note}"
+                    "message": summary
                 })
             return
 
@@ -1702,7 +1885,7 @@ def get_spotify_image_url(entity):
     best = max(imgs, key=lambda x: x.get('maxWidth', 0) or x.get('width', 0) or 0)
     return best.get('url')
 
-def download_single_spotify_track(task_id, ytdlp_bin, ffmpeg_bin, title, artist, album, year, duration_ms, cover_url, dest_dir, item_curr=1, item_total=1):
+def download_single_spotify_track(task_id, ytdlp_bin, ffmpeg_bin, title, artist, album, year, duration_ms, cover_url, dest_dir, item_curr=1, item_total=1, out_info=None):
     with tasks_lock:
         if DOWNLOAD_TASKS.get(task_id, {}).get("status") == "cancelled":
             return False, f"{artist} - {title}", "cancelled"
@@ -1966,9 +2149,13 @@ def download_single_spotify_track(task_id, ytdlp_bin, ffmpeg_bin, title, artist,
             except Exception: pass
         _cleanup_sp_temps()
 
+    if out_info is not None and isinstance(out_info, dict):
+        out_info["file"] = clean_fname
+        out_info["is_preview"] = False
+
     return True, track_display, "ok"
 
-def execute_spotify_download_task(task_id, url, target_folder, browser, mode="single"):
+def execute_spotify_download_task(task_id, url, target_folder, browser, mode="single", playlist_dir_name=None):
     binary = find_ytdlp()
     if not binary:
         with tasks_lock:
@@ -2097,8 +2284,11 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
         # 3. Плейлист
         if entity_type == "playlist":
             pl_title = entity.get('title') or entity.get('name') or f"Playlist_{entity_id}"
-            folder_name = sanitize_filename(pl_title)
-            pl_dest_dir = os.path.join(dest_folder, folder_name)
+            if playlist_dir_name:
+                folder_name = playlist_dir_name.strip().lstrip('/\\')
+            else:
+                folder_name = sanitize_filename(pl_title)
+            pl_dest_dir = os.path.abspath(os.path.join(dest_folder, folder_name))
             if not is_safe_library_path(pl_dest_dir, allow_base=False):
                 raise RuntimeError("Недопустимое имя папки плейлиста")
             os.makedirs(pl_dest_dir, exist_ok=True)
@@ -2107,7 +2297,71 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
             if not raw_tracks:
                 raise RuntimeError("В плейлисте Spotify не найдено треков для загрузки")
 
-            total = len(raw_tracks)
+            meta = load_playlist_meta(pl_dest_dir)
+            is_sync = bool(playlist_dir_name) or bool(meta)
+            tracked = meta.get("tracks") if isinstance(meta.get("tracks"), dict) else {}
+            meta["url"] = url
+            meta["provider"] = "spotify"
+            meta["tracks"] = tracked
+
+            parsed_sp = []
+            current_keys = set()
+            for idx, trk in enumerate(raw_tracks, 1):
+                t_title = trk.get('title') or f"Track {idx}"
+                t_sub = (trk.get('subtitle') or '').replace('\xa0', ' ').strip()
+                t_artist = t_sub if t_sub else 'Unknown Artist'
+                t_dur = trk.get('duration') or 0
+                t_key = trk.get('uri') or f"{t_artist} - {t_title}"
+                is_playable = trk.get('isPlayable', True) is not False
+                current_keys.add(t_key)
+                clean_name = sanitize_filename(f"{t_artist} - {t_title}")
+                if len(clean_name) > 180:
+                    clean_name = clean_name[:180].strip()
+                expected_fname = clean_name + ".mp3"
+                parsed_sp.append((t_key, is_playable, t_title, t_artist, t_dur, expected_fname))
+
+            removed_count = 0
+            if is_sync:
+                folder_rel = os.path.relpath(pl_dest_dir, LIBRARY_DIR).replace("\\", "/")
+                for old_key in list(tracked.keys()):
+                    if old_key not in current_keys:
+                        old_rec = tracked.get(old_key)
+                        old_file = old_rec.get("file") if isinstance(old_rec, dict) else None
+                        if old_file and remove_track_file_and_metadata(folder_rel, old_file):
+                            removed_count += 1
+                        tracked.pop(old_key, None)
+
+            to_download = []
+            for item_sp in parsed_sp:
+                t_key, is_playable, t_title, t_artist, t_dur, expected_fname = item_sp
+                if not is_playable:
+                    continue
+                rec = tracked.get(t_key)
+                rec_file = rec.get("file") if isinstance(rec, dict) else None
+                if rec_file and os.path.isfile(os.path.join(pl_dest_dir, rec_file)):
+                    continue
+                if os.path.isfile(os.path.join(pl_dest_dir, expected_fname)):
+                    tracked[t_key] = {"file": expected_fname, "is_preview": False}
+                    continue
+                to_download.append(item_sp)
+
+            save_playlist_meta(pl_dest_dir, meta)
+
+            if not to_download:
+                with tasks_lock:
+                    msg = f"Плейлист синхронизирован (+0, -{removed_count})" if removed_count else "Плейлист актуален, новых треков нет"
+                    _safe_task_update(task_id, {
+                        "title": pl_title,
+                        "status": "finished",
+                        "percent": 100,
+                        "track_percent": 100,
+                        "speed": "",
+                        "eta": "",
+                        "message": msg
+                    })
+                return
+
+            total = len(to_download)
             with tasks_lock:
                 _safe_task_update(task_id, {
                     "title": pl_title,
@@ -2116,36 +2370,36 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
                 })
 
             downloaded_count = 0
-            for idx, trk in enumerate(raw_tracks, 1):
+            for idx, (t_key, _, t_title, t_artist, t_dur, _) in enumerate(to_download, 1):
                 with tasks_lock:
                     if DOWNLOAD_TASKS.get(task_id, {}).get("status") == "cancelled":
                         return
 
-                t_title = trk.get('title') or f"Track {idx}"
-                t_sub = (trk.get('subtitle') or '').replace('\xa0', ' ').strip()
-                t_artist = t_sub if t_sub else 'Unknown Artist'
-                t_dur = trk.get('duration') or 0
-
+                trk_out = {}
                 ok, trk_name, _ = download_single_spotify_track(
                     task_id, binary, ffmpeg_bin,
                     title=t_title, artist=t_artist, album=pl_title, year="",
                     duration_ms=t_dur, cover_url=default_cover,
-                    dest_dir=pl_dest_dir, item_curr=idx, item_total=total
+                    dest_dir=pl_dest_dir, item_curr=idx, item_total=total, out_info=trk_out
                 )
                 if ok:
                     downloaded_count += 1
+                    if trk_out.get("file"):
+                        tracked[t_key] = trk_out
+                        save_playlist_meta(pl_dest_dir, meta)
 
             if downloaded_count == 0:
                 raise RuntimeError("Не удалось загрузить треки плейлиста из источника")
 
             with tasks_lock:
+                summary = f"Плейлист синхронизирован (+{downloaded_count}, -{removed_count})! Папка: {folder_name}" if is_sync else f"Плейлист Spotify загружен ({downloaded_count}/{total} треков)! Папка: {folder_name}"
                 _safe_task_update(task_id, {
                     "status": "finished",
                     "percent": 100,
                     "track_percent": 100,
                     "speed": "",
                     "eta": "",
-                    "message": f"Плейлист Spotify загружен ({downloaded_count}/{total} треков)! Папка: {folder_name}"
+                    "message": summary
                 })
             return
 
@@ -2233,14 +2487,14 @@ def _is_soundcloud_collection(url):
     return False
 
 
-def execute_download_task(task_id, url, target_folder, browser, mode="single"):
+def execute_download_task(task_id, url, target_folder, browser, mode="single", playlist_dir_name=None):
     is_yandex_url = ("music.yandex." in url) or ("yandex.ru/album/" in url) or ("yandex.ru/artist/" in url) or ("yandex.ru/track/" in url)
     if is_yandex_url:
-        execute_yandex_download_task(task_id, url, target_folder, browser, mode)
+        execute_yandex_download_task(task_id, url, target_folder, browser, mode, playlist_dir_name=playlist_dir_name)
         return
 
     if is_spotify_url(url):
-        execute_spotify_download_task(task_id, url, target_folder, browser, mode)
+        execute_spotify_download_task(task_id, url, target_folder, browser, mode, playlist_dir_name=playlist_dir_name)
         return
 
     binary = find_ytdlp()
@@ -2269,13 +2523,25 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
         dest_folder = os.path.join(LIBRARY_DIR, "_INCOMING")
     os.makedirs(dest_folder, exist_ok=True)
 
+    forced_pl_dir = None
     if is_playlist_job:
-        out_tmpl = os.path.join(dest_folder, "%(playlist_title,album,playlist)s", "%(title)s.%(ext)s")
+        if playlist_dir_name:
+            pl_folder_clean = playlist_dir_name.strip().lstrip('/\\')
+            forced_pl_dir = os.path.abspath(os.path.join(dest_folder, pl_folder_clean))
+            if not is_safe_library_path(forced_pl_dir, allow_base=False):
+                raise RuntimeError("Недопустимое имя папки плейлиста")
+            os.makedirs(forced_pl_dir, exist_ok=True)
+            out_tmpl = os.path.join(forced_pl_dir, "%(title)s.%(ext)s")
+            archive_file = os.path.join(forced_pl_dir, ".ytdlp_archive.txt")
+        else:
+            out_tmpl = os.path.join(dest_folder, "%(playlist_title,album,playlist)s", "%(title)s.%(ext)s")
+            archive_file = None
         clean_url = url.split('&t=')[0].split('?t=')[0]
         cmd = [
             binary,
             "--newline",
             "--yes-playlist",
+            "--no-overwrites",
             "--socket-timeout", "10",
             "-x", "--audio-format", "mp3", "--audio-quality", "0",
             "--write-thumbnail", "--convert-thumbnails", "jpg",
@@ -2283,6 +2549,8 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
             "--ignore-errors",
             "-o", out_tmpl
         ]
+        if archive_file:
+            cmd.extend(["--download-archive", archive_file])
     else:
         out_tmpl = os.path.join(dest_folder, "%(title)s.%(ext)s")
         clean_url = extract_single_track_url(url)
@@ -2350,6 +2618,7 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
 
     last_lines = []
     last_error_line = ""
+    detected_pl_dir = forced_pl_dir
     proc = None
     stop_requested = False
     try:
@@ -2394,6 +2663,10 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
                     title_m = re.search(r"(?:Destination:\s+|\[download\]\s+Destination:\s+|\[ExtractAudio\]\s+Destination:\s+)(.+?\.(?:mp3|m4a|webm|opus|wav|ogg|part|mkv|flv))", line)
                     if title_m:
                         fpath = title_m.group(1).strip()
+                        if is_playlist_job and not detected_pl_dir:
+                            cand_dir = os.path.abspath(os.path.dirname(fpath))
+                            if cand_dir != os.path.abspath(dest_folder) and is_safe_library_path(cand_dir, allow_base=False):
+                                detected_pl_dir = cand_dir
                         fname = os.path.basename(fpath)
                         base_t = os.path.splitext(fname)[0]
                         if base_t.endswith('.part'):
@@ -2451,6 +2724,11 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single"):
             task = DOWNLOAD_TASKS.get(task_id)
             if task and task.get("status") != "cancelled":
                 if proc.returncode == 0:
+                    if is_playlist_job and detected_pl_dir and os.path.isdir(detected_pl_dir):
+                        pl_meta = load_playlist_meta(detected_pl_dir)
+                        pl_meta["url"] = url
+                        pl_meta["provider"] = "ytdlp"
+                        save_playlist_meta(detected_pl_dir, pl_meta)
                     task.update({
                         "status": "finished",
                         "percent": 100,
@@ -2795,20 +3073,34 @@ def scan_audio_subfolder(sub_path, cat_name, playlist_name, durations, durations
     except Exception:
         return None, []
 
+    enc_cat = urllib.parse.quote(cat_name)
+    enc_pl = urllib.parse.quote(playlist_name)
+    img_dict = {}
+    audio_norms = set()
+    first_img = None
+    folder_default_cover = None
+    folder_cover_names = {"cover", "folder", "album", "front", norm(playlist_name)}
+
     for f in entries:
         base, ext = os.path.splitext(f)
-        if ext.lower() in img_exts:
-            enc_cat = urllib.parse.quote(cat_name)
-            enc_pl = urllib.parse.quote(playlist_name)
-            enc_f = urllib.parse.quote(f)
-            cover_url = f"/library/{enc_cat}/{enc_pl}/{enc_f}"
-            break
+        ext_l = ext.lower()
+        if ext_l in img_exts:
+            if first_img is None:
+                first_img = f
+            nb = norm(base)
+            img_dict[nb] = f
+            if nb in folder_cover_names:
+                folder_default_cover = f
+        elif ext_l in audio_exts:
+            audio_norms.add(norm(base))
+
+    chosen_pl_img = folder_default_cover or first_img
+    if chosen_pl_img:
+        cover_url = f"/library/{enc_cat}/{enc_pl}/{urllib.parse.quote(chosen_pl_img)}"
 
     for f in entries:
         base, ext = os.path.splitext(f)
         if ext.lower() in audio_exts:
-            enc_cat = urllib.parse.quote(cat_name)
-            enc_pl = urllib.parse.quote(playlist_name)
             enc_f = urllib.parse.quote(f)
             rel_url = f"/library/{enc_cat}/{enc_pl}/{enc_f}"
             raw_key = f"/library/{cat_name}/{playlist_name}/{f}"
@@ -2824,10 +3116,23 @@ def scan_audio_subfolder(sub_path, cat_name, playlist_name, durations, durations
             if dur == 0 or (cached_mtime > 0 and cached_mtime != cur_mtime):
                 missing_tasks.append((full_f_path, raw_key, cur_mtime))
 
-            track_cover = cover_url
-            if not track_cover:
+            n_audio = norm(base)
+            matched_img = img_dict.get(n_audio)
+            if not matched_img:
+                for img_norm, real_img in img_dict.items():
+                    if img_norm not in audio_norms and img_norm not in folder_cover_names:
+                        if (img_norm in n_audio) or (n_audio in img_norm):
+                            matched_img = real_img
+                            break
+
+            if matched_img:
+                track_cover = f"/library/{enc_cat}/{enc_pl}/{urllib.parse.quote(matched_img)}"
+            else:
                 full_clean = full_f_path.replace("\\", "/")
                 track_cover = f"/api/cover?path={urllib.parse.quote(full_clean)}"
+                if folder_default_cover:
+                    fb_clean = os.path.join(sub_path, folder_default_cover).replace("\\", "/")
+                    track_cover += f"&fallback={urllib.parse.quote(fb_clean)}"
 
             tr_item = {
                 "title": base,
@@ -2846,11 +3151,13 @@ def scan_audio_subfolder(sub_path, cat_name, playlist_name, durations, durations
     if not cover_url and tracks:
         cover_url = tracks[0]["cover"]
 
+    pl_meta = load_playlist_meta(sub_path)
     pl_res = {
         "type": "playlist",
         "title": playlist_name,
         "folder": cat_name,
         "playlist_name": playlist_name,
+        "source_url": pl_meta.get("url", ""),
         "cover": cover_url or "",
         "track_count": len(tracks),
         "tracks": tracks
@@ -3784,6 +4091,35 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             self.send_json({"version": APP_VERSION, "app_name": "Dynamic Soundboard"})
             return
 
+        if clean_path == "/api/remote_stream":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+            client_q = queue.Queue(maxsize=64)
+            with remote_clients_lock:
+                REMOTE_CLIENTS.append(client_q)
+            try:
+                self.wfile.write(b": connected\n\n")
+                self.wfile.flush()
+                while True:
+                    try:
+                        payload = client_q.get(timeout=15)
+                        msg = f"data: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8")
+                        self.wfile.write(msg)
+                        self.wfile.flush()
+                    except queue.Empty:
+                        self.wfile.write(b": ping\n\n")
+                        self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+            finally:
+                with remote_clients_lock:
+                    if client_q in REMOTE_CLIENTS:
+                        REMOTE_CLIENTS.remove(client_q)
+            return
+
         if clean_path == "/api/open_folder":
             query = urllib.parse.urlparse(self.path).query
             target_type = urllib.parse.parse_qs(query).get('target', ['library'])[0]
@@ -3861,23 +4197,36 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
 
         if clean_path == "/api/cover":
             query = urllib.parse.urlparse(self.path).query
-            file_path = urllib.parse.parse_qs(query).get('path', [None])[0]
+            params = urllib.parse.parse_qs(query)
+            file_path = params.get('path', [None])[0]
+            fb_path = params.get('fallback', [None])[0]
+            img_data, mime = None, None
             if file_path and is_safe_library_path(file_path, allow_base=False):
                 actual_file = find_existing_file_variant(file_path) or file_path
                 if is_safe_library_path(actual_file, allow_base=False) and os.path.isfile(actual_file):
                     img_data, mime = get_embedded_cover(actual_file)
-                    if img_data:
-                        self.send_response(200)
-                        self.send_header("Content-Type", mime)
-                        self.send_header("Content-Length", str(len(img_data)))
-                        self.send_header("Access-Control-Allow-Origin", self._cors_origin())
-                        self.send_header("Cache-Control", "public, max-age=86400")
-                        self.end_headers()
-                        try:
-                            self.wfile.write(img_data)
-                        except (BrokenPipeError, ConnectionResetError):
-                            pass
-                        return
+            if not img_data and fb_path and is_safe_library_path(fb_path, allow_base=False):
+                actual_fb = find_existing_file_variant(fb_path) or fb_path
+                fb_ext = os.path.splitext(actual_fb)[1].lower()
+                if fb_ext in IMAGE_EXTENSIONS and is_safe_library_path(actual_fb, allow_base=False) and os.path.isfile(actual_fb):
+                    try:
+                        with open(actual_fb, 'rb') as fbf:
+                            img_data = fbf.read()
+                        mime = {".png": "image/png", ".webp": "image/webp"}.get(fb_ext, "image/jpeg")
+                    except Exception:
+                        img_data, mime = None, None
+            if img_data:
+                self.send_response(200)
+                self.send_header("Content-Type", mime)
+                self.send_header("Content-Length", str(len(img_data)))
+                self.send_header("Access-Control-Allow-Origin", self._cors_origin())
+                self.send_header("Cache-Control", "public, max-age=86400")
+                self.end_headers()
+                try:
+                    self.wfile.write(img_data)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return
             self.send_response(404)
             self.send_header("Content-Length", "0")
             self.send_header("Access-Control-Allow-Origin", self._cors_origin())
@@ -3968,6 +4317,21 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             return
         clean_path = urllib.parse.unquote(self.path.split('?', 1)[0]).rstrip('/')
 
+        if clean_path == "/api/remote":
+            try:
+                content_length = int(self.headers.get('Content-Length', 0))
+                body = self.rfile.read(content_length) if content_length > 0 else b"{}"
+                req_data = json.loads(body.decode('utf-8'))
+                action = req_data.get("action", "")
+                if not action:
+                    self.send_json({"status": "error", "message": "Missing action"}, 400)
+                    return
+                delivered = broadcast_remote_action(req_data)
+                self.send_json({"status": "ok", "clients": delivered})
+            except Exception as e:
+                self.send_json({"status": "error", "message": str(e)}, 500)
+            return
+
         if clean_path == "/api/app_update/download":
             try:
                 content_length = int(self.headers.get('Content-Length', 0))
@@ -4054,8 +4418,13 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 req = json.loads(body.decode('utf-8'))
                 url = (req.get('url') or '').strip()
                 folder = (req.get('folder') or '').strip().lstrip('/\\')
+                playlist_name = (req.get('playlist_name') or '').strip()
                 browser = (req.get('browser') or req.get('cookies_from') or '').strip().lower()
                 mode = (req.get('mode') or 'auto').strip().lower()
+
+                if playlist_name and not self._is_single_name(playlist_name):
+                    self.send_json({"status": "error", "message": "Недопустимое имя плейлиста"}, 400)
+                    return
 
                 if not url:
                     self.send_json({"status": "error", "message": "Empty URL"}, 400)
@@ -4095,8 +4464,9 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 task_data = {
                     "id": task_id,
                     "url": url,
-                    "title": "",
+                    "title": playlist_name or "",
                     "folder": folder,
+                    "playlist_name": playlist_name,
                     "browser": browser,
                     "mode": mode,
                     "status": "queued",
@@ -4115,8 +4485,66 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                         for fid in finished_ids[:len(DOWNLOAD_TASKS) - 30]:
                             DOWNLOAD_TASKS.pop(fid, None)
 
-                download_pool.submit(execute_download_task, task_id, url, folder, browser, mode)
+                download_pool.submit(execute_download_task, task_id, url, folder, browser, mode, playlist_name or None)
                 self.send_json({"status": "started", "task_id": task_id})
+                return
+            except Exception as e:
+                self.send_json({"status": "error", "message": str(e)}, 500)
+                return
+
+        if clean_path == "/api/playlist_source":
+            try:
+                content_length = int(self.headers.get('Content-Length', 0))
+                body = self.rfile.read(content_length)
+                req = json.loads(body.decode('utf-8'))
+                folder = (req.get('folder') or '').strip().lstrip('/\\')
+                playlist_name = (req.get('playlist_name') or '').strip()
+                url = (req.get('url') or '').strip()
+
+                if folder.startswith("library/"):
+                    folder = folder[8:]
+
+                if not folder or not self._is_single_name(playlist_name):
+                    self.send_json({"status": "error", "message": "Folder and playlist_name are required"}, 400)
+                    return
+
+                if url:
+                    if url.startswith("-") or any(c in url for c in "\r\n\x00"):
+                        self.send_json({"status": "error", "message": "Invalid URL"}, 400)
+                        return
+                    parsed = urllib.parse.urlparse(url)
+                    scheme = parsed.scheme.lower()
+                    if not scheme and "://" not in url:
+                        url = "https://" + url
+                        parsed = urllib.parse.urlparse(url)
+                        scheme = "https"
+                    if scheme == "spotify":
+                        if not re.match(r'^spotify:(track|album|playlist|artist|episode):[A-Za-z0-9]+$', url, re.I):
+                            self.send_json({"status": "error", "message": "Некорректный Spotify URI"}, 400)
+                            return
+                    elif scheme in ("http", "https"):
+                        if not parsed.hostname:
+                            self.send_json({"status": "error", "message": "Invalid URL"}, 400)
+                            return
+                    else:
+                        self.send_json({"status": "error", "message": "Поддерживаются только ссылки http(s)://"}, 400)
+                        return
+
+                cat_dir = os.path.abspath(os.path.join(LIBRARY_DIR, folder))
+                target_dir = os.path.abspath(os.path.join(cat_dir, playlist_name))
+                actual_dir = find_existing_file_variant(target_dir) or target_dir
+                if not is_safe_library_path(actual_dir, allow_base=False) or not os.path.isdir(actual_dir):
+                    self.send_json({"status": "error", "message": "Плейлист не найден"}, 404)
+                    return
+
+                meta = load_playlist_meta(actual_dir)
+                if url:
+                    meta["url"] = url
+                    meta["provider"] = detect_playlist_provider(url)
+                else:
+                    meta.pop("url", None)
+                save_playlist_meta(actual_dir, meta)
+                self.send_json({"status": "ok", "source_url": url})
                 return
             except Exception as e:
                 self.send_json({"status": "error", "message": str(e)}, 500)
@@ -4189,37 +4617,7 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                     self.send_json({"status": "error", "message": "Access denied"}, 403)
                     return
                 if actual_file and os.path.isfile(actual_file):
-                    os.remove(actual_file)
-
-                    base_name, _ = os.path.splitext(actual_file)
-                    for ext in ['.jpg', '.jpeg', '.png', '.webp']:
-                        cov = find_existing_file_variant(base_name + ext)
-                        if cov and is_safe_library_path(cov, allow_base=False) and os.path.isfile(cov):
-                            try:
-                                os.remove(cov)
-                            except Exception:
-                                pass
-
-                    with config_lock:
-                        cfg = load_config()
-                        raw_key = f"/library/{folder}/{filename}"
-                        norm_key = f"/library/{norm(folder)}/{norm(filename)}"
-                        durations = cfg.get("durations", {})
-                        durations_mtime = cfg.get("durations_mtime", {})
-                        durations.pop(raw_key, None)
-                        durations.pop(norm_key, None)
-                        durations_mtime.pop(raw_key, None)
-                        durations_mtime.pop(norm_key, None)
-
-                        target_fav = norm_fav(f"{folder}/{filename}")
-                        cfg["favorites"] = [f for f in cfg.get("favorites", []) if norm_fav(f) != target_fav]
-
-                        if "order" in cfg and isinstance(cfg["order"], dict):
-                            for f_key in [folder, norm(folder)]:
-                                if f_key in cfg["order"] and isinstance(cfg["order"][f_key], list):
-                                    cfg["order"][f_key] = [x for x in cfg["order"][f_key] if x != filename and norm(x) != norm(filename)]
-
-                        save_config(cfg)
+                    remove_track_file_and_metadata(folder, os.path.basename(actual_file))
 
                 self.send_json({"status": "ok"})
                 return
@@ -4961,6 +5359,32 @@ def cleanup_previous_instances():
     except Exception:
         pass
 
+def _macos_run_event_loop():
+    """Run macOS NSApplication event loop on the main thread so the Dock icon stops bouncing and responds to Quit."""
+    if sys.platform != "darwin":
+        return False
+    try:
+        import ctypes
+        import ctypes.util
+        objc_path = ctypes.util.find_library("objc")
+        if not objc_path:
+            return False
+        objc = ctypes.cdll.LoadLibrary(objc_path)
+        ctypes.cdll.LoadLibrary("/System/Library/Frameworks/AppKit.framework/AppKit")
+        objc.objc_getClass.restype = ctypes.c_void_p
+        objc.objc_getClass.argtypes = [ctypes.c_char_p]
+        objc.sel_registerName.restype = ctypes.c_void_p
+        objc.sel_registerName.argtypes = [ctypes.c_char_p]
+        objc.objc_msgSend.restype = ctypes.c_void_p
+        objc.objc_msgSend.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        ns_app_cls = objc.objc_getClass(b"NSApplication")
+        app = objc.objc_msgSend(ns_app_cls, objc.sel_registerName(b"sharedApplication"))
+        objc.objc_msgSend(app, objc.sel_registerName(b"run"))
+        return True
+    except Exception:
+        return False
+
+
 def run_server():
     global PORT, ACTUAL_PORT
     os.chdir(BASE_DIR)
@@ -4990,7 +5414,12 @@ def run_server():
 
     print(f"Dynamic Soundboard v{APP_VERSION} запущен: http://127.0.0.1:{PORT}")
     threading.Thread(target=run_duration_scanner, daemon=True).start()
-    server.serve_forever()
+    if sys.platform == "darwin":
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        if not _macos_run_event_loop():
+            server.serve_forever()
+    else:
+        server.serve_forever()
 
 def should_open_browser():
     """Проверяет, нужно ли открывать браузер при запуске сервера."""
