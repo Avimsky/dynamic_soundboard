@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Dynamic Soundboard v1.4.6</title>
+    <title>Dynamic Soundboard v1.4.7</title>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Cinzel:wght@600;700;800;900&family=Marcellus&display=swap');
 
@@ -3107,6 +3107,7 @@
             opacity: 1;
         }
         .pl-row-actions .fav-star-btn,
+        .pl-row-actions .card-queue-btn,
         .pl-row-actions .card-del-btn,
         .pl-row-actions .card-move-select {
             position: static;
@@ -3116,6 +3117,7 @@
             padding: 0 5px;
         }
         .pl-track-row:hover .pl-row-actions .fav-star-btn,
+        .pl-track-row:hover .pl-row-actions .card-queue-btn,
         .pl-track-row:hover .pl-row-actions .card-del-btn,
         .pl-track-row:hover .pl-row-actions .card-move-select,
         .pl-row-actions .fav-star-btn.active {
@@ -4422,7 +4424,7 @@
             </div>
             <div class="lab-switch" style="display:flex; align-items:center; gap:8px;">
                 <button id="appUpdateBadge" onclick="downloadAppUpdate()" style="display:none; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.45); color:#fbbf24; font-family:'JetBrains Mono', monospace; font-size:10px; font-weight:700; padding:2px 8px; border-radius:4px; cursor:pointer; letter-spacing:0.04em;" title="Нажмите, чтобы скачать обновление">Доступна новая версия</button>
-                <span style="font-family:'JetBrains Mono', monospace; font-size:10px; color:#71717a; font-weight:700; letter-spacing:0.06em;">V1.4.6</span>
+                <span style="font-family:'JetBrains Mono', monospace; font-size:10px; color:#71717a; font-weight:700; letter-spacing:0.06em;">V1.4.7</span>
             </div>
         </div>
 
@@ -4925,7 +4927,7 @@
                 <div class="master-card-header">
                     <span>⚙️</span>
                     <span>Инструменты</span>
-                    <span style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.4.6</span>
+                    <span style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px;">v1.4.7</span>
                 </div>
                 <div class="master-field-group">
                     <span class="master-field-label">Действия</span>
@@ -5085,7 +5087,7 @@
     <div class="modal-overlay" id="guideModal" onclick="if(event.target === this) closeGuideModal()">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v1.4.6</span></h2>
+                <h2>📖 Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v1.4.7</span></h2>
                 <button class="modal-close-btn" onclick="closeGuideModal()">✕</button>
             </div>
             <div class="modal-body">
@@ -8347,6 +8349,15 @@
                 };
             }
 
+            const qBtn = el.querySelector('.card-queue-btn');
+            if (qBtn) {
+                qBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    addTrackToQueue(t);
+                };
+            }
+
             const delBtn = el.querySelector('.card-del-btn');
             if (delBtn) {
                 delBtn.onclick = (e) => {
@@ -8392,7 +8403,7 @@
             });
 
             el.onclick = (e) => {
-                if (e.target.closest('.send-btn') || e.target.closest('.fav-star-btn') || e.target.closest('.card-move-select') || e.target.closest('.card-del-btn')) return;
+                if (e.target.closest('.send-btn') || e.target.closest('.fav-star-btn') || e.target.closest('.card-move-select') || e.target.closest('.card-queue-btn') || e.target.closest('.card-del-btn')) return;
                 let targetDeck = '1';
                 for (const d of ALL_DECKS) {
                     if (isFolderAssignedToDeck(d, plItem.folder)) {
@@ -8458,6 +8469,7 @@
                     <button class="send-btn send-4" title="Дека 4 (⌥ или Alt: на старт)">4</button>
                     <button class="fav-star-btn ${isFav ? 'active' : ''}" type="button" title="${isFav ? 'Открепить из избранного' : 'Закрепить сверху'}"><span class="pin-led"></span>PIN</button>
                     ${moveSelectHtml}
+                    <button class="card-queue-btn" type="button" title="Добавить в очередь быстрого доступа">+Q</button>
                     <button class="card-del-btn" type="button" title="Удалить трек из библиотеки">CLR</button>
                 </div>
             `;
@@ -8524,6 +8536,7 @@
                     <button class="fav-star-btn ${isFav ? 'active' : ''}" type="button" title="${isFav ? 'Открепить из избранного' : 'Закрепить сверху'}"><span class="pin-led"></span>PIN</button>
                     <div class="card-top-right">
                         ${moveSelectHtml}
+                        <button class="card-queue-btn" type="button" title="Добавить в очередь быстрого доступа">+Q</button>
                         <button class="card-del-btn" type="button" title="Удалить трек из библиотеки">CLR</button>
                     </div>
                     <svg class="card-cover-placeholder" style="${t.cover ? 'display:none;' : ''}" width="36" height="22" viewBox="0 0 44 26" fill="none"><rect x="1" y="1" width="42" height="24" rx="3" stroke="#2a2a34" stroke-width="1.2"/><circle cx="13" cy="13" r="4.5" stroke="#383846" stroke-width="1.2"/><circle cx="31" cy="13" r="4.5" stroke="#383846" stroke-width="1.2"/><line x1="13" y1="8.5" x2="31" y2="8.5" stroke="#383846" stroke-width="1.2"/></svg>
@@ -10525,6 +10538,7 @@
             const pct = Math.round(val * 100);
             if (pctElem) pctElem.textContent = `${pct}%`;
             if (fader) {
+                fader.value = val;
                 fader.style.background = `linear-gradient(90deg, var(--deck-${deckKey}) ${pct}%, #000000 ${pct}%)`;
             }
 
@@ -10827,7 +10841,7 @@
                 closePlaylistModal();
                 closeToolsModal();
                 closeShutdownModal();
-                closeQueueDrawer(true);
+                closeQueueDrawer();
                 return;
             }
 
