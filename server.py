@@ -36,7 +36,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "1.4.7"
+APP_VERSION = "2.0.0"
 __version__ = APP_VERSION
 PORT = 8000
 
@@ -68,6 +68,7 @@ else:
 USER_MUSIC = os.path.join(os.path.expanduser("~"), "Music")
 DATA_DIR = os.path.join(USER_MUSIC, "DynamicSoundboard")
 LIBRARY_DIR = os.path.join(DATA_DIR, "library")
+FX_LIBRARY_DIR = os.path.join(DATA_DIR, "fx_library")
 TOOLS_DIR = os.path.join(DATA_DIR, "bin")
 USER_COOKIE_FILE = os.path.join(DATA_DIR, "user_cookies.txt")
 
@@ -75,6 +76,7 @@ AUDIO_EXTENSIONS = {".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac", ".opus", ".
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 
 os.makedirs(LIBRARY_DIR, exist_ok=True)
+os.makedirs(FX_LIBRARY_DIR, exist_ok=True)
 os.makedirs(TOOLS_DIR, exist_ok=True)
 
 # Кроссплатформенная настройка PATH
@@ -172,10 +174,13 @@ def find_existing_file_variant(path):
             pass
     return None
 
+def _normalize_rel_folder(val):
+    return re.sub(r'/+', '/', (val or '').replace('\\', '/')).strip().strip('/')
+
 def resolve_library_subpath(subpath):
     if not subpath:
         return None
-    subpath = subpath.strip("/\\")
+    subpath = _normalize_rel_folder(subpath)
     p = os.path.abspath(os.path.join(LIBRARY_DIR, subpath))
     if os.path.exists(p):
         return p
@@ -1553,11 +1558,11 @@ def download_single_yandex_track(track_id, dest_dir, oauth_token=None, task_id=N
 
     return True, display_name, is_preview
 
-def execute_yandex_download_task(task_id, url, target_folder, browser, mode="single", playlist_dir_name=None):
-    target_clean = (target_folder or '').strip().lstrip('/\\')
-    dest_folder = os.path.abspath(os.path.join(LIBRARY_DIR, target_clean)) if target_clean else os.path.join(LIBRARY_DIR, "_INCOMING")
-    if not is_safe_library_path(dest_folder, allow_base=False):
-        dest_folder = os.path.join(LIBRARY_DIR, "_INCOMING")
+def execute_yandex_download_task(task_id, url, target_folder, browser, mode="single", playlist_dir_name=None, base_dir=LIBRARY_DIR, optimize_fx=False):
+    target_clean = _normalize_rel_folder(target_folder)
+    dest_folder = os.path.abspath(os.path.join(base_dir, target_clean)) if target_clean else os.path.join(base_dir, "_INCOMING")
+    if not is_safe_library_path(dest_folder, base_dir=base_dir, allow_base=False):
+        dest_folder = os.path.join(base_dir, "_INCOMING")
     os.makedirs(dest_folder, exist_ok=True)
 
     with tasks_lock:
@@ -1617,7 +1622,7 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
 
             album_folder_name = sanitize_filename(f"{alb_artist} - {alb_title}")
             album_dest_dir = os.path.join(dest_folder, album_folder_name)
-            if not is_safe_library_path(album_dest_dir, allow_base=False):
+            if not is_safe_library_path(album_dest_dir, base_dir=base_dir, allow_base=False):
                 raise RuntimeError("Недопустимое имя папки альбома")
             os.makedirs(album_dest_dir, exist_ok=True)
 
@@ -1688,7 +1693,7 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
             else:
                 pl_folder_name = sanitize_filename(pl_title)
             pl_dest_dir = os.path.abspath(os.path.join(dest_folder, pl_folder_name))
-            if not is_safe_library_path(pl_dest_dir, allow_base=False):
+            if not is_safe_library_path(pl_dest_dir, base_dir=base_dir, allow_base=False):
                 raise RuntimeError("Недопустимое имя папки плейлиста")
             os.makedirs(pl_dest_dir, exist_ok=True)
 
@@ -1726,7 +1731,7 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
 
             removed_count = 0
             if is_sync:
-                folder_rel = os.path.relpath(pl_dest_dir, LIBRARY_DIR).replace("\\", "/")
+                folder_rel = os.path.relpath(pl_dest_dir, base_dir).replace("\\", "/")
                 for old_id in list(tracked.keys()):
                     if old_id not in current_ids:
                         old_rec = tracked.get(old_id)
@@ -2155,7 +2160,7 @@ def download_single_spotify_track(task_id, ytdlp_bin, ffmpeg_bin, title, artist,
 
     return True, track_display, "ok"
 
-def execute_spotify_download_task(task_id, url, target_folder, browser, mode="single", playlist_dir_name=None):
+def execute_spotify_download_task(task_id, url, target_folder, browser, mode="single", playlist_dir_name=None, base_dir=LIBRARY_DIR, optimize_fx=False):
     binary = find_ytdlp()
     if not binary:
         with tasks_lock:
@@ -2167,10 +2172,10 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
 
     ffmpeg_bin = find_ffmpeg()
 
-    target_clean = (target_folder or '').strip().lstrip('/\\')
-    dest_folder = os.path.abspath(os.path.join(LIBRARY_DIR, target_clean)) if target_clean else os.path.join(LIBRARY_DIR, "_INCOMING")
-    if not is_safe_library_path(dest_folder, allow_base=False):
-        dest_folder = os.path.join(LIBRARY_DIR, "_INCOMING")
+    target_clean = _normalize_rel_folder(target_folder)
+    dest_folder = os.path.abspath(os.path.join(base_dir, target_clean)) if target_clean else os.path.join(base_dir, "_INCOMING")
+    if not is_safe_library_path(dest_folder, base_dir=base_dir, allow_base=False):
+        dest_folder = os.path.join(base_dir, "_INCOMING")
     os.makedirs(dest_folder, exist_ok=True)
 
     with tasks_lock:
@@ -2231,7 +2236,7 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
 
             folder_name = sanitize_filename(f"{alb_artist} - {alb_title}")
             album_dest_dir = os.path.join(dest_folder, folder_name)
-            if not is_safe_library_path(album_dest_dir, allow_base=False):
+            if not is_safe_library_path(album_dest_dir, base_dir=base_dir, allow_base=False):
                 raise RuntimeError("Недопустимое имя папки альбома")
             os.makedirs(album_dest_dir, exist_ok=True)
 
@@ -2289,7 +2294,7 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
             else:
                 folder_name = sanitize_filename(pl_title)
             pl_dest_dir = os.path.abspath(os.path.join(dest_folder, folder_name))
-            if not is_safe_library_path(pl_dest_dir, allow_base=False):
+            if not is_safe_library_path(pl_dest_dir, base_dir=base_dir, allow_base=False):
                 raise RuntimeError("Недопустимое имя папки плейлиста")
             os.makedirs(pl_dest_dir, exist_ok=True)
 
@@ -2322,7 +2327,7 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
 
             removed_count = 0
             if is_sync:
-                folder_rel = os.path.relpath(pl_dest_dir, LIBRARY_DIR).replace("\\", "/")
+                folder_rel = os.path.relpath(pl_dest_dir, base_dir).replace("\\", "/")
                 for old_key in list(tracked.keys()):
                     if old_key not in current_keys:
                         old_rec = tracked.get(old_key)
@@ -2408,7 +2413,7 @@ def execute_spotify_download_task(task_id, url, target_folder, browser, mode="si
             art_name = entity.get('name') or entity.get('title') or f"Artist_{entity_id}"
             folder_name = sanitize_filename(f"{art_name} - Top Tracks")
             art_dest_dir = os.path.join(dest_folder, folder_name)
-            if not is_safe_library_path(art_dest_dir, allow_base=False):
+            if not is_safe_library_path(art_dest_dir, base_dir=base_dir, allow_base=False):
                 raise RuntimeError("Недопустимое имя папки артиста")
             os.makedirs(art_dest_dir, exist_ok=True)
 
@@ -2487,14 +2492,18 @@ def _is_soundcloud_collection(url):
     return False
 
 
-def execute_download_task(task_id, url, target_folder, browser, mode="single", playlist_dir_name=None):
+def execute_download_task(task_id, url, target_folder, browser, mode="single", playlist_dir_name=None, base_dir=LIBRARY_DIR, optimize_fx=False):
     is_yandex_url = ("music.yandex." in url) or ("yandex.ru/album/" in url) or ("yandex.ru/artist/" in url) or ("yandex.ru/track/" in url)
     if is_yandex_url:
-        execute_yandex_download_task(task_id, url, target_folder, browser, mode, playlist_dir_name=playlist_dir_name)
+        execute_yandex_download_task(task_id, url, target_folder, browser, mode, playlist_dir_name=playlist_dir_name, base_dir=base_dir, optimize_fx=optimize_fx)
+        if base_dir == FX_LIBRARY_DIR and optimize_fx:
+            run_fx_batch_optimization()
         return
 
     if is_spotify_url(url):
-        execute_spotify_download_task(task_id, url, target_folder, browser, mode, playlist_dir_name=playlist_dir_name)
+        execute_spotify_download_task(task_id, url, target_folder, browser, mode, playlist_dir_name=playlist_dir_name, base_dir=base_dir, optimize_fx=optimize_fx)
+        if base_dir == FX_LIBRARY_DIR and optimize_fx:
+            run_fx_batch_optimization()
         return
 
     binary = find_ytdlp()
@@ -2518,9 +2527,9 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single", p
     is_playlist_job = (mode == "playlist") or (mode == "auto" and is_pure_playlist)
 
     target_clean = (target_folder or '').strip().lstrip('/\\')
-    dest_folder = os.path.abspath(os.path.join(LIBRARY_DIR, target_clean)) if target_clean else os.path.join(LIBRARY_DIR, "_INCOMING")
-    if not is_safe_library_path(dest_folder, allow_base=False):
-        dest_folder = os.path.join(LIBRARY_DIR, "_INCOMING")
+    dest_folder = os.path.abspath(os.path.join(base_dir, target_clean)) if target_clean else os.path.join(base_dir, "_INCOMING")
+    if not is_safe_library_path(dest_folder, base_dir=base_dir, allow_base=False):
+        dest_folder = os.path.join(base_dir, "_INCOMING")
     os.makedirs(dest_folder, exist_ok=True)
 
     forced_pl_dir = None
@@ -2528,7 +2537,7 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single", p
         if playlist_dir_name:
             pl_folder_clean = playlist_dir_name.strip().lstrip('/\\')
             forced_pl_dir = os.path.abspath(os.path.join(dest_folder, pl_folder_clean))
-            if not is_safe_library_path(forced_pl_dir, allow_base=False):
+            if not is_safe_library_path(forced_pl_dir, base_dir=base_dir, allow_base=False):
                 raise RuntimeError("Недопустимое имя папки плейлиста")
             os.makedirs(forced_pl_dir, exist_ok=True)
             out_tmpl = os.path.join(forced_pl_dir, "%(title)s.%(ext)s")
@@ -2724,11 +2733,18 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single", p
             task = DOWNLOAD_TASKS.get(task_id)
             if task and task.get("status") != "cancelled":
                 if proc.returncode == 0:
-                    if is_playlist_job and detected_pl_dir and os.path.isdir(detected_pl_dir):
+                    if is_playlist_job and detected_pl_dir and os.path.isdir(detected_pl_dir) and base_dir == LIBRARY_DIR:
                         pl_meta = load_playlist_meta(detected_pl_dir)
                         pl_meta["url"] = url
                         pl_meta["provider"] = "ytdlp"
                         save_playlist_meta(detected_pl_dir, pl_meta)
+                    if base_dir == FX_LIBRARY_DIR and optimize_fx:
+                        task["message"] = "Оптимизация FX в .m4a..."
+                        scan_root = detected_pl_dir if (detected_pl_dir and os.path.isdir(detected_pl_dir)) else dest_folder
+                        for r_dir, _, r_files in os.walk(scan_root):
+                            for rf in sorted(r_files):
+                                if os.path.splitext(rf)[1].lower() in AUDIO_EXTENSIONS and os.path.splitext(rf)[1].lower() != ".m4a":
+                                    optimize_single_fx_file(os.path.join(r_dir, rf))
                     task.update({
                         "status": "finished",
                         "percent": 100,
@@ -2934,6 +2950,201 @@ def probe_file_duration(filepath):
 
     return 0
 
+FX_OPT_LOCK = threading.Lock()
+FX_OPT_STATE = {
+    "running": False,
+    "total": 0,
+    "done": 0,
+    "current": "",
+    "saved_bytes": 0,
+    "errors": [],
+    "last_summary": "",
+}
+
+
+def _probe_fx_audio_info(filepath):
+    """Return (duration_sec, bitrate_kbps) using ffprobe."""
+    probe_bin = find_ffprobe()
+    if not probe_bin or not os.path.exists(filepath):
+        return 0.0, 0
+    try:
+        cmd = [probe_bin, "-v", "quiet", "-print_format", "json", "-show_format", "--", filepath]
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", timeout=10, **SUBPROCESS_KWARGS)
+        fmt = json.loads(res.stdout or "{}").get("format", {})
+        dur = float(fmt.get("duration", 0.0) or 0.0)
+        br = int(fmt.get("bit_rate", 0) or 0) // 1000
+        return dur, br
+    except Exception:
+        return 0.0, 0
+
+
+def _detect_aac_encoder(ffmpeg_bin):
+    try:
+        res = subprocess.run([ffmpeg_bin, "-encoders"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5, **SUBPROCESS_KWARGS)
+        if "aac_at" in (res.stdout or ""):
+            return "aac_at"
+    except Exception:
+        pass
+    return "aac"
+
+
+def list_pending_fx_files():
+    """Fast scan of FX_LIBRARY_DIR for audio files needing M4A optimization."""
+    if not os.path.exists(FX_LIBRARY_DIR):
+        return []
+    with config_lock:
+        durations = load_config().get("durations", {})
+    pending = []
+    for root, _, files in os.walk(FX_LIBRARY_DIR):
+        for fname in sorted(files):
+            if fname.startswith(".") or ".opt_tmp." in fname:
+                continue
+            ext = os.path.splitext(fname)[1].lower()
+            if ext not in AUDIO_EXTENSIONS:
+                continue
+            fpath = os.path.join(root, fname)
+            if ext != ".m4a":
+                pending.append(fpath)
+                continue
+            rel = os.path.relpath(fpath, FX_LIBRARY_DIR).replace("\\", "/")
+            dur = float(durations.get(f"/fx_library/{rel}") or 0)
+            if dur > 10:
+                bytes_per_sec = os.path.getsize(fpath) / dur
+                if bytes_per_sec > 15500:  # > ~124 kbps
+                    pending.append(fpath)
+    return pending
+
+
+def optimize_single_fx_file(src_path, bitrate="96k", halve=True):
+    """Convert one FX audio file to 96kbps M4A (+faststart), halving >10m tracks with 6s loop crossfade."""
+    ffmpeg_bin = find_ffmpeg()
+    if not ffmpeg_bin:
+        return False, "ffmpeg не найден", 0, 0
+    if not os.path.exists(src_path) or not is_safe_library_path(src_path, base_dir=FX_LIBRARY_DIR, allow_base=False):
+        return False, "Недопустимый путь FX", 0, 0
+
+    base, ext = os.path.splitext(src_path)
+    ext_low = ext.lower()
+    dst_path = base + ".m4a"
+    tmp_path = base + ".opt_tmp.m4a"
+    old_size = os.path.getsize(src_path)
+    if os.path.exists(tmp_path):
+        try:
+            os.remove(tmp_path)
+        except Exception:
+            pass
+
+    try:
+        dur, br = _probe_fx_audio_info(src_path)
+        if dur <= 0:
+            dur = float(probe_file_duration(src_path) or 0)
+        if dur <= 0:
+            return False, f"Не удалось определить длительность: {os.path.basename(src_path)}", old_size, old_size
+        if ext_low == ".m4a" and br > 0 and br <= 115:
+            return True, "already_optimized", old_size, old_size
+
+        fade_sec = 6.0
+        min_floor = 600.0
+        target_dur = max(min_floor, dur / 2.0) if (halve and dur > min_floor) else dur
+        can_seam = (dur >= target_dur + fade_sec) and (target_dur > fade_sec * 3)
+        encoder = _detect_aac_encoder(ffmpeg_bin)
+
+        cmd = [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error"]
+        if can_seam:
+            cmd += ["-t", f"{target_dur + fade_sec + 2.0:.3f}"]
+        cmd += ["-i", src_path, "-vn"]
+
+        if can_seam:
+            fc = (
+                f"[0:a]atrim=start=0:end={fade_sec},asetpts=PTS-STARTPTS[head];"
+                f"[0:a]atrim=start={fade_sec}:end={target_dur:.3f},asetpts=PTS-STARTPTS[body];"
+                f"[0:a]atrim=start={target_dur:.3f}:end={target_dur + fade_sec:.3f},asetpts=PTS-STARTPTS[tail];"
+                f"[tail][head]acrossfade=d={fade_sec}:c1=qsin:c2=qsin[seam];"
+                f"[seam][body]concat=n=2:v=0:a=1[out]"
+            )
+            cmd += ["-filter_complex", fc, "-map", "[out]"]
+        elif target_dur < dur - 1.0:
+            cmd += ["-t", f"{target_dur:.3f}"]
+
+        cmd += [
+            "-c:a", encoder,
+            "-b:a", bitrate,
+            "-ar", "48000",
+            "-movflags", "+faststart",
+            "-f", "ipod",
+            tmp_path,
+        ]
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, **SUBPROCESS_KWARGS)
+
+        new_dur, _ = _probe_fx_audio_info(tmp_path)
+        new_size = os.path.getsize(tmp_path)
+        if new_size < 4096 or (new_dur > 0 and abs(new_dur - target_dur) > 12.0):
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+            return False, f"Ошибка проверки .m4a для {os.path.basename(src_path)}", old_size, old_size
+
+        os.replace(tmp_path, dst_path)
+        if ext_low != ".m4a" and os.path.exists(src_path):
+            os.remove(src_path)
+
+        rel_old = os.path.relpath(src_path, FX_LIBRARY_DIR).replace("\\", "/")
+        rel_new = os.path.relpath(dst_path, FX_LIBRARY_DIR).replace("\\", "/")
+        with config_lock:
+            cfg = load_config()
+            durs = cfg.setdefault("durations", {})
+            durs.pop(f"/fx_library/{rel_old}", None)
+            if new_dur > 0:
+                durs[f"/fx_library/{rel_new}"] = round(new_dur, 2)
+            save_config(cfg)
+
+        return True, rel_new, old_size, new_size
+    except Exception as e:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except Exception:
+                pass
+        return False, f"{os.path.basename(src_path)}: {e}", old_size, old_size
+
+
+def run_fx_batch_optimization():
+    """Single-flight background batch optimizer for FX_LIBRARY_DIR."""
+    if not FX_OPT_LOCK.acquire(blocking=False):
+        return False
+    try:
+        pending = list_pending_fx_files()
+        FX_OPT_STATE.update({
+            "running": True,
+            "total": len(pending),
+            "done": 0,
+            "current": "",
+            "saved_bytes": 0,
+            "errors": [],
+            "last_summary": "",
+        })
+        saved = 0
+        errors = []
+        for idx, fpath in enumerate(pending, 1):
+            FX_OPT_STATE["current"] = os.path.basename(fpath)
+            ok, msg, old_sz, new_sz = optimize_single_fx_file(fpath)
+            if ok:
+                saved += max(0, old_sz - new_sz)
+            else:
+                errors.append(msg)
+            FX_OPT_STATE["done"] = idx
+            FX_OPT_STATE["saved_bytes"] = saved
+            FX_OPT_STATE["errors"] = errors[:10]
+
+        FX_OPT_STATE["current"] = ""
+        FX_OPT_STATE["last_summary"] = (
+            f"Готово: {len(pending) - len(errors)}/{len(pending)}, "
+            f"сэкономлено {saved / (1024 * 1024):.1f} МБ"
+        )
+        return True
+    finally:
+        FX_OPT_STATE["running"] = False
+        FX_OPT_LOCK.release()
+
 _SCAN_PENDING = {"pending": False, "force": False}
 
 def run_duration_scanner(force=False):
@@ -2981,7 +3192,7 @@ def run_duration_scanner(force=False):
                 SCAN_STATE["percent"] = 100 if total_files == 0 else 0
                 SCAN_STATE["current_file"] = ""
 
-            to_remove = [k for k in list(durations.keys()) if k not in existing_keys]
+            to_remove = [k for k in list(durations.keys()) if k not in existing_keys and not k.startswith("/fx_library/")]
             probed_updates = {}
 
             if total_files > 0:
@@ -3449,6 +3660,111 @@ def migrate_library_to_genres():
             except Exception:
                 pass
 
+def scan_fx_library(durations, save_missing=True):
+    """Scan dedicated FX_LIBRARY_DIR into structured categories, subfolders, and tracks."""
+    categories = []
+    if not os.path.exists(FX_LIBRARY_DIR):
+        return {"categories": categories}
+
+    missing = []
+    for cat_name in sorted(os.listdir(FX_LIBRARY_DIR)):
+        if cat_name.startswith("."):
+            continue
+        cat_path = os.path.join(FX_LIBRARY_DIR, cat_name)
+        if not os.path.isdir(cat_path):
+            continue
+
+        subs = []
+        tracks = []
+        try:
+            entries = sorted(os.listdir(cat_path))
+        except Exception:
+            continue
+
+        enc_cat = urllib.parse.quote(cat_name)
+        for entry in entries:
+            if entry.startswith("."):
+                continue
+            entry_path = os.path.join(cat_path, entry)
+            if os.path.isdir(entry_path):
+                sub_name = entry
+                subs.append(sub_name)
+                enc_sub = urllib.parse.quote(sub_name)
+                try:
+                    sub_files = sorted(os.listdir(entry_path))
+                except Exception:
+                    continue
+                for f in sub_files:
+                    if f.startswith("."):
+                        continue
+                    f_path = os.path.join(entry_path, f)
+                    base, ext = os.path.splitext(f)
+                    if os.path.isfile(f_path) and ext.lower() in AUDIO_EXTENSIONS:
+                        rel_url = f"/fx_library/{enc_cat}/{enc_sub}/{urllib.parse.quote(f)}"
+                        raw_key = f"/fx_library/{cat_name}/{sub_name}/{f}"
+                        legacy_key = f"/library/Основное/7 - Звуки. {cat_name}/{sub_name}/{f}"
+                        dur = durations.get(raw_key) or durations.get(legacy_key) or 0
+                        tr = {
+                            "title": base,
+                            "file": f,
+                            "sub": sub_name,
+                            "folder": f"{cat_name}/{sub_name}",
+                            "url": rel_url,
+                            "duration": dur
+                        }
+                        if dur == 0:
+                            missing.append((f_path, raw_key, tr))
+                        tracks.append(tr)
+            elif os.path.isfile(entry_path):
+                base, ext = os.path.splitext(entry)
+                if ext.lower() in AUDIO_EXTENSIONS:
+                    rel_url = f"/fx_library/{enc_cat}/{urllib.parse.quote(entry)}"
+                    raw_key = f"/fx_library/{cat_name}/{entry}"
+                    legacy_key = f"/library/Основное/7 - Звуки. {cat_name}/{entry}"
+                    dur = durations.get(raw_key) or durations.get(legacy_key) or 0
+                    tr = {
+                        "title": base,
+                        "file": entry,
+                        "sub": "",
+                        "folder": cat_name,
+                        "url": rel_url,
+                        "duration": dur
+                    }
+                    if dur == 0:
+                        missing.append((entry_path, raw_key, tr))
+                    tracks.append(tr)
+
+        categories.append({
+            "id": cat_name,
+            "name": cat_name,
+            "subs": subs,
+            "tracks": tracks
+        })
+
+    if save_missing and missing:
+        def _probe_batch(batch):
+            new_durs = {}
+            for f_path, raw_key, tr in batch:
+                try:
+                    d = probe_file_duration(f_path)
+                    if d > 0:
+                        tr["duration"] = d
+                        new_durs[raw_key] = d
+                except Exception:
+                    pass
+            if new_durs:
+                with config_lock:
+                    cfg = load_config()
+                    cfg.setdefault("durations", {}).update(new_durs)
+                    save_config(cfg)
+
+        _probe_batch(missing[:25])
+        if len(missing) > 25:
+            threading.Thread(target=_probe_batch, args=(missing[25:],), daemon=True).start()
+
+    return {"categories": categories}
+
+
 def get_library_data():
     config = load_config()
     durations = config.get("durations", {})
@@ -3631,6 +3947,7 @@ def get_library_data():
         "genres": genres,
         "folders": folders,
         "categories": folders,
+        "fx_library": scan_fx_library(durations),
         "version": APP_VERSION,
         "boot_id": SERVER_BOOT_ID,
         "playback_state": state_copy
@@ -3948,6 +4265,12 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             if is_safe_library_path(resolved):
                 return resolved
             return os.path.join(LIBRARY_DIR, "__access_denied__")
+        if clean_path.startswith("/fx_library/"):
+            sub_path = clean_path[len("/fx_library/"):].lstrip("/")
+            resolved = os.path.abspath(os.path.join(FX_LIBRARY_DIR, sub_path))
+            if is_safe_library_path(resolved, base_dir=FX_LIBRARY_DIR):
+                return resolved
+            return os.path.join(FX_LIBRARY_DIR, "__access_denied__")
         return super().translate_path(path)
 
     def send_file_with_range(self, file_path, content_type, head_only=False):
@@ -4077,10 +4400,11 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 self.send_error(404, "index_hardware.html not found")
                 return
 
-        if clean_path.startswith("/library"):
+        if clean_path.startswith("/library") or clean_path.startswith("/fx_library"):
+            base_dir = FX_LIBRARY_DIR if clean_path.startswith("/fx_library") else LIBRARY_DIR
             file_path = self.translate_path(self.path)
             actual_file = find_existing_file_variant(file_path) or file_path
-            if is_safe_library_path(actual_file, allow_base=False) and os.path.isfile(actual_file):
+            if is_safe_library_path(actual_file, base_dir=base_dir, allow_base=False) and os.path.isfile(actual_file):
                 self.send_file_with_range(actual_file, self._library_mime_type(actual_file))
                 return
             else:
@@ -4125,6 +4449,8 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             target_type = urllib.parse.parse_qs(query).get('target', ['library'])[0]
             if target_type == "bin":
                 open_folder_in_os(TOOLS_DIR)
+            elif target_type == "fx":
+                open_folder_in_os(FX_LIBRARY_DIR)
             else:
                 open_folder_in_os(LIBRARY_DIR)
             self.send_json({"status": "ok"})
@@ -4151,6 +4477,13 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
 
         if clean_path == "/api/app_update":
             self.send_json(check_app_update())
+            return
+
+        if clean_path == "/api/fx/optimize_status":
+            pending = list_pending_fx_files()
+            st = dict(FX_OPT_STATE)
+            st["pending_count"] = len(pending)
+            self.send_json(st)
             return
 
         if clean_path == "/api/cookies_status":
@@ -4300,10 +4633,11 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
         if self._reject_non_local():
             return
         clean_path = urllib.parse.unquote(self.path.split('?', 1)[0]).rstrip('/') or '/'
-        if clean_path.startswith("/library"):
+        if clean_path.startswith("/library") or clean_path.startswith("/fx_library"):
+            base_dir = FX_LIBRARY_DIR if clean_path.startswith("/fx_library") else LIBRARY_DIR
             file_path = self.translate_path(self.path)
             actual_file = find_existing_file_variant(file_path) or file_path
-            if is_safe_library_path(actual_file, allow_base=False) and os.path.isfile(actual_file):
+            if is_safe_library_path(actual_file, base_dir=base_dir, allow_base=False) and os.path.isfile(actual_file):
                 self.send_file_with_range(actual_file, self._library_mime_type(actual_file), head_only=True)
             else:
                 self.send_error(404, "File not found")
@@ -4417,10 +4751,20 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 body = self.rfile.read(content_length)
                 req = json.loads(body.decode('utf-8'))
                 url = (req.get('url') or '').strip()
-                folder = (req.get('folder') or '').strip().lstrip('/\\')
+                folder = _normalize_rel_folder(req.get('folder'))
                 playlist_name = (req.get('playlist_name') or '').strip()
                 browser = (req.get('browser') or req.get('cookies_from') or '').strip().lower()
                 mode = (req.get('mode') or 'auto').strip().lower()
+                target_type = (req.get('target') or 'library').strip().lower()
+                fx_cat = _normalize_rel_folder(req.get('fx_category'))
+                fx_sub = _normalize_rel_folder(req.get('fx_sub'))
+                optimize_fx = bool(req.get('optimize_fx', True))
+                base_dir = FX_LIBRARY_DIR if target_type == "fx" else LIBRARY_DIR
+                if target_type == "fx":
+                    if not fx_cat or ".." in fx_cat or ".." in fx_sub:
+                        self.send_json({"status": "error", "message": "Укажите категорию для FX"}, 400)
+                        return
+                    folder = f"{fx_cat}/{fx_sub}" if fx_sub else fx_cat
 
                 if playlist_name and not self._is_single_name(playlist_name):
                     self.send_json({"status": "error", "message": "Недопустимое имя плейлиста"}, 400)
@@ -4485,7 +4829,7 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                         for fid in finished_ids[:len(DOWNLOAD_TASKS) - 30]:
                             DOWNLOAD_TASKS.pop(fid, None)
 
-                download_pool.submit(execute_download_task, task_id, url, folder, browser, mode, playlist_name or None)
+                download_pool.submit(execute_download_task, task_id, url, folder, browser, mode, playlist_name or None, base_dir, optimize_fx)
                 self.send_json({"status": "started", "task_id": task_id})
                 return
             except Exception as e:
@@ -4497,14 +4841,14 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 content_length = int(self.headers.get('Content-Length', 0))
                 body = self.rfile.read(content_length)
                 req = json.loads(body.decode('utf-8'))
-                folder = (req.get('folder') or '').strip().lstrip('/\\')
+                folder = _normalize_rel_folder(req.get('folder'))
                 playlist_name = (req.get('playlist_name') or '').strip()
                 url = (req.get('url') or '').strip()
 
                 if folder.startswith("library/"):
                     folder = folder[8:]
 
-                if not folder or not self._is_single_name(playlist_name):
+                if not folder or '..' in folder.split('/') or not self._is_single_name(playlist_name):
                     self.send_json({"status": "error", "message": "Folder and playlist_name are required"}, 400)
                     return
 
@@ -4600,10 +4944,10 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 content_length = int(self.headers.get('Content-Length', 0))
                 body = self.rfile.read(content_length)
                 req = json.loads(body.decode('utf-8'))
-                folder = req.get('folder', '').strip().lstrip('/\\')
+                folder = _normalize_rel_folder(req.get('folder'))
                 filename = req.get('file', req.get('filename', '')).strip()
 
-                if not folder or not self._is_single_name(filename):
+                if not folder or '..' in folder.split('/') or not self._is_single_name(filename):
                     self.send_json({"status": "error", "message": "Folder and file are required"}, 400)
                     return
 
@@ -4630,8 +4974,8 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 content_length = int(self.headers.get('Content-Length', 0))
                 body = self.rfile.read(content_length)
                 req = json.loads(body.decode('utf-8'))
-                src_folder = req.get('source_folder', '').strip().lstrip('/\\')
-                dst_folder = req.get('target_folder', '').strip().lstrip('/\\')
+                src_folder = _normalize_rel_folder(req.get('source_folder'))
+                dst_folder = _normalize_rel_folder(req.get('target_folder'))
                 filename = req.get('file', '').strip()
 
                 if src_folder.startswith("library/"):
@@ -4639,7 +4983,7 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 if dst_folder.startswith("library/"):
                     dst_folder = dst_folder[8:]
 
-                if not src_folder or not dst_folder or not self._is_single_name(filename):
+                if not src_folder or not dst_folder or '..' in src_folder.split('/') or '..' in dst_folder.split('/') or not self._is_single_name(filename):
                     self.send_json({"status": "error", "message": "Missing parameters"}, 400)
                     return
 
@@ -4744,8 +5088,8 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 content_length = int(self.headers.get('Content-Length', 0))
                 body = self.rfile.read(content_length)
                 req = json.loads(body.decode('utf-8'))
-                src_folder = req.get('source_folder', '').strip().lstrip('/\\')
-                dst_folder = req.get('target_folder', '').strip().lstrip('/\\')
+                src_folder = _normalize_rel_folder(req.get('source_folder'))
+                dst_folder = _normalize_rel_folder(req.get('target_folder'))
                 filename = req.get('file', '').strip()
 
                 if src_folder.startswith("library/"):
@@ -4753,7 +5097,7 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 if dst_folder.startswith("library/"):
                     dst_folder = dst_folder[8:]
 
-                if not src_folder or not dst_folder or not self._is_single_name(filename):
+                if not src_folder or not dst_folder or '..' in src_folder.split('/') or '..' in dst_folder.split('/') or not self._is_single_name(filename):
                     self.send_json({"status": "error", "message": "Missing parameters"}, 400)
                     return
 
@@ -4843,8 +5187,8 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 content_length = int(self.headers.get('Content-Length', 0))
                 body = self.rfile.read(content_length)
                 req = json.loads(body.decode('utf-8'))
-                src_folder = req.get('source_folder', '').strip().lstrip('/\\')
-                dst_folder = req.get('target_folder', '').strip().lstrip('/\\')
+                src_folder = _normalize_rel_folder(req.get('source_folder'))
+                dst_folder = _normalize_rel_folder(req.get('target_folder'))
                 playlist_name = req.get('playlist_name', '').strip()
 
                 if src_folder.startswith("library/"):
@@ -4852,7 +5196,7 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 if dst_folder.startswith("library/"):
                     dst_folder = dst_folder[8:]
 
-                if not src_folder or not dst_folder or not self._is_single_name(playlist_name):
+                if not src_folder or not dst_folder or '..' in src_folder.split('/') or '..' in dst_folder.split('/') or not self._is_single_name(playlist_name):
                     self.send_json({"status": "error", "message": "Missing parameters"}, 400)
                     return
 
@@ -4972,13 +5316,13 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 content_length = int(self.headers.get('Content-Length', 0))
                 body = self.rfile.read(content_length)
                 req = json.loads(body.decode('utf-8'))
-                folder = req.get('folder', '').strip().lstrip('/\\')
+                folder = _normalize_rel_folder(req.get('folder'))
                 playlist_name = req.get('playlist_name', '').strip()
 
                 if folder.startswith("library/"):
                     folder = folder[8:]
 
-                if not folder or not self._is_single_name(playlist_name):
+                if not folder or '..' in folder.split('/') or not self._is_single_name(playlist_name):
                     self.send_json({"status": "error", "message": "Folder and playlist_name are required"}, 400)
                     return
 
@@ -5051,8 +5395,8 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 content_length = int(self.headers.get('Content-Length', 0))
                 body = self.rfile.read(content_length)
                 data = json.loads(body.decode('utf-8'))
-                folder_name = (data.get('name') or '').strip().lstrip('/\\')
-                if not folder_name or folder_name in ('.', '..'):
+                folder_name = _normalize_rel_folder(data.get('name'))
+                if not folder_name or folder_name in ('.', '..') or '..' in folder_name.split('/'):
                     self.send_json({"status": "error", "message": "Invalid folder name"}, 400)
                     return
                 if folder_name.startswith("Пресеты/") and os.path.exists(os.path.join(LIBRARY_DIR, "Основное", "Пресеты")):
@@ -5073,8 +5417,8 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 content_length = int(self.headers.get('Content-Length', 0))
                 body = self.rfile.read(content_length)
                 data = json.loads(body.decode('utf-8'))
-                folder_name = (data.get('folder') or '').strip().lstrip('/\\')
-                if not folder_name or folder_name in ('.', '..'):
+                folder_name = _normalize_rel_folder(data.get('folder'))
+                if not folder_name or folder_name in ('.', '..') or '..' in folder_name.split('/'):
                     self.send_json({"status": "error", "message": "Invalid folder name"}, 400)
                     return
                 target_p = os.path.abspath(os.path.join(LIBRARY_DIR, folder_name))
@@ -5115,12 +5459,15 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
             try:
                 query = urllib.parse.urlparse(self.path).query
                 params = urllib.parse.parse_qs(query)
-                folder = params.get('folder', [''])[0].strip().lstrip('/\\')
+                folder = _normalize_rel_folder(params.get('folder', [''])[0])
                 filename = params.get('filename', [''])[0].strip()
-                filename = os.path.basename(filename)
+                filename = os.path.basename(filename.replace('\\', '/'))
                 overwrite = params.get('overwrite', ['0'])[0] == '1'
+                target_type = params.get('target', ['library'])[0].strip().lower()
+                optimize_fx = params.get('optimize', ['1'])[0] == '1'
+                base_dir = FX_LIBRARY_DIR if target_type == 'fx' else LIBRARY_DIR
 
-                if not folder or not self._is_single_name(filename) or folder in ('.', '..'):
+                if not folder or not self._is_single_name(filename) or folder in ('.', '..') or '..' in folder.split('/'):
                     self.send_json({"status": "error", "message": "No folder or filename"}, 400)
                     return
 
@@ -5129,14 +5476,14 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                     self.send_json({"status": "error", "message": "Неподдерживаемый формат файла"}, 400)
                     return
 
-                target_dir = os.path.abspath(os.path.join(LIBRARY_DIR, folder))
+                target_dir = os.path.abspath(os.path.join(base_dir, folder))
                 target_file = os.path.abspath(os.path.join(target_dir, filename))
-                if not is_safe_library_path(target_dir, allow_base=False) or not is_safe_library_path(target_file, allow_base=False):
+                if not is_safe_library_path(target_dir, base_dir=base_dir, allow_base=False) or not is_safe_library_path(target_file, base_dir=base_dir, allow_base=False):
                     self.send_json({"status": "error", "message": "Access denied"}, 403)
                     return
 
                 existing_variant = find_existing_file_variant(target_file)
-                if existing_variant and not is_safe_library_path(existing_variant, allow_base=False):
+                if existing_variant and not is_safe_library_path(existing_variant, base_dir=base_dir, allow_base=False):
                     self.send_json({"status": "error", "message": "Access denied"}, 403)
                     return
                 if existing_variant and not overwrite:
@@ -5158,26 +5505,42 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
 
                 with config_lock:
                     cfg = load_config()
-                    raw_key = f"/library/{folder}/{filename}"
-                    norm_key = f"/library/{norm(folder)}/{norm(filename)}"
-                    cfg.get("durations", {}).pop(raw_key, None)
-                    cfg.get("durations", {}).pop(norm_key, None)
-                    cfg.get("durations_mtime", {}).pop(raw_key, None)
-                    cfg.get("durations_mtime", {}).pop(norm_key, None)
+                    if target_type == 'fx':
+                        raw_key = f"/fx_library/{folder}/{filename}"
+                        cfg.get("durations", {}).pop(raw_key, None)
+                    else:
+                        raw_key = f"/library/{folder}/{filename}"
+                        norm_key = f"/library/{norm(folder)}/{norm(filename)}"
+                        cfg.get("durations", {}).pop(raw_key, None)
+                        cfg.get("durations", {}).pop(norm_key, None)
+                        cfg.get("durations_mtime", {}).pop(raw_key, None)
+                        cfg.get("durations_mtime", {}).pop(norm_key, None)
                     save_config(cfg)
 
-                threading.Thread(target=run_duration_scanner, daemon=True).start()
-                self.send_json({"status": "ok"})
+                if target_type == 'fx' and optimize_fx and upload_ext in AUDIO_EXTENSIONS:
+                    threading.Thread(target=run_fx_batch_optimization, daemon=True).start()
+                elif target_type != 'fx':
+                    threading.Thread(target=run_duration_scanner, daemon=True).start()
+                self.send_json({"status": "ok", "optimizing": bool(target_type == 'fx' and optimize_fx and upload_ext in AUDIO_EXTENSIONS)})
                 return
             except Exception as e:
                 self.send_json({"status": "error", "message": str(e)}, 500)
                 return
+
+        if clean_path == "/api/fx/optimize":
+            pending = list_pending_fx_files()
+            if not FX_OPT_STATE.get("running") and pending:
+                threading.Thread(target=run_fx_batch_optimization, daemon=True).start()
+            self.send_json({"status": "started" if pending else "idle", "pending_count": len(pending), "running": FX_OPT_STATE.get("running", False)})
+            return
 
         if clean_path == "/api/open_folder":
             query = urllib.parse.urlparse(self.path).query
             target_type = urllib.parse.parse_qs(query).get('target', ['library'])[0]
             if target_type == "bin":
                 open_folder_in_os(TOOLS_DIR)
+            elif target_type == "fx":
+                open_folder_in_os(FX_LIBRARY_DIR)
             else:
                 open_folder_in_os(LIBRARY_DIR)
             self.send_json({"status": "ok"})
@@ -5359,6 +5722,149 @@ def cleanup_previous_instances():
     except Exception:
         pass
 
+_MACOS_HOTKEY_REFS = []
+_MACOS_HOTKEY_HANDLER_REF = None
+_MACOS_HOTKEY_CALLBACK = None
+
+
+def _macos_register_global_hotkeys():
+    """Register native macOS Carbon global hotkeys for XPPen/remote control when running standalone (Chrome)."""
+    global _MACOS_HOTKEY_HANDLER_REF, _MACOS_HOTKEY_CALLBACK
+    if sys.platform != "darwin" or _MACOS_HOTKEY_HANDLER_REF is not None:
+        return False
+    try:
+        import ctypes
+
+        carbon = ctypes.cdll.LoadLibrary("/System/Library/Frameworks/Carbon.framework/Carbon")
+
+        class EventTypeSpec(ctypes.Structure):
+            _fields_ = [("eventClass", ctypes.c_uint32), ("eventKind", ctypes.c_uint32)]
+
+        class EventHotKeyID(ctypes.Structure):
+            _fields_ = [("signature", ctypes.c_uint32), ("id", ctypes.c_uint32)]
+
+        HandlerProc = ctypes.CFUNCTYPE(
+            ctypes.c_int32, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p
+        )
+
+        carbon.GetApplicationEventTarget.restype = ctypes.c_void_p
+        carbon.GetApplicationEventTarget.argtypes = []
+
+        carbon.InstallEventHandler.restype = ctypes.c_int32
+        carbon.InstallEventHandler.argtypes = [
+            ctypes.c_void_p,
+            HandlerProc,
+            ctypes.c_uint32,
+            ctypes.POINTER(EventTypeSpec),
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
+
+        carbon.RegisterEventHotKey.restype = ctypes.c_int32
+        carbon.RegisterEventHotKey.argtypes = [
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            EventHotKeyID,
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
+
+        carbon.GetEventKind.restype = ctypes.c_uint32
+        carbon.GetEventKind.argtypes = [ctypes.c_void_p]
+
+        carbon.GetEventParameter.restype = ctypes.c_int32
+        carbon.GetEventParameter.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.POINTER(ctypes.c_uint32),
+            ctypes.c_size_t,
+            ctypes.POINTER(ctypes.c_size_t),
+            ctypes.c_void_p,
+        ]
+
+        kEventClassKeyboard = 0x6B657962  # 'keyb'
+        kEventHotKeyPressed = 5
+        kEventHotKeyReleased = 6
+        kEventParamDirectObject = 0x2D2D2D2D  # '----'
+        typeEventHotKeyID = 0x686B6964  # 'hkid'
+        mods = 0x1000 | 0x0200  # controlKey | shiftKey
+        signature = 0x44534244  # 'DSBD'
+
+        bindings = [
+            (1, 0x28, "dial_sound_up"),     # K
+            (2, 0x26, "dial_sound_down"),   # J
+            (3, 0x20, "master_mute"),       # U
+            (4, 0x01, "fade_all"),          # S
+            (5, 0x12, "deck_1"),            # 1
+            (6, 0x13, "deck_2"),            # 2
+            (7, 0x14, "deck_3"),            # 3
+            (8, 0x15, "deck_4"),            # 4
+            (9, 0x0C, "crossfade_1_2"),     # Q
+            (10, 0x0D, "crossfade_1_3"),    # W
+            (11, 0x0E, "crossfade_2_3"),    # E
+            (12, 0x0F, "crossfade_3_4"),    # R
+        ]
+        action_by_id = {hk_id: act for hk_id, _, act in bindings}
+
+        def _on_hotkey(_next_handler, event_ref, _user_data):
+            if not event_ref:
+                return -9874  # eventNotHandledErr
+            hk_id = EventHotKeyID()
+            err = carbon.GetEventParameter(
+                event_ref,
+                kEventParamDirectObject,
+                typeEventHotKeyID,
+                None,
+                ctypes.sizeof(EventHotKeyID),
+                None,
+                ctypes.byref(hk_id),
+            )
+            if err != 0:
+                return err
+            base_action = action_by_id.get(hk_id.id)
+            if not base_action:
+                return 0
+            is_release = carbon.GetEventKind(event_ref) == kEventHotKeyReleased
+            is_deck = base_action.startswith("deck_")
+            if is_release and not is_deck:
+                return 0
+            action = f"{base_action}_{'up' if is_release else 'down'}" if is_deck else base_action
+            broadcast_remote_action({"action": action})
+            return 0
+
+        _MACOS_HOTKEY_CALLBACK = HandlerProc(_on_hotkey)
+        specs = (EventTypeSpec * 2)(
+            EventTypeSpec(kEventClassKeyboard, kEventHotKeyPressed),
+            EventTypeSpec(kEventClassKeyboard, kEventHotKeyReleased),
+        )
+        handler_ref = ctypes.c_void_p()
+        target = carbon.GetApplicationEventTarget()
+        st = carbon.InstallEventHandler(
+            target, _MACOS_HOTKEY_CALLBACK, 2, specs, None, ctypes.byref(handler_ref)
+        )
+        if st != 0:
+            return False
+        _MACOS_HOTKEY_HANDLER_REF = handler_ref
+
+        for hk_id, key_code, _ in bindings:
+            ref = ctypes.c_void_p()
+            reg_err = carbon.RegisterEventHotKey(
+                key_code,
+                mods,
+                EventHotKeyID(signature, hk_id),
+                target,
+                0,
+                ctypes.byref(ref),
+            )
+            if reg_err == 0 and ref.value:
+                _MACOS_HOTKEY_REFS.append(ref)
+        return bool(_MACOS_HOTKEY_REFS)
+    except Exception:
+        return False
+
+
 def _macos_run_event_loop():
     """Run macOS NSApplication event loop on the main thread so the Dock icon stops bouncing and responds to Quit."""
     if sys.platform != "darwin":
@@ -5379,6 +5885,7 @@ def _macos_run_event_loop():
         objc.objc_msgSend.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
         ns_app_cls = objc.objc_getClass(b"NSApplication")
         app = objc.objc_msgSend(ns_app_cls, objc.sel_registerName(b"sharedApplication"))
+        _macos_register_global_hotkeys()
         objc.objc_msgSend(app, objc.sel_registerName(b"run"))
         return True
     except Exception:
