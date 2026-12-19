@@ -36,7 +36,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "2.0.1"
+APP_VERSION = "2.0.2"
 __version__ = APP_VERSION
 PORT = 8000
 

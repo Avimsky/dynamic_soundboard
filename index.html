@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Dynamic Soundboard v2.0.1</title>
+    <title>Dynamic Soundboard v2.0.2</title>
     <style>
         :root {
             /* Matte Grey Industrial Analog Hardware Tokens */
@@ -4756,8 +4756,8 @@
             background: linear-gradient(180deg, #24262d 0%, #1c1e24 100%);
             border: 1px solid var(--hw-border);
             border-radius: 4px;
-            padding: 6px 10px;
-            min-height: 44px;
+            padding: 4px 10px;
+            min-height: 36px;
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -4778,7 +4778,7 @@
             flex: 1;
             min-width: 0;
             cursor: pointer;
-            padding: 3px 6px;
+            padding: 2px 6px;
             border-radius: 4px;
             text-align: left;
             transition: background 0.12s ease;
@@ -4822,8 +4822,9 @@
             background: linear-gradient(180deg, #323640 0%, #262930 100%);
             border: 1px solid var(--hw-border);
             color: var(--hw-text-main);
-            width: 32px;
+            width: 26px;
             height: 26px;
+            padding: 0;
             border-radius: 4px;
             font-size: 11px;
             font-weight: 700;
@@ -4860,7 +4861,9 @@
             display: flex;
             align-items: center;
             gap: 6px;
-            padding: 3px 6px;
+            height: 26px;
+            padding: 0 8px;
+            box-sizing: border-box;
             border-radius: 4px;
             background: var(--bg-recessed);
             border: 1px solid var(--hw-border);
@@ -5662,7 +5665,6 @@
                         <span class="fx-badge b1"><span class="fx-led"></span>FX-1</span>
                         <div class="fx-info">
                             <div class="fx-title empty" id="fxTitle1">Свободно</div>
-                            <div class="fx-sub" id="fxSub1">Атмосфера / фон</div>
                         </div>
                         <span class="fx-caret">▾</span>
                     </div>
@@ -5682,7 +5684,6 @@
                         <span class="fx-badge b2"><span class="fx-led"></span>FX-2</span>
                         <div class="fx-info">
                             <div class="fx-title empty" id="fxTitle2">Свободно</div>
-                            <div class="fx-sub" id="fxSub2">Атмосфера / фон</div>
                         </div>
                         <span class="fx-caret">▾</span>
                     </div>
@@ -5823,7 +5824,7 @@
             <div class="master-card">
                 <div class="master-card-header">
                     <span>Инструменты</span>
-                    <button type="button" onclick="openWhatsNewModal()" title="Открыть список изменений v2.0.1" style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px; padding: 1px 6px; cursor: pointer;">v2.0.1</button>
+                    <button type="button" onclick="openWhatsNewModal()" title="Открыть список изменений v2.0.2" style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px; padding: 1px 6px; cursor: pointer;">v2.0.2</button>
                 </div>
                 <div class="master-field-group">
                     <span class="master-field-label">Действия</span>
@@ -6007,7 +6008,7 @@
     <div class="modal-overlay" id="guideModal" onclick="if(event.target === this) closeGuideModal()">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v2.0.1</span></h2>
+                <h2>Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v2.0.2</span></h2>
                 <button class="modal-close-btn" onclick="closeGuideModal()">✕</button>
             </div>
             <div class="modal-body">
@@ -6118,10 +6119,15 @@
     <div class="modal-overlay" id="whatsNewModal" onclick="if(event.target === this) closeWhatsNewModal()">
         <div class="modal-content" style="max-width: 680px;">
             <div class="modal-header">
-                <h2>Что нового <span style="font-size: 13px; color: var(--deck-3); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 7px; background: rgba(0,230,118,0.12); border: 1px solid rgba(0,230,118,0.35); border-radius: 4px;">v2.0.1</span></h2>
+                <h2>Что нового <span style="font-size: 13px; color: var(--deck-3); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 7px; background: rgba(0,230,118,0.12); border: 1px solid rgba(0,230,118,0.35); border-radius: 4px;">v2.0.2</span></h2>
                 <button class="modal-close-btn" onclick="closeWhatsNewModal()">✕</button>
             </div>
             <div class="modal-body">
+                <h3>v2.0.2</h3>
+                <ul>
+                    <li><b>Компактная полоса FX-1 / FX-2:</b> убрана подпись «Атмосфера / фон», уменьшена высота блока (<code>min-height: 36px</code>), кнопка Play и блок громкости выровнены по размеру с основными деками (<code>26x26px</code>).</li>
+                </ul>
+
                 <h3>v2.0.1</h3>
                 <ul>
                     <li><b>Дизайн панели и выпадающего окна Sound FX:</b> единые аппаратные скругления (<code>4px</code> / <code>6px</code> / <code>2px</code>), градиентные кнопки с фаской и нажатием <code>:active</code>, акцентные вкладки жанров и строки выбранных треков по цвету слота (FX-1 янтарный, FX-2 голубой).</li>
