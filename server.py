@@ -36,7 +36,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.0.1"
 __version__ = APP_VERSION
 PORT = 8000
 
@@ -1172,6 +1172,12 @@ def humanize_ytdl_error(raw_err):
         return "База куки заблокирована открытым браузером на Windows. Закройте браузер или загрузите файл cookies.txt (расширение «Get cookies.txt LOCALLY» через «❓ Как получить куки?»)."
     if ("yandex" in low or "yandexmusic" in low) and any(w in low for w in ("unauthorized", "403", "subscription", "preview", "not available", "login")):
         return "Яндекс.Музыка требует авторизацию с подпиской Яндекс Плюс. Закройте браузер (если база куки заблокирована) или загрузите cookies.txt через расширение «Get cookies.txt LOCALLY»."
+    if "could not find" in low and "cookies database" in low:
+        if os.path.isfile(USER_COOKIE_FILE) and os.path.getsize(USER_COOKIE_FILE) > 0:
+            return "Нет доступа к базе куки выбранного браузера (ограничение macOS или профиль не найден). Переключитесь на «Свой файл авторизации» (cookies.txt уже загружен) и нажмите «Повторить загрузку»."
+        return "Нет доступа к базе куки выбранного браузера (ограничение macOS или профиль не найден). Выберите «Свой файл авторизации» и загрузите cookies.txt."
+    if "failed to resolve" in low or "nodename nor servname" in low:
+        return "Нет доступа к YouTube (ошибка DNS). Проверьте интернет-соединение или VPN."
     if "private video" in low:
         return "Видео приватное. Доступ ограничен автором."
     if "video unavailable" in low or "this video is unavailable" in low:
@@ -2576,17 +2582,16 @@ def execute_download_task(task_id, url, target_folder, browser, mode="single", p
         ]
 
     # Проверка и настройка куки:
-    # Для Яндекс.Музыки куки обязательны (без них скачивается только 30s превью или ошибка 403)
-    if is_yandex_url and (not browser or browser == "none"):
-        if os.path.exists(USER_COOKIE_FILE):
-            browser = "file"
-        else:
-            with tasks_lock:
-                _safe_task_update(task_id, {
-                    "status": "error",
-                    "message": "Для Яндекс.Музыки требуются куки с подпиской Яндекс Плюс! Выберите браузер или загрузите cookies.txt."
-                })
-            return
+    # Если куки не выбраны явно, но загружен user_cookies.txt — используем его автоматически (в т.ч. для YouTube и Яндекс.Музыки)
+    if (not browser or browser == "none") and os.path.isfile(USER_COOKIE_FILE) and os.path.getsize(USER_COOKIE_FILE) > 0:
+        browser = "file"
+    elif is_yandex_url and (not browser or browser == "none"):
+        with tasks_lock:
+            _safe_task_update(task_id, {
+                "status": "error",
+                "message": "Для Яндекс.Музыки требуются куки с подпиской Яндекс Плюс! Выберите браузер или загрузите cookies.txt."
+            })
+        return
 
     # Разделение независимых режимов куки:
     if browser == "file":
@@ -4810,6 +4815,10 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                     "url": url,
                     "title": playlist_name or "",
                     "folder": folder,
+                    "target": target_type,
+                    "fx_category": fx_cat if target_type == "fx" else "",
+                    "fx_sub": fx_sub if target_type == "fx" else "",
+                    "optimize_fx": bool(optimize_fx),
                     "playlist_name": playlist_name,
                     "browser": browser,
                     "mode": mode,
