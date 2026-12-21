@@ -15144,13 +15144,32 @@
         let selectedAudioOutputId = '';
         let availableAudioOutputs = [];
         let audioOutputMenuOpen = false;
+        let audioOutputBridgeDest = null;
+        let audioOutputBridgeEl = null;
+        let audioOutputBridgeConnected = false;
+
+        function supportsAudioCtxSinkId() {
+            return Boolean(
+                window.AudioContext &&
+                typeof AudioContext.prototype.setSinkId === 'function'
+            );
+        }
+
+        function supportsMediaElementSinkId() {
+            return Boolean(
+                window.HTMLMediaElement &&
+                typeof HTMLMediaElement.prototype.setSinkId === 'function' &&
+                window.AudioContext &&
+                typeof AudioContext.prototype.createMediaStreamDestination === 'function'
+            );
+        }
 
         function isAudioOutputSelectionSupported() {
             return Boolean(
-                window.AudioContext &&
-                typeof AudioContext.prototype.setSinkId === 'function' &&
+                (supportsAudioCtxSinkId() || supportsMediaElementSinkId()) &&
                 navigator.mediaDevices &&
-                typeof navigator.mediaDevices.enumerateDevices === 'function'
+                (typeof navigator.mediaDevices.enumerateDevices === 'function' ||
+                 typeof navigator.mediaDevices.selectAudioOutput === 'function')
             );
         }
 
@@ -15188,6 +15207,18 @@
             btn.title = `Аудиовыход: ${display}`;
         }
 
+        function routeMasterToDirectDestination() {
+            if (!audioCtx || !masterGain) return;
+            if (audioOutputBridgeConnected && audioOutputBridgeDest) {
+                try { masterGain.disconnect(audioOutputBridgeDest); } catch (e) {}
+                try { masterGain.connect(audioCtx.destination); } catch (e) {}
+                audioOutputBridgeConnected = false;
+            }
+            if (audioOutputBridgeEl) {
+                try { audioOutputBridgeEl.pause(); } catch (e) {}
+            }
+        }
+
         async function applyAudioOutput(deviceId, showFeedback = false) {
             const nextId = deviceId || '';
             selectedAudioOutputId = nextId;
@@ -15195,7 +15226,7 @@
                 localStorage.setItem(AUDIO_OUTPUT_STORAGE_KEY, nextId);
             } catch (e) {}
 
-            if (audioCtx && typeof audioCtx.setSinkId === 'function') {
+            if (audioCtx && supportsAudioCtxSinkId()) {
                 try {
                     await audioCtx.setSinkId(nextId);
                 } catch (err) {
@@ -15213,6 +15244,42 @@
                         showToast('Устройство недоступно, выбран системный выход', 2600);
                     }
                     return;
+                }
+            } else if (audioCtx && masterGain && supportsMediaElementSinkId()) {
+                if (!nextId) {
+                    routeMasterToDirectDestination();
+                } else {
+                    try {
+                        if (!audioOutputBridgeDest) {
+                            audioOutputBridgeDest = audioCtx.createMediaStreamDestination();
+                        }
+                        if (!audioOutputBridgeEl) {
+                            audioOutputBridgeEl = document.createElement('audio');
+                            audioOutputBridgeEl.autoplay = true;
+                            audioOutputBridgeEl.playsInline = true;
+                            audioOutputBridgeEl.srcObject = audioOutputBridgeDest.stream;
+                        }
+                        await audioOutputBridgeEl.setSinkId(nextId);
+                        if (!audioOutputBridgeConnected) {
+                            try { masterGain.disconnect(audioCtx.destination); } catch (e) {}
+                            masterGain.connect(audioOutputBridgeDest);
+                            audioOutputBridgeConnected = true;
+                        }
+                        await audioOutputBridgeEl.play();
+                    } catch (err) {
+                        console.warn('HTMLMediaElement setSinkId bridge failed:', err);
+                        routeMasterToDirectDestination();
+                        selectedAudioOutputId = '';
+                        try {
+                            localStorage.setItem(AUDIO_OUTPUT_STORAGE_KEY, '');
+                        } catch (e) {}
+                        updateAudioOutputButtonUi();
+                        renderAudioOutputMenu();
+                        if (showFeedback) {
+                            showToast('Устройство недоступно, выбран системный выход', 2600);
+                        }
+                        return;
+                    }
                 }
             }
 
@@ -15250,12 +15317,25 @@
 
             try {
                 const devices = await navigator.mediaDevices.enumerateDevices();
-                availableAudioOutputs = devices.filter(d => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default');
+                const enumerated = devices.filter(d => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default');
+                if (supportsAudioCtxSinkId() || enumerated.length > 0) {
+                    const merged = [...enumerated];
+                    if (!supportsAudioCtxSinkId()) {
+                        availableAudioOutputs.forEach(prev => {
+                            if (prev && prev.deviceId && !merged.some(d => d.deviceId === prev.deviceId)) {
+                                merged.push(prev);
+                            }
+                        });
+                    }
+                    availableAudioOutputs = merged;
+                }
             } catch (e) {
-                availableAudioOutputs = [];
+                if (supportsAudioCtxSinkId()) {
+                    availableAudioOutputs = [];
+                }
             }
 
-            if (selectedAudioOutputId && !availableAudioOutputs.some(d => d.deviceId === selectedAudioOutputId)) {
+            if (selectedAudioOutputId && availableAudioOutputs.length > 0 && !availableAudioOutputs.some(d => d.deviceId === selectedAudioOutputId)) {
                 await applyAudioOutput('', false);
             }
 
