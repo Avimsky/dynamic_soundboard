@@ -6910,8 +6910,12 @@
                 gainParam.setValueAtTime(gainParam.value, now);
             } else {
                 const cur = gainParam.value;
-                gainParam.cancelScheduledValues(0);
-                gainParam.setValueAtTime(cur, now);
+                gainParam.cancelScheduledValues(now);
+                try {
+                    gainParam.setValueAtTime(cur, now);
+                } catch (e) {
+                    try { gainParam.linearRampToValueAtTime(cur, now + 0.001); } catch (_) {}
+                }
             }
         }
 
@@ -6920,24 +6924,42 @@
             cancelGainAutomation(gainParam, now);
             const start = startOverride !== null ? startOverride : gainParam.value;
             if (duration <= 0.01) {
-                gainParam.setValueAtTime(target, now);
+                try { gainParam.setValueAtTime(target, now); } catch (e) {}
                 return;
             }
-            const steps = 64;
-            const curve = new Float32Array(steps);
-            for (let i = 0; i < steps; i++) {
-                const t = i / (steps - 1);
-                if (target < start) {
-                    const remain = Math.pow(1 - t, 1.8);
-                    curve[i] = target + (start - target) * remain;
-                } else {
-                    const progress = 0.5 * (1 - Math.cos(t * Math.PI));
-                    curve[i] = start + (target - start) * progress;
+            if (typeof gainParam.cancelAndHoldAtTime === 'function') {
+                const steps = 64;
+                const curve = new Float32Array(steps);
+                for (let i = 0; i < steps; i++) {
+                    const t = i / (steps - 1);
+                    if (target < start) {
+                        const remain = Math.pow(1 - t, 1.8);
+                        curve[i] = target + (start - target) * remain;
+                    } else {
+                        const progress = 0.5 * (1 - Math.cos(t * Math.PI));
+                        curve[i] = start + (target - start) * progress;
+                    }
+                }
+                curve[0] = start;
+                curve[steps - 1] = target;
+                gainParam.setValueCurveAtTime(curve, now, duration);
+            } else {
+                // Firefox/Gecko throws NotSupportedError when adding events during setValueCurveAtTime.
+                // Piecewise linear ramps match the curve and stay safely cancellable.
+                const segments = 12;
+                for (let i = 1; i <= segments; i++) {
+                    const t = i / segments;
+                    let v;
+                    if (target < start) {
+                        const remain = Math.pow(1 - t, 1.8);
+                        v = target + (start - target) * remain;
+                    } else {
+                        const progress = 0.5 * (1 - Math.cos(t * Math.PI));
+                        v = start + (target - start) * progress;
+                    }
+                    gainParam.linearRampToValueAtTime(i === segments ? target : v, now + duration * t);
                 }
             }
-            curve[0] = start;
-            curve[steps - 1] = target;
-            gainParam.setValueCurveAtTime(curve, now, duration);
         }
 
         let masterVolume = (() => {
