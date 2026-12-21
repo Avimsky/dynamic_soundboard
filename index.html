@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Dynamic Soundboard v2.0.2</title>
+    <title>Dynamic Soundboard v2.0.3</title>
     <style>
         :root {
             /* Matte Grey Industrial Analog Hardware Tokens */
@@ -28,7 +28,7 @@
             --hw-orange: #d45d2a;
             --hw-cyan: #2da8c8;
             --hw-green: #2fa36b;
-            --hw-red: #c94a4a;
+            --hw-red: #D26767;
             --hw-amber: #d49b27;
             --hw-border: rgba(255, 255, 255, 0.08);
             --hw-border-bright: rgba(255, 255, 255, 0.13);
@@ -74,7 +74,7 @@
             color: var(--hw-text-main); 
             font-family: var(--font-ui); 
             text-align: center; 
-            padding: 0 0 40px 0; 
+            padding: 0 0 72px 0; 
             user-select: none;
             margin: 0;
             width: 100%;
@@ -443,6 +443,128 @@
             min-width: 32px;
             text-align: right;
         }
+        .audio-output-wrap {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+        .audio-output-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            height: 28px;
+            padding: 0 8px;
+            border-radius: 6px;
+            background: var(--bg-recessed);
+            border: 1px solid var(--hw-border);
+            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+            color: var(--hw-text-main);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            cursor: pointer;
+            max-width: 140px;
+            white-space: nowrap;
+        }
+        .audio-output-btn:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: var(--hw-border-control);
+        }
+        .audio-output-btn.is-custom {
+            border-color: var(--hw-amber);
+            color: #f3d08a;
+        }
+        .audio-output-label {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .audio-output-menu {
+            position: absolute;
+            top: calc(100% + 6px);
+            right: 0;
+            min-width: 260px;
+            max-width: 320px;
+            background: #141418;
+            border: 1px solid var(--hw-border-control);
+            border-radius: 8px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
+            padding: 6px;
+            z-index: 1200;
+        }
+        .audio-output-menu-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 4px 8px 6px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            color: var(--hw-text-dim);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+            margin-bottom: 4px;
+        }
+        .audio-output-item {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 8px;
+            border: none;
+            border-radius: 5px;
+            background: transparent;
+            color: var(--hw-text-main);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            text-align: left;
+            cursor: pointer;
+        }
+        .audio-output-item:hover {
+            background: rgba(255, 255, 255, 0.08);
+        }
+        .audio-output-item.active {
+            background: rgba(255, 255, 255, 0.11);
+            color: #f3d08a;
+        }
+        .audio-output-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: transparent;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            flex-shrink: 0;
+        }
+        .audio-output-item.active .audio-output-dot {
+            background: var(--hw-amber);
+            border-color: var(--hw-amber);
+        }
+        .audio-output-name {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .audio-output-note {
+            padding: 6px 8px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            line-height: 1.4;
+            color: var(--hw-text-dim);
+        }
+        .audio-output-unlock-btn {
+            width: 100%;
+            margin-top: 4px;
+            padding: 6px 8px;
+            border-radius: 5px;
+            border: 1px solid var(--hw-border);
+            background: var(--hw-key);
+            color: var(--hw-text-main);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            cursor: pointer;
+        }
+        .audio-output-unlock-btn:hover {
+            border-color: var(--hw-border-control);
+        }
 
         @keyframes fade-btn-ramp {
             0% {
@@ -462,13 +584,13 @@
             }
         }
         .stop-all-btn {
-            background: var(--hw-key);
-            border: 1px solid var(--hw-border);
-            color: #df8282;
+            background: rgba(210, 103, 103, 0.12);
+            border: 1px solid rgba(210, 103, 103, 0.45);
+            color: var(--hw-red);
         }
         .stop-all-btn:hover {
             background: #7c2d2d;
-            border-color: rgba(255, 255, 255, 0.16);
+            border-color: var(--hw-red);
             color: #ffffff;
         }
 
@@ -518,10 +640,12 @@
             transform: translateY(1.5px);
             box-shadow: inset 0 2px 4px rgba(0,0,0,0.5);
         }
-        .crossfade-btn.ab, .crossfade-btn.p12 { border-left: 3px solid var(--deck-1); border-right: 3px solid var(--deck-2); }
-        .crossfade-btn.ac, .crossfade-btn.p13 { border-left: 3px solid var(--deck-1); border-right: 3px solid var(--deck-3); }
-        .crossfade-btn.bc, .crossfade-btn.p23 { border-left: 3px solid var(--deck-2); border-right: 3px solid var(--deck-3); }
-        .crossfade-btn.cd, .crossfade-btn.p34 { border-left: 3px solid var(--deck-3); border-right: 3px solid var(--deck-4); }
+        .crossfade-btn.ab, .crossfade-btn.p12,
+        .crossfade-btn.ac, .crossfade-btn.p13,
+        .crossfade-btn.bc, .crossfade-btn.p23,
+        .crossfade-btn.cd, .crossfade-btn.p34 {
+            border-color: var(--hw-border);
+        }
 
         .crossfade-duration-pill {
             display: inline-flex;
@@ -3423,7 +3547,7 @@
         }
         .app-toast {
             position: fixed;
-            bottom: 24px;
+            bottom: 66px;
             right: 24px;
             background: var(--hw-chassis);
             border: 1px solid var(--hw-border);
@@ -3482,25 +3606,27 @@
             transition: margin-right 0.25s cubic-bezier(0.16, 1, 0.3, 1);
         }
 
-        /* Floating Hardware Tab / Arrow Handle */
+        /* Floating Hardware Bottom Pill Handle */
         .queue-drawer-handle {
             position: absolute;
-            top: 50%;
-            right: 100%;
-            transform: translateY(-50%);
-            width: 36px;
-            padding: 12px 5px;
+            top: auto;
+            bottom: 16px;
+            right: calc(100% + 16px);
+            transform: none;
+            width: auto;
+            height: 36px;
+            padding: 0 12px;
             background: var(--hw-panel);
-            border: 1px solid var(--hw-border);
-            border-right: none;
-            border-radius: 9px 0 0 9px;
+            border: 1px solid var(--hw-border-bright);
+            border-radius: 6px;
             cursor: pointer;
-            display: flex;
-            flex-direction: column;
+            display: inline-flex;
+            flex-direction: row;
             align-items: center;
-            gap: 7px;
-            box-shadow: -4px 4px 14px rgba(0, 0, 0, 0.35), inset 0 1px 0 var(--hw-bevel-top);
-            transition: background 0.18s, border-color 0.18s;
+            gap: 8px;
+            white-space: nowrap;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--hw-bevel-top);
+            transition: background 0.18s, border-color 0.18s, transform 0.15s ease;
             color: var(--hw-text-dim);
             user-select: none;
             pointer-events: auto;
@@ -3511,45 +3637,45 @@
             background: var(--hw-key);
             border-color: var(--hw-border-control);
             color: #fff;
+            transform: translateY(-1px);
         }
         .queue-handle-arrow {
-            font-size: 13px;
+            font-size: 11px;
             line-height: 1;
-            color: var(--hw-text-main);
+            color: var(--hw-text-dim);
             transition: transform 0.2s ease;
         }
         .queue-drawer.open .queue-handle-arrow {
             transform: rotate(180deg);
         }
         .queue-handle-led {
-            width: 5px;
-            height: 5px;
+            width: 6px;
+            height: 6px;
             border-radius: 50%;
             background: #636874;
             transition: background-color 0.2s, box-shadow 0.2s;
+            flex-shrink: 0;
         }
         .queue-drawer.has-items .queue-handle-led {
             background: var(--hw-amber);
             box-shadow: 0 0 5px rgba(212, 155, 39, 0.6);
         }
         .queue-handle-text {
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 8px;
-            font-weight: 800;
-            letter-spacing: 0.18em;
-            writing-mode: vertical-rl;
-            text-orientation: upright;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
             color: var(--hw-text-main);
             text-transform: uppercase;
         }
         .queue-handle-badge {
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 8.5px;
-            font-weight: 800;
+            font-family: var(--font-mono);
+            font-size: 10px;
+            font-weight: 700;
             background: var(--bg-recessed);
             border: 1px solid var(--hw-border);
             border-radius: 4px;
-            padding: 2px 3px;
+            padding: 2px 5px;
             color: var(--hw-text-dim);
             line-height: 1;
         }
@@ -5270,8 +5396,19 @@
                     <input type="range" class="master-vol-slider" id="masterVolSlider" min="0" max="1" step="0.01" value="1" oninput="changeMasterVolume(this.value)">
                     <span class="master-vol-val" id="masterVolVal">100%</span>
                 </div>
+                <div class="audio-output-wrap" id="audioOutputWrap">
+                    <button type="button" class="audio-output-btn" id="audioOutputBtn" onclick="toggleAudioOutputMenu(event)" title="Выбор аудиоустройства вывода" aria-haspopup="listbox" aria-expanded="false">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                        </svg>
+                        <span class="audio-output-label" id="audioOutputLabel">ВЫХОД</span>
+                    </button>
+                    <div class="audio-output-menu" id="audioOutputMenu" role="listbox" style="display: none;"></div>
+                </div>
                 <button class="panic-btn fade-all-btn" onclick="fadeOutAllDecks(2.0)" title="Плавный фейд звука со всех дек за 2 секунды [Пробел]">Плавный фейд</button>
-                <button class="panic-btn stop-all-btn" onclick="stopAllDecks()" title="Экстренная остановка воспроизведения на всех деках">■ Стоп всё</button>
+                <button class="panic-btn stop-all-btn" onclick="stopAllDecks()" title="Экстренная остановка воспроизведения на всех деках">■ СТОП</button>
             </div>
         </div>
 
@@ -5824,7 +5961,7 @@
             <div class="master-card">
                 <div class="master-card-header">
                     <span>Инструменты</span>
-                    <button type="button" onclick="openWhatsNewModal()" title="Открыть список изменений v2.0.2" style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px; padding: 1px 6px; cursor: pointer;">v2.0.2</button>
+                    <button type="button" onclick="openWhatsNewModal()" title="Открыть список изменений v2.0.3" style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px; padding: 1px 6px; cursor: pointer;">v2.0.3</button>
                 </div>
                 <div class="master-field-group">
                     <span class="master-field-label">Действия</span>
@@ -6008,7 +6145,7 @@
     <div class="modal-overlay" id="guideModal" onclick="if(event.target === this) closeGuideModal()">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v2.0.2</span></h2>
+                <h2>Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v2.0.3</span></h2>
                 <button class="modal-close-btn" onclick="closeGuideModal()">✕</button>
             </div>
             <div class="modal-body">
@@ -6119,10 +6256,17 @@
     <div class="modal-overlay" id="whatsNewModal" onclick="if(event.target === this) closeWhatsNewModal()">
         <div class="modal-content" style="max-width: 680px;">
             <div class="modal-header">
-                <h2>Что нового <span style="font-size: 13px; color: var(--deck-3); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 7px; background: rgba(0,230,118,0.12); border: 1px solid rgba(0,230,118,0.35); border-radius: 4px;">v2.0.2</span></h2>
+                <h2>Что нового <span style="font-size: 13px; color: var(--deck-3); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 7px; background: rgba(0,230,118,0.12); border: 1px solid rgba(0,230,118,0.35); border-radius: 4px;">v2.0.3</span></h2>
                 <button class="modal-close-btn" onclick="closeWhatsNewModal()">✕</button>
             </div>
             <div class="modal-body">
+                <h3>v2.0.3</h3>
+                <ul>
+                    <li><b>Контраст и панель управления:</b> обновлен акцент <code>--hw-red</code> до <code>#D26767</code>, кнопка экстренной остановки переименована в <code>СТОП</code>, кнопки кроссфейда переведены в монохромный стиль.</li>
+                    <li><b>Плавающая кнопка очереди:</b> ручка <code>ОЧЕРЕДЬ</code> переделана в компактную нижнюю плавающую плашку справа, которая не перекрывает блок «Инструменты».</li>
+                    <li><b>Выбор аудиовыхода:</b> добавлена кнопка <code>ВЫХОД</code> в верхней панели с выбором устройства вывода через Web Audio <code>setSinkId()</code> (Chrome/Edge/Brave/Yandex) и системным выбором <code>selectAudioOutput()</code> (Firefox), сохранением в <code>localStorage</code> и автообновлением при подключении/отключении устройств.</li>
+                </ul>
+
                 <h3>v2.0.2</h3>
                 <ul>
                     <li><b>Компактная полоса FX-1 / FX-2:</b> убрана подпись «Атмосфера / фон», уменьшена высота блока (<code>min-height: 36px</code>), кнопка Play и блок громкости выровнены по размеру с основными деками (<code>26x26px</code>).</li>
@@ -6353,11 +6497,20 @@
                     <span class="queue-header-sub">[ОЧЕРЕДЬ]</span>
                 </div>
                 <div class="queue-header-actions">
-                    <button class="queue-header-btn" id="queuePinBtn" type="button" title="Закрепить панель открытой (не закрывать при уводе мыши)" onclick="toggleQueuePin()">
-                        <span>PIN</span>
+                    <button class="queue-header-btn" id="queuePinBtn" type="button" title="Закрепить панель открытой (не закрывать при уводе мыши)" aria-label="Закрепить очередь" onclick="toggleQueuePin()">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 17v5"/>
+                            <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+                        </svg>
                     </button>
-                    <button class="queue-header-btn" id="queueClearAllBtn" type="button" title="Очистить все слоты очереди" onclick="clearAllQueueSlots()">
-                        <span>CLR</span>
+                    <button class="queue-header-btn" id="queueClearAllBtn" type="button" title="Очистить все слоты очереди" aria-label="Очистить очередь" onclick="clearAllQueueSlots()">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 6h18"/>
+                            <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/>
+                            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                            <path d="M10 11v6"/>
+                            <path d="M14 11v6"/>
+                        </svg>
                     </button>
                     <button class="queue-header-btn close-btn" type="button" title="Свернуть очередь" onclick="closeQueueDrawer(true)">
                         <span>▶</span>
@@ -6878,6 +7031,7 @@
                 sceneTrackGain.connect(sceneDeckGain);
 
                 initSceneAudioElement();
+                applySavedAudioOutput();
             }
         }
 
@@ -10915,12 +11069,14 @@
         }
 
         function loadQueueState() {
+            let hasLocalQueue = false;
             try {
                 const saved = localStorage.getItem(QUEUE_STORAGE_KEY);
                 if (saved) {
                     const parsed = JSON.parse(saved);
                     if (Array.isArray(parsed)) {
                         queueSlots = Array(QUEUE_SIZE).fill(null).map((_, i) => parsed[i] || null);
+                        hasLocalQueue = queueSlots.some(Boolean);
                     }
                 }
             } catch (e) {
@@ -10939,6 +11095,45 @@
                 document.body.classList.toggle('queue-pinned', queuePinned);
                 updateQueuePinVisuals();
             } catch (e) {}
+
+            // Hydrate from server config.json so queue persists across restarts, ports, and webviews
+            fetch('/api/config')
+                .then(r => r.ok ? r.json() : null)
+                .then(cfg => {
+                    if (!cfg || typeof cfg !== 'object') return;
+                    if (Array.isArray(cfg.track_queue)) {
+                        queueSlots = Array(QUEUE_SIZE).fill(null).map((_, i) => cfg.track_queue[i] || null);
+                        try {
+                            localStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(queueSlots));
+                        } catch (e) {}
+                    } else if (hasLocalQueue) {
+                        fetch('/api/config', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ track_queue: queueSlots })
+                        }).catch(() => {});
+                    }
+                    if (typeof cfg.queue_pinned === 'boolean') {
+                        queuePinned = cfg.queue_pinned;
+                        try {
+                            localStorage.setItem(QUEUE_PINNED_KEY, queuePinned ? 'true' : 'false');
+                        } catch (e) {}
+                        const drawer = document.getElementById('queueDrawer');
+                        if (drawer) {
+                            drawer.classList.toggle('pinned', queuePinned);
+                            if (queuePinned) {
+                                drawer.classList.add('open');
+                                const arrow = document.getElementById('queueHandleArrow');
+                                if (arrow) arrow.innerText = '▶';
+                            }
+                        }
+                        document.body.classList.toggle('queue-pinned', queuePinned);
+                        updateQueuePinVisuals();
+                    }
+                    updateQueueHeaderBadges();
+                    renderQueue();
+                })
+                .catch(() => {});
         }
 
         function saveQueueState() {
@@ -10947,6 +11142,11 @@
             } catch (e) {
                 console.error('Error saving queue state:', e);
             }
+            fetch('/api/config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ track_queue: queueSlots })
+            }).catch(() => {});
             updateQueueHeaderBadges();
         }
 
@@ -10990,6 +11190,11 @@
         function toggleQueuePin() {
             queuePinned = !queuePinned;
             localStorage.setItem(QUEUE_PINNED_KEY, queuePinned ? 'true' : 'false');
+            fetch('/api/config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ queue_pinned: queuePinned })
+            }).catch(() => {});
             const drawer = document.getElementById('queueDrawer');
             if (drawer) {
                 drawer.classList.toggle('pinned', queuePinned);
@@ -14933,6 +15138,248 @@
             try {
                 applyCompactDecksState(localStorage.getItem(COMPACT_DECKS_STORAGE_KEY) === 'true');
             } catch (e) {}
+        })();
+
+        const AUDIO_OUTPUT_STORAGE_KEY = 'ds_audio_output_id';
+        let selectedAudioOutputId = '';
+        let availableAudioOutputs = [];
+        let audioOutputMenuOpen = false;
+
+        function isAudioOutputSelectionSupported() {
+            return Boolean(
+                window.AudioContext &&
+                typeof AudioContext.prototype.setSinkId === 'function' &&
+                navigator.mediaDevices &&
+                typeof navigator.mediaDevices.enumerateDevices === 'function'
+            );
+        }
+
+        function escapeAudioLabel(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function updateAudioOutputButtonUi() {
+            const btn = document.getElementById('audioOutputBtn');
+            const labelEl = document.getElementById('audioOutputLabel');
+            if (!btn || !labelEl) return;
+
+            if (!isAudioOutputSelectionSupported()) {
+                labelEl.textContent = 'ВЫХОД';
+                btn.classList.remove('is-custom');
+                btn.title = 'Выбор устройства вывода не поддерживается этим браузером (используйте Chrome/Edge)';
+                return;
+            }
+
+            if (!selectedAudioOutputId) {
+                labelEl.textContent = 'ВЫХОД';
+                btn.classList.remove('is-custom');
+                btn.title = 'Аудиовыход: системное по умолчанию';
+                return;
+            }
+
+            const matched = availableAudioOutputs.find(d => d.deviceId === selectedAudioOutputId);
+            const display = matched && matched.label ? matched.label : 'ВЫХОД';
+            labelEl.textContent = display;
+            btn.classList.add('is-custom');
+            btn.title = `Аудиовыход: ${display}`;
+        }
+
+        async function applyAudioOutput(deviceId, showFeedback = false) {
+            const nextId = deviceId || '';
+            selectedAudioOutputId = nextId;
+            try {
+                localStorage.setItem(AUDIO_OUTPUT_STORAGE_KEY, nextId);
+            } catch (e) {}
+
+            if (audioCtx && typeof audioCtx.setSinkId === 'function') {
+                try {
+                    await audioCtx.setSinkId(nextId);
+                } catch (err) {
+                    console.warn('setSinkId failed:', err);
+                    selectedAudioOutputId = '';
+                    try {
+                        localStorage.setItem(AUDIO_OUTPUT_STORAGE_KEY, '');
+                    } catch (e) {}
+                    try {
+                        await audioCtx.setSinkId('');
+                    } catch (e2) {}
+                    updateAudioOutputButtonUi();
+                    renderAudioOutputMenu();
+                    if (showFeedback) {
+                        showToast('Устройство недоступно, выбран системный выход', 2600);
+                    }
+                    return;
+                }
+            }
+
+            updateAudioOutputButtonUi();
+            renderAudioOutputMenu();
+            if (showFeedback) {
+                const matched = availableAudioOutputs.find(d => d.deviceId === nextId);
+                const label = nextId ? ((matched && matched.label) || 'Выбранное устройство') : 'Системное по умолчанию';
+                showToast(`Выход: ${label}`, 1600);
+            }
+        }
+
+        function applySavedAudioOutput() {
+            if (!isAudioOutputSelectionSupported()) return;
+            if (!selectedAudioOutputId) return;
+            applyAudioOutput(selectedAudioOutputId, false);
+        }
+
+        async function refreshAudioOutputDevices(requestPermission = false) {
+            if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== 'function') {
+                availableAudioOutputs = [];
+                renderAudioOutputMenu();
+                updateAudioOutputButtonUi();
+                return;
+            }
+
+            if (requestPermission && typeof navigator.mediaDevices.getUserMedia === 'function') {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    stream.getTracks().forEach(t => t.stop());
+                } catch (e) {
+                    showToast('Нет доступа к списку имен аудиоустройств', 2400);
+                }
+            }
+
+            try {
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                availableAudioOutputs = devices.filter(d => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default');
+            } catch (e) {
+                availableAudioOutputs = [];
+            }
+
+            if (selectedAudioOutputId && !availableAudioOutputs.some(d => d.deviceId === selectedAudioOutputId)) {
+                await applyAudioOutput('', false);
+            }
+
+            updateAudioOutputButtonUi();
+            renderAudioOutputMenu();
+        }
+
+        async function pickAudioOutputWithPrompt() {
+            if (navigator.mediaDevices && typeof navigator.mediaDevices.selectAudioOutput === 'function') {
+                try {
+                    const device = await navigator.mediaDevices.selectAudioOutput();
+                    if (device && device.deviceId) {
+                        if (!availableAudioOutputs.some(d => d.deviceId === device.deviceId)) {
+                            availableAudioOutputs.push(device);
+                        }
+                        await applyAudioOutput(device.deviceId, true);
+                        closeAudioOutputMenu();
+                    }
+                    return;
+                } catch (err) {
+                    if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) {
+                        return;
+                    }
+                    console.warn('selectAudioOutput failed:', err);
+                }
+            }
+            await refreshAudioOutputDevices(true);
+        }
+
+        function renderAudioOutputMenu() {
+            const menu = document.getElementById('audioOutputMenu');
+            if (!menu) return;
+
+            if (!isAudioOutputSelectionSupported()) {
+                menu.innerHTML = `<div class="audio-output-menu-head"><span>АУДИОВЫХОД</span></div><div class="audio-output-note">Этот браузер не поддерживает переключение аудиоустройства (Web Audio setSinkId). Откройте микшер в Chrome или Edge.</div>`;
+                return;
+            }
+
+            const hasSelectPrompt = Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.selectAudioOutput === 'function');
+            const hasGetUserMedia = Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function');
+            const hasMissingLabels = availableAudioOutputs.some(d => !d.label);
+            const items = [
+                `<button type="button" class="audio-output-item ${!selectedAudioOutputId ? 'active' : ''}" role="option" aria-selected="${!selectedAudioOutputId}" onclick="selectAudioOutputDevice('')">` +
+                `<span class="audio-output-dot"></span>` +
+                `<span class="audio-output-name">Системное по умолчанию</span>` +
+                `</button>`
+            ];
+
+            availableAudioOutputs.forEach((d, idx) => {
+                const isActive = d.deviceId === selectedAudioOutputId;
+                const name = d.label ? escapeAudioLabel(d.label) : `Устройство вывода ${idx + 1}`;
+                const safeId = escapeAudioLabel(d.deviceId).replace(/'/g, '&#39;');
+                items.push(
+                    `<button type="button" class="audio-output-item ${isActive ? 'active' : ''}" role="option" aria-selected="${isActive}" onclick="selectAudioOutputDevice('${safeId}')">` +
+                    `<span class="audio-output-dot"></span>` +
+                    `<span class="audio-output-name" title="${name}">${name}</span>` +
+                    `</button>`
+                );
+            });
+
+            if (availableAudioOutputs.length === 0) {
+                items.push(`<div class="audio-output-note">Браузер скрывает список устройств до явного выбора или разрешения.</div>`);
+            }
+
+            let actionBtn = '';
+            if (hasSelectPrompt) {
+                actionBtn = `<button type="button" class="audio-output-unlock-btn" onclick="pickAudioOutputWithPrompt()">Выбрать устройство из системы...</button>`;
+            } else if ((hasMissingLabels || availableAudioOutputs.length === 0) && hasGetUserMedia) {
+                actionBtn = `<button type="button" class="audio-output-unlock-btn" onclick="refreshAudioOutputDevices(true)">Показать устройства вывода</button>`;
+            }
+
+            menu.innerHTML = `<div class="audio-output-menu-head"><span>АУДИОВЫХОД</span><span>${availableAudioOutputs.length + 1}</span></div>${items.join('')}${actionBtn}`;
+        }
+
+        async function selectAudioOutputDevice(deviceId) {
+            await applyAudioOutput(deviceId, true);
+            closeAudioOutputMenu();
+        }
+
+        function closeAudioOutputMenu() {
+            audioOutputMenuOpen = false;
+            const menu = document.getElementById('audioOutputMenu');
+            const btn = document.getElementById('audioOutputBtn');
+            if (menu) menu.style.display = 'none';
+            if (btn) btn.setAttribute('aria-expanded', 'false');
+        }
+
+        async function toggleAudioOutputMenu(event) {
+            if (event) event.stopPropagation();
+            if (audioOutputMenuOpen) {
+                closeAudioOutputMenu();
+                return;
+            }
+            audioOutputMenuOpen = true;
+            const menu = document.getElementById('audioOutputMenu');
+            const btn = document.getElementById('audioOutputBtn');
+            if (menu) menu.style.display = 'block';
+            if (btn) btn.setAttribute('aria-expanded', 'true');
+            await refreshAudioOutputDevices(false);
+        }
+
+        (function initAudioOutputSelector() {
+            try {
+                selectedAudioOutputId = localStorage.getItem(AUDIO_OUTPUT_STORAGE_KEY) || '';
+            } catch (e) {
+                selectedAudioOutputId = '';
+            }
+            updateAudioOutputButtonUi();
+            if (isAudioOutputSelectionSupported()) {
+                refreshAudioOutputDevices(false);
+                if (typeof navigator.mediaDevices.addEventListener === 'function') {
+                    navigator.mediaDevices.addEventListener('devicechange', () => {
+                        refreshAudioOutputDevices(false);
+                    });
+                }
+            }
+            document.addEventListener('click', (e) => {
+                if (!audioOutputMenuOpen) return;
+                const wrap = document.getElementById('audioOutputWrap');
+                if (wrap && !wrap.contains(e.target)) closeAudioOutputMenu();
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && audioOutputMenuOpen) closeAudioOutputMenu();
+            });
         })();
 
         function initModalMiniDecks() {
