@@ -36,7 +36,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "2.0.3"
+APP_VERSION = "2.0.4"
 __version__ = APP_VERSION
 PORT = 8000
 
@@ -187,6 +187,16 @@ def resolve_library_subpath(subpath):
     var = find_existing_file_variant(p)
     if var and os.path.exists(var):
         return var
+    parts = [seg for seg in subpath.split("/") if seg]
+    if len(parts) >= 2 and parts[1] == "Разное":
+        alt_subpath = "/".join([parts[0], *parts[2:]])
+        alt_p = os.path.abspath(os.path.join(LIBRARY_DIR, alt_subpath))
+        if is_safe_library_path(alt_p, allow_base=False):
+            if os.path.exists(alt_p):
+                return alt_p
+            alt_var = find_existing_file_variant(alt_p)
+            if alt_var and os.path.exists(alt_var):
+                return alt_var
     if os.path.exists(LIBRARY_DIR):
         try:
             for g_entry in sorted(os.listdir(LIBRARY_DIR)):

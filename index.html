@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Dynamic Soundboard v2.0.3</title>
+    <title>Dynamic Soundboard v2.0.4</title>
     <style>
         :root {
             /* Matte Grey Industrial Analog Hardware Tokens */
@@ -219,6 +219,8 @@
         @media (max-width: 1120px) {
             body.compact-decks .decks-container {
                 grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                grid-template-rows: repeat(2, auto);
+                grid-auto-flow: column;
             }
         }
         body.compact-decks .decks-container .deck-box {
@@ -717,6 +719,10 @@
         @media (max-width: 1260px) {
             .decks-container {
                 grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            }
+            body:not(.compact-decks) .decks-container {
+                grid-template-rows: repeat(2, auto);
+                grid-auto-flow: column;
             }
         }
 
@@ -5961,7 +5967,7 @@
             <div class="master-card">
                 <div class="master-card-header">
                     <span>Инструменты</span>
-                    <button type="button" onclick="openWhatsNewModal()" title="Открыть список изменений v2.0.3" style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px; padding: 1px 6px; cursor: pointer;">v2.0.3</button>
+                    <button type="button" onclick="openWhatsNewModal()" title="Открыть список изменений v2.0.4" style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px; padding: 1px 6px; cursor: pointer;">v2.0.4</button>
                 </div>
                 <div class="master-field-group">
                     <span class="master-field-label">Действия</span>
@@ -6145,7 +6151,7 @@
     <div class="modal-overlay" id="guideModal" onclick="if(event.target === this) closeGuideModal()">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v2.0.3</span></h2>
+                <h2>Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v2.0.4</span></h2>
                 <button class="modal-close-btn" onclick="closeGuideModal()">✕</button>
             </div>
             <div class="modal-body">
@@ -6256,10 +6262,16 @@
     <div class="modal-overlay" id="whatsNewModal" onclick="if(event.target === this) closeWhatsNewModal()">
         <div class="modal-content" style="max-width: 680px;">
             <div class="modal-header">
-                <h2>Что нового <span style="font-size: 13px; color: var(--deck-3); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 7px; background: rgba(0,230,118,0.12); border: 1px solid rgba(0,230,118,0.35); border-radius: 4px;">v2.0.3</span></h2>
+                <h2>Что нового <span style="font-size: 13px; color: var(--deck-3); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 7px; background: rgba(0,230,118,0.12); border: 1px solid rgba(0,230,118,0.35); border-radius: 4px;">v2.0.4</span></h2>
                 <button class="modal-close-btn" onclick="closeWhatsNewModal()">✕</button>
             </div>
             <div class="modal-body">
+                <h3>v2.0.4</h3>
+                <ul>
+                    <li><b>Сетка дек 2×2:</b> при узком окне (до 1260px в обычном режиме и до 1120px в компактном) деки 2 и 3 поменяны местами: сверху <code>1 | 3</code>, снизу <code>2 | 4</code>.</li>
+                    <li><b>Исправлено (`Разное`):</b> треки, лежащие прямо в корне папки жанра, больше не падают с ошибкой <code>Файл не найден</code> при воспроизведении, перемещении и копировании.</li>
+                </ul>
+
                 <h3>v2.0.3</h3>
                 <ul>
                     <li><b>Контраст и панель управления:</b> обновлен акцент <code>--hw-red</code> до <code>#D26767</code>, кнопка экстренной остановки переименована в <code>СТОП</code>, кнопки кроссфейда переведены в монохромный стиль.</li>
@@ -12494,9 +12506,14 @@
             stepMasterVolume(delta);
         }
 
-        function handleRemoteAction(action) {
+        function handleRemoteAction(action, payload) {
             if (!action) return;
             switch (action) {
+                case 'master_vol_set':
+                    if (payload && typeof payload.value === 'number' && !isNaN(payload.value)) {
+                        changeMasterVolume(Math.max(0, Math.min(1, Math.round(payload.value * 100) / 100)), true);
+                    }
+                    break;
                 case 'dial_sound_up':
                     handleSoundDialStep(0.02);
                     break;
@@ -12572,8 +12589,121 @@
                 case 'crossfade_3_4':
                     crossfadePair('3', '4');
                     break;
+                case 'crossfade_1_4':
+                    crossfadePair('1', '4');
+                    break;
+                case 'crossfade_2_4':
+                    crossfadePair('2', '4');
+                    break;
+                case 'crossfade_pair': {
+                    const fromDk = payload && payload.from ? String(payload.from) : '';
+                    const toDk = payload && payload.to ? String(payload.to) : '';
+                    if (/^[1-4]$/.test(fromDk) && /^[1-4]$/.test(toDk) && fromDk !== toDk) {
+                        crossfadePair(fromDk, toDk);
+                    }
+                    break;
+                }
+                case 'deck_toggle': {
+                    const dk = payload && payload.deck ? String(payload.deck) : '1';
+                    if (/^[1-4]$/.test(dk)) {
+                        clearDeckTapTimer();
+                        activeControlDeck = dk;
+                        togglePauseDeck(dk);
+                    }
+                    break;
+                }
+                case 'deck_stop': {
+                    const dk = payload && payload.deck ? String(payload.deck) : '1';
+                    if (/^[1-4]$/.test(dk)) {
+                        stopDeck(dk, false);
+                    }
+                    break;
+                }
+                case 'deck_vol_set': {
+                    const dk = payload && payload.deck ? String(payload.deck) : '1';
+                    if (/^[1-4]$/.test(dk) && payload && typeof payload.value === 'number' && !isNaN(payload.value)) {
+                        activeControlDeck = dk;
+                        changeDeckVol(dk, Math.max(0, Math.min(1, Math.round(payload.value * 100) / 100)));
+                    }
+                    break;
+                }
+                case 'deck_mute': {
+                    const dk = payload && payload.deck ? String(payload.deck) : '1';
+                    if (/^[1-4]$/.test(dk) && typeof toggleMuteDeck === 'function') {
+                        toggleMuteDeck(dk);
+                    }
+                    break;
+                }
+                case 'deck_prev': {
+                    const dk = payload && payload.deck ? String(payload.deck) : '1';
+                    if (/^[1-4]$/.test(dk) && typeof stepTrackDeck === 'function') {
+                        activeControlDeck = dk;
+                        stepTrackDeck(dk, -1);
+                    }
+                    break;
+                }
+                case 'deck_next': {
+                    const dk = payload && payload.deck ? String(payload.deck) : '1';
+                    if (/^[1-4]$/.test(dk) && typeof stepTrackDeck === 'function') {
+                        activeControlDeck = dk;
+                        stepTrackDeck(dk, 1);
+                    }
+                    break;
+                }
+                case 'deck_rewind': {
+                    const dk = payload && payload.deck ? String(payload.deck) : '1';
+                    if (/^[1-4]$/.test(dk) && typeof rewindDeck === 'function') {
+                        activeControlDeck = dk;
+                        rewindDeck(dk);
+                    }
+                    break;
+                }
+                case 'deck_repeat': {
+                    const dk = payload && payload.deck ? String(payload.deck) : '1';
+                    if (/^[1-4]$/.test(dk) && typeof toggleDeckAuto === 'function') {
+                        const cb = document.getElementById(`auto_${dk}`);
+                        const nextVal = cb ? !cb.checked : true;
+                        if (cb) cb.checked = nextVal;
+                        toggleDeckAuto(dk, nextVal);
+                    }
+                    break;
+                }
+                case 'crossfade_step': {
+                    const delta = (payload && typeof payload.value === 'number' && !isNaN(payload.value))
+                        ? payload.value
+                        : 0;
+                    if (delta !== 0 && typeof adjustCrossfadeTime === 'function') {
+                        adjustCrossfadeTime(delta);
+                    }
+                    break;
+                }
+                case 'stop_all':
+                    if (typeof stopAllDecks === 'function') stopAllDecks();
+                    break;
+                case 'scene_preset': {
+                    const pid = payload && payload.presetId ? Number(payload.presetId) : 0;
+                    if (pid >= 1 && pid <= 6 && typeof startScenePreset === 'function') {
+                        startScenePreset(pid);
+                    }
+                    break;
+                }
+                case 'scene_exit':
+                    if (typeof exitScenePreset === 'function') exitScenePreset(true);
+                    break;
+                case 'scene_vol_set':
+                    if (payload && typeof payload.value === 'number' && !isNaN(payload.value) && typeof changeSceneVolume === 'function') {
+                        changeSceneVolume(Math.max(0, Math.min(1, Math.round(payload.value * 100) / 100)));
+                    }
+                    break;
                 case 'cycle_deck':
                     cycleActiveControlDeck();
+                    break;
+                case 'select_deck_1':
+                case 'select_deck_2':
+                case 'select_deck_3':
+                case 'select_deck_4':
+                    activeControlDeck = action.split('_')[2];
+                    showToast(`Активная дека: ${activeControlDeck}`, 900);
                     break;
             }
         }
@@ -12586,12 +12716,141 @@
                 es.onmessage = (ev) => {
                     try {
                         const data = JSON.parse(ev.data);
-                        if (data && data.action) handleRemoteAction(data.action);
+                        if (data && data.action) {
+                            handleRemoteAction(data.action, data);
+                            scheduleBridgeStatePush(60);
+                        }
                     } catch (_) {}
                 };
             } catch (_) {}
         }
         initRemoteControlStream();
+
+        // --- DM Deck reverse state sync (non-blocking, silent when bridge is closed) ---
+        const DM_DECK_STATE_URL = 'http://127.0.0.1:8090/api/sound/state';
+        let _dmDeckLastHash = '';
+        let _dmDeckLastPushAt = 0;
+        let _dmDeckBackoffUntil = 0;
+        let _dmDeckPushTimer = null;
+        let _dmDeckInFlight = false;
+
+        function buildDeckBridgeSnapshot() {
+            const deckSnap = {};
+            ['1', '2', '3', '4'].forEach(dk => {
+                const d = (typeof decks !== 'undefined' && decks[dk]) ? decks[dk] : null;
+                if (!d) return;
+                const fname = d.file ? String(d.file) : '';
+                const title = fname ? fname.replace(/\.[^/.]+$/, '').replace(/[_]+/g, ' ').trim() : '';
+                let vol = 0.8;
+                try {
+                    if (typeof getDeckVol === 'function') vol = getDeckVol(dk);
+                } catch (_) {}
+                if (!Number.isFinite(vol)) vol = 0.8;
+                let curTime = 0;
+                let duration = 0;
+                try {
+                    if (d.audio && Number.isFinite(d.audio.currentTime)) curTime = Math.floor(d.audio.currentTime);
+                    if (d.audio && Number.isFinite(d.audio.duration)) duration = Math.floor(d.audio.duration);
+                } catch (_) {}
+                const autoCb = document.getElementById(`auto_${dk}`);
+                deckSnap[dk] = {
+                    folder: d.folder ? String(d.folder) : '',
+                    file: fname,
+                    title: title,
+                    isPlaying: Boolean(d.isPlaying && !d.isPaused && !d.isCue),
+                    isPaused: Boolean(d.isPaused),
+                    isCue: Boolean(d.isCue),
+                    isMuted: Boolean(d.isMuted),
+                    isRepeat: Boolean(autoCb && autoCb.checked),
+                    volume: Math.max(0, Math.min(1, Math.round(vol * 1000) / 1000)),
+                    curTime: curTime,
+                    duration: duration,
+                };
+            });
+            const mVol = (typeof masterVolume === 'number' && Number.isFinite(masterVolume))
+                ? Math.max(0, Math.min(1, Math.round(masterVolume * 1000) / 1000))
+                : 1;
+            const mMuted = (typeof isMasterMuted === 'boolean') ? isMasterMuted : (mVol <= 0.001);
+            const activeDk = (typeof activeControlDeck === 'string' && /^[1-4]$/.test(activeControlDeck))
+                ? activeControlDeck
+                : '1';
+            const cfTime = (typeof CROSSFADE_TIME === 'number' && Number.isFinite(CROSSFADE_TIME))
+                ? Math.round(CROSSFADE_TIME * 10) / 10
+                : 3.5;
+            const rawPresets = (typeof libraryData !== 'undefined' && libraryData && libraryData.config && Array.isArray(libraryData.config.scene_presets))
+                ? libraryData.config.scene_presets
+                : [];
+            const presetSnap = [];
+            for (let i = 1; i <= 6; i++) {
+                const slot = rawPresets.find(s => s && Number(s.id) === i);
+                presetSnap.push({
+                    id: i,
+                    name: (slot && slot.name) ? String(slot.name) : '',
+                    folder: (slot && slot.folder) ? String(slot.folder) : '',
+                });
+            }
+            const scActive = Boolean(typeof sceneState !== 'undefined' && sceneState && sceneState.active);
+            const scSnap = {
+                active: scActive,
+                presetId: (scActive && sceneState.presetId) ? Number(sceneState.presetId) : null,
+                name: (scActive && sceneState.presetName) ? String(sceneState.presetName) : '',
+                track: (scActive && sceneState.currentTrack) ? String(sceneState.currentTrack.title || sceneState.currentTrack.file || '') : '',
+                volume: (typeof sceneVolume === 'number' && Number.isFinite(sceneVolume))
+                    ? Math.max(0, Math.min(1, Math.round(sceneVolume * 1000) / 1000))
+                    : 0.85,
+            };
+            return {
+                masterVolume: mVol,
+                isMasterMuted: mMuted,
+                activeDeck: activeDk,
+                crossfadeTime: cfTime,
+                decks: deckSnap,
+                scene: scSnap,
+                presets: presetSnap,
+            };
+        }
+
+        function pushDeckStateToBridge(force) {
+            if (_dmDeckInFlight) return;
+            const now = Date.now();
+            if (now < _dmDeckBackoffUntil) return;
+            const snap = buildDeckBridgeSnapshot();
+            const hash = JSON.stringify(snap);
+            if (!force && hash === _dmDeckLastHash && (now - _dmDeckLastPushAt) < 2500) {
+                return;
+            }
+            _dmDeckInFlight = true;
+            _dmDeckLastPushAt = now;
+            fetch(DM_DECK_STATE_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: hash,
+                mode: 'cors',
+                keepalive: false,
+            }).then(resp => {
+                if (resp && resp.ok) {
+                    _dmDeckLastHash = hash;
+                    _dmDeckBackoffUntil = 0;
+                } else {
+                    _dmDeckBackoffUntil = Date.now() + 4000;
+                }
+            }).catch(() => {
+                _dmDeckBackoffUntil = Date.now() + 5000;
+            }).finally(() => {
+                _dmDeckInFlight = false;
+            });
+        }
+
+        function scheduleBridgeStatePush(delayMs) {
+            if (_dmDeckPushTimer) clearTimeout(_dmDeckPushTimer);
+            _dmDeckPushTimer = setTimeout(() => {
+                _dmDeckPushTimer = null;
+                pushDeckStateToBridge(true);
+            }, typeof delayMs === 'number' ? delayMs : 120);
+        }
+
+        setInterval(() => pushDeckStateToBridge(false), 700);
+        pushDeckStateToBridge(true);
 
         const playbackUiInterval = setInterval(() => {
             let anyPlaying = false;
