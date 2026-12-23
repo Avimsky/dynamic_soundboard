@@ -66,7 +66,8 @@ else:
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 USER_MUSIC = os.path.join(os.path.expanduser("~"), "Music")
-DATA_DIR = os.path.join(USER_MUSIC, "DynamicSoundboard")
+_env_data_dir = os.environ.get("DS_DATA_DIR", "").strip()
+DATA_DIR = os.path.abspath(os.path.expanduser(_env_data_dir)) if _env_data_dir else os.path.join(USER_MUSIC, "DynamicSoundboard")
 LIBRARY_DIR = os.path.join(DATA_DIR, "library")
 FX_LIBRARY_DIR = os.path.join(DATA_DIR, "fx_library")
 TOOLS_DIR = os.path.join(DATA_DIR, "bin")
@@ -5926,7 +5927,19 @@ def run_server():
             super().server_bind()
 
     server = None
-    for p in range(8000, 8025):
+    _env_port = os.environ.get("DS_PORT", "").strip()
+    if _env_port:
+        try:
+            _forced_port = int(_env_port)
+        except ValueError:
+            raise RuntimeError(f"Некорректный DS_PORT: {_env_port}")
+        if not (1 <= _forced_port <= 65535):
+            raise RuntimeError(f"DS_PORT вне диапазона 1..65535: {_forced_port}")
+        port_candidates = (_forced_port,)
+    else:
+        port_candidates = range(8000, 8025)
+
+    for p in port_candidates:
         try:
             server = ReuseThreadingServer(("127.0.0.1", p), MultiDeckServer)
             PORT = p
@@ -5938,9 +5951,10 @@ def run_server():
     if not server:
         raise RuntimeError("Не удалось занять свободный порт")
 
-    print(f"Dynamic Soundboard v{APP_VERSION} запущен: http://127.0.0.1:{PORT}")
+    print(f"Dynamic Soundboard v{APP_VERSION} запущен: http://127.0.0.1:{PORT}", flush=True)
     threading.Thread(target=run_duration_scanner, daemon=True).start()
-    if sys.platform == "darwin":
+    skip_hotkeys = os.environ.get("DS_SKIP_HOTKEYS", "").strip().lower() in ("1", "true", "yes", "on")
+    if sys.platform == "darwin" and not skip_hotkeys:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         if not _macos_run_event_loop():
             server.serve_forever()
@@ -5982,13 +5996,15 @@ if __name__ == "__main__":
         print("  -h, --help                     Показать эту справку")
         sys.exit(0)
     try:
-        cleanup_orphaned_version_procs()
-        cleanup_previous_instances()
+        skip_cleanup = os.environ.get("DS_NO_PID_CLEANUP", "").strip().lower() in ("1", "true", "yes", "on")
+        if not skip_cleanup:
+            cleanup_orphaned_version_procs()
+            cleanup_previous_instances()
         if should_open_browser():
             threading.Thread(target=open_browser, daemon=True).start()
         run_server()
     except Exception as e:
-        log_dir = os.path.expanduser("~/Music/DynamicSoundboard")
+        log_dir = DATA_DIR
         os.makedirs(log_dir, exist_ok=True)
         with open(os.path.join(log_dir, "crash.log"), "w", encoding="utf-8") as f:
             import traceback

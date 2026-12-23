@@ -25,12 +25,12 @@ Dynamic Soundboard is a local desktop audio mixer for tabletop RPGs and streamin
 - **Headless Safety:** When windowed on Windows, redirect `sys.stdout` and `sys.stderr` to `os.devnull`.
 
 ### Frontend & Audio Engine (`index.html`)
-- **Audio Pipeline:** Each deck routes an HTML5 `<audio>` element through a dedicated Web Audio `GainNode` into `masterGain` and `audioCtx.destination`. Crossfades: 2.0s linear ramps; track fade-in/out: 1.5s linear ramps.
-- **Background Tab Preservation:** Track switching and autoplay must use native `audio.onended` callbacks. **Never** use `setInterval` or `setTimeout` for audio scheduling (browsers throttle timers in background tabs).
+- **Audio Pipeline:** Each deck routes an HTML5 `<audio>` element through Web Audio `GainNode` stages (`trackGain -> deckGain/slotGain -> masterGain -> audioCtx.destination`). Crossfades and fade-in/out use linear gain ramps; preserve smooth clickless transitions.
+- **Background Tab Preservation:** Track switching and autoplay must use native `audio.onended` callbacks (and `audio.loop` for single-track repeat). **Never** use `setInterval` or `setTimeout` for audio scheduling (browsers throttle timers in background tabs).
 - **Teardown Safety:** Always detach callbacks first (`oldAudio.onended = null;`) before stopping or switching tracks to prevent race conditions.
-- **4 Decks:** Color-coded: Deck 1/A (Electric Cyan `#00e5ff`), Deck 2/B (Safety Orange `#ff5500`), Deck 3/C (Acid Mint `#00e676`), Deck 4/D (UV Violet `#c084fc`). Responsive grid: 4 columns on large screens, snaps to 2x2 grid below 1300px.
-- **Cue Mode (⌥ Option / Alt + Click):** Loads track to deck, stops active playback, seeks to 0:00, sets paused state with zero volume; plays immediately on ▶.
-- **Staging Rack (Queue Drawer):** Collapsible bottom rack for live track staging and instant routing to any deck.
+- **Visual Design & 4 Decks:** Matte grey industrial hardware palette (see local `DESIGN.md` if present; canvas `#17181c`, surface `#1f2127`, recessed `#0f1013`). Deck accents in `:root`: Deck 1/A (`#2da8c8`), Deck 2/B (`#d45d2a`), Deck 3/C (`#2fa36b`), Deck 4/D (`#966fd6`). Responsive grid: 4 columns desktop, snaps to 2x2 (`1 | 3` over `2 | 4`) at `<= 1260px` (`<= 1120px` in compact mode).
+- **Cue Mode (`Option` / `Alt` + Click):** Loads track to deck, stops active playback, seeks to 0:00, sets paused state with zero volume; plays immediately on Play.
+- **FX Layers & Staging Rack:** Two collapsible ambient FX channels (`FX-1`/`FX-2`, key `F`) backed by `fx_library/`, plus the collapsible `queueDrawer` Staging Rack for live track routing.
 
 ---
 
@@ -38,59 +38,68 @@ Dynamic Soundboard is a local desktop audio mixer for tabletop RPGs and streamin
 
 Use this map to target specific line ranges with `read_file` or `edit_file` instead of inspecting full files (strictly 50–150 lines per read):
 
-### `server.py` (4 182 lines)
-* **Lines 1–196:** Imports, system paths, user space constants (`~/Music/DynamicSoundboard`), `LIBRARY_DIR`, `BIN_DIR`, `BACKUPS_DIR`, `APP_VERSION`, port freeing.
-* **Lines 197–393:** Dependency discovery (`find_ffmpeg`, `find_ytdlp`, `find_ffprobe`, `find_existing_file_variant`).
-* **Lines 394–621:** Health check and SSL security (`run_tools_health_check`, `get_secure_ssl_context`, `check_tools_updates`).
-* **Lines 622–1027:** Tool installer and auto-updater (`run_tools_installer`, `run_ytdlp_update`).
-* **Lines 1028–1447:** External service integration / Yandex Music (`get_yandex_cookie_header`, `execute_yandex_download_task`).
-* **Lines 1448–1980:** Spotify integration / metadata extraction & audio download (`is_spotify_url`, `get_spotify_embed_data`, `execute_spotify_download_task`).
-* **Lines 1981–2270:** YouTube / yt-dlp download worker (`execute_download_task`).
-* **Lines 2271–2680:** Audio library scanner, duration scanner (`run_duration_scanner`), embedded cover parser (`get_embedded_cover`), config loader/saver, metadata aggregator (`get_library_data`).
-* **Lines 2681–2860:** Backup snapshots and restore manager (`generate_backup_manifest`, `create_backup_snapshot`, `restore_backup_data`).
-* **Lines 2861–4130:** `MultiDeckServer` handler (SimpleHTTPRequestHandler):
-  * REST API routes (`/api/...`, `/api/backup/...`, `/api/copy_track`).
-  * Audio streaming with mandatory **HTTP 206 Partial Content (Range)**.
-* **Lines 4131–end:** Server runner `run_server`, port pool (8000–8024), CLI flags (`--no-browser`, `--headless`), browser launcher, signal handlers.
+### `server.py` (6 012 lines)
+* **Lines 1–233:** Imports, Windows windowed/subprocess guards, `APP_VERSION`, `DATA_DIR` (`DS_DATA_DIR` override, default `~/Music/DynamicSoundboard`), `LIBRARY_DIR`, `FX_LIBRARY_DIR`, `TOOLS_DIR`, `BACKUPS_DIR`, `is_safe_library_path`, `resolve_library_subpath`.
+* **Lines 234–466:** Dependency discovery (`resolve_binary`, `find_ffmpeg`, `find_ytdlp`, `find_ffprobe`), process cleanup helpers, tool version inspection.
+* **Lines 467–798:** Health check (`run_tools_health_check`), SSL security (`get_secure_ssl_context`), app/tool update checks.
+* **Lines 799–1107:** Tool installer and auto-updater (`run_tools_installer`, `run_ytdlp_update`).
+* **Lines 1108–1847:** Yandex Music integration (`find_yandex_browser_profile`, cookie/OAuth extraction, playlist metadata helpers, `execute_yandex_download_task`).
+* **Lines 1848–2511:** Spotify integration (`is_spotify_url`, Embed API parsing, `execute_spotify_download_task`).
+* **Lines 2512–2818:** YouTube / SoundCloud / `yt-dlp` download worker (`execute_download_task`).
+* **Lines 2819–3165:** Config loader/saver (`load_config`, `save_config`), duration probe, FX batch optimization (`run_fx_batch_optimization`).
+* **Lines 3166–3971:** Duration scanner (`run_duration_scanner`), embedded cover parser, genre migration (`migrate_library_to_genres`), FX scanner (`scan_fx_library`), library aggregator (`get_library_data`).
+* **Lines 3972–4168:** Backup manifest, snapshots, and restore manager (`generate_backup_manifest`, `create_backup_snapshot`, `restore_backup_data`).
+* **Lines 4169–5698:** `MultiDeckServer` handler (`SimpleHTTPRequestHandler`): HTTP 206 Partial Content Range streaming, `/hardware` legacy route, SSE `/api/remote_stream`, and REST endpoints (`/api/...`).
+* **Lines 5699–6012:** Instance PID cleanup (`cleanup_previous_instances`, `DS_NO_PID_CLEANUP`), macOS Carbon global hotkeys (`DS_SKIP_HOTKEYS`), `run_server` (`DS_PORT` override, default 8000–8024), CLI flags (`--no-browser`, `--headless`, `-n`).
 
-### `index.html` (11 270 lines)
-* **Lines 1–4020: CSS Styles (`<style>`)** — Hardware Obsidian synth design (Teenage Engineering OP-XY), 4 deck themes, OLED cassette animators, VU meters, tactile ghost-mode keys, responsive 4-col / 2x2 grid, modals, Presets & Scene strips, Staging Rack drawer.
-* **Lines 4021–4990: HTML DOM Markup (`<body>`)** — 4 deck containers (1, 2, 3, 4), master transport, Presets console section, Scene Status Strip, Staging Rack drawer, library panel, modal dialogs (tools, guide, tactical pop-up folder, backup & presets modal).
-* **Lines 4991–5300: Web Audio Initialization & Unlock** — `setupGestureAudioUnlock()`, `resumeAutoplayGesture()`, toast notifications, state restoration.
-* **Lines 5301–6400: Audio Engine & Mixer** — `initAudio()`, `GainNode` hardware routing, Scene Audio & UX engine (`playScenePreset`, `exitScenePreset`), crossfader logic, and master channel.
-* **Lines 6401–8500: Library UI & Folders** — `fetchLibrary()`, `renderCards()`, `renderFolder()`, tactical modal folders, presets integration (`copyTrackToPreset`), folder sorting/filtering, favorites, search.
-* **Lines 8501–9550: Staging Rack / Queue Drawer & Drag-and-Drop** — `initTrackQueue()`, drawer toggling, track staging and rapid assignment to decks, drag-and-drop handlers (`handleDrop`, `initDeckDragAndDrop`).
-* **Lines 9551–10180: System Integration** — MediaSession API, global shortcuts (1–4, Q/W/E, Alt+numbers, Space scene exit).
-* **Lines 10181–end: Backup, Presets & Structure Modal logic, Spotify / YouTube / Yandex Music download queue, external tools installer / health check modals.**
+### `index.html` (~15 916 lines)
+* **Lines 1–5340:** `<head>` and inline `<style>` — CSS tokens (`:root`), matte hardware chassis, 4 deck themes, compact mode, FX strip, modals, Staging Rack drawer.
+* **Lines 5341–6543:** `<body>` HTML markup — top console bar, `#sceneStatusStrip`, 4 deck containers, `#toolsModal`, `#guideModal`, `#whatsNewModal`, `#queueDrawer`.
+* **Lines 6544–7461:** Web Audio unlock (`setupGestureAudioUnlock`), `initAudio()`, gain graph, scene audio engine.
+* **Lines 7462–10124:** Scene exit (`exitScenePreset`), library fetch/render (`fetchLibrary`, `renderCards`), folder views, search, favorites, drag-and-drop entry points (`handleDrop`).
+* **Lines 10125–12114:** Drag-and-drop, deck audio teardown/events (`onended`), Staging Rack (`initTrackQueue`, `initDeckDragAndDrop`), modals (`openWhatsNewModal`).
+* **Lines 12115–14765:** Presets (`applyDeckPreset`), backup/structure modals, downloads queue, tools modal (`openToolsModal`).
+* **Lines 14766–15916:** FX layers (`initFxLayers`), compact mode toggle (`toggleCompactDecks`), audio output selector (`setSinkId` + Firefox `MediaStreamDestination` bridge).
 
 ---
 
 ## 4. Rules for AI Agents Editing This Repository
 
 1. **Token & Context Efficiency (Strict Prohibition on Full File Dumps):**
-   - Files `index.html` (9 225 lines) and `server.py` (3 258 lines) total over 550 KB. Never perform a full `read_file` on them.
+   - Files `index.html` (~15 916 lines, ~737 KB) and `server.py` (6 012 lines, ~270 KB) exceed 1 MB combined. Never perform a full `read_file` on them.
    - Targeted reads only: strictly 50–150 lines with `StartLine` and `EndLine`.
    - To locate lines before reading, use:
-     `python3 -c "import re; [print(i+1, l.strip()) for i, l in enumerate(open('server.py')) if 'keyword' in l]"`
-     or `grep -n -C 3 "pattern" server.py`
+     `grep -n -C 3 "pattern" server.py`
+     or `python3 -c "import re; [print(i+1, l.strip()) for i, l in enumerate(open('server.py')) if 'keyword' in l]"`
 2. **Minimal Change Discipline & Surgical Edits:** Deliver the smallest viable diff that solves the problem. Use `edit_file` only on isolated functions. Never reformat large blocks of HTML/JS, expand scope silently, refactor unrelated code, or introduce unnecessary abstractions.
 3. **Never Split `index.html`:** Keep all CSS and JavaScript inline.
-4. **Preserve User Data Path:** Never redirect storage away from `~/Music/DynamicSoundboard/`.
+4. **Preserve User Data Path:** Never redirect default storage away from `~/Music/DynamicSoundboard/`. Use `DS_DATA_DIR` only for isolated testing.
 5. **Preserve Audio Invariants:** Always preserve HTTP Range (206) in `server.py` and native `audio.onended` in `index.html`. Never use `setInterval`/`setTimeout` for audio scheduling.
-6. **Syntax & Integrity Verification:** Always verify project health using `./verify.sh` (or `python3 -m py_compile server.py`) after making modifications.
-7. **Testing & Development Builds (Like local-vtt):**
-   - Active development is tested via `python3 server.py`. When testing server startup or APIs via automated scripts or background tasks, ALWAYS pass `--no-browser` (e.g. `python3 server.py --no-browser &` or set `DS_NO_BROWSER=1`) to prevent popping open a browser window and stealing user focus.
-   - When asked to compile/build the app for testing without DMG, run `./build_app.sh`. It compiles the standalone app into `dist/Dynamic Soundboard.app` in ~3–4 seconds, runnable directly from the folder (`open "dist/Dynamic Soundboard.app"`).
-   - Do NOT package release disk images (`.dmg` / `.zip`) unless explicitly asked to create a release installer.
-8. **Packaging & Releases (.dmg / .zip):** When explicitly asked to package a release installer, follow `.agents/skills/release-and-build/SKILL.md` (`./make_dmg.sh`), bump SemVer (+0.0.1), and synchronize `APP_VERSION` across `server.py`, `index.html`, and `make_dmg.sh`.
+6. **Syntax & Integrity Verification:** Always verify project health using `./verify.sh` (or `python3 -m py_compile server.py`) after making modifications. Note: `verify.sh` checks only the first `<script>` tag and creates `__pycache__`.
+7. **Testing & Isolated Development Runs:**
+   - Default dev launch: `python3 server.py --no-browser` (or `DS_NO_BROWSER=1`).
+   - For isolated or parallel agent smoke tests, always pass all isolation flags so agents do not kill each other, hijack macOS global hotkeys, or touch real user data:
+     `DS_DATA_DIR=$(mktemp -d) DS_PORT=8015 DS_NO_PID_CLEANUP=1 DS_SKIP_HOTKEYS=1 DS_NO_BROWSER=1 python3 server.py --no-browser`
+   - Never run release installers (`.dmg`/`.zip`) unless explicitly requested. For macOS standalone app test builds only when asked: `./build_app.sh`.
+8. **Packaging & Releases (.dmg / .zip):** When explicitly asked to package a release installer, follow `.agents/skills/release-and-build/SKILL.md`, bump SemVer (+0.0.1), update `APP_VERSION` in `server.py`, version badges/titles in `index.html`, and add an entry to `CHANGELOG.md`. `make_dmg.sh` reads `APP_VERSION` dynamically from `server.py` and does not require manual editing.
 
 ---
 
-## 5. Specialized Project Skills (`.agents/skills/`)
+## 5. Multi-Agent Collaboration Protocol (Gemini + OpenAI Codex)
 
-- **`minimal-change`**: Enforces minimal-viable diffs, scope checks, and surgical code modifications.
-- **`game-audio`**: Web Audio pipeline, clickless gain scheduling, background tab playback, and TTRPG acoustics.
-- **`ux-architect`**: Rapid 1-click ergonomics for live sessions, clear deck state visibility, and low cognitive load.
-- **`ui-finish-gate`**: Anti-generic UI gate, tactile faders, dark fantasy studio hardware aesthetics, and micro-interactions.
-- **`reality-checker`**: Evidence-based verification, edge-case testing, and production readiness checks.
-- **`release-and-build`**: Standalone PyInstaller compilation, macOS `.dmg` packaging, and Windows `.zip` releases.
+1. **Git Worktree Isolation:** Never have two agents edit the same working tree or commit directly to `main`. Use dedicated worktrees and short branches (`gemini/<task>`, `codex/<task>`). Note: `.github/workflows/build-release.yml` triggers cross-platform builds on every push to `main`/`master`.
+2. **Single File Owner per Task:** Do not assign parallel edits to the same monolith (`index.html` or `server.py`). Split work strictly along boundaries (e.g., Agent A owns `server.py` API contract, Agent B owns `index.html` UI or docs/scripts).
+3. **Sequential Integration:** Merge branches into `main` one at a time after running `./verify.sh` and checking `git diff --stat`.
+4. **Release & Version Bump Ownership:** Only one agent may bump `APP_VERSION`, edit `CHANGELOG.md`, or create release tags/builds, and only on explicit user request.
+5. **Skill Parity for Codex:** Codex does not auto-load `.agents/skills/`. Treat the summary in Section 6 below as mandatory, and read the corresponding `.agents/skills/<name>/SKILL.md` file whenever working in that area.
+
+---
+
+## 6. Specialized Project Skills (`.agents/skills/`)
+
+- **`minimal-change`** (`.agents/skills/minimal-change/SKILL.md`): Surgical diffs only; zero drive-by refactoring, scope creep, or extra abstractions.
+- **`game-audio`** (`.agents/skills/game-audio/SKILL.md`): Web Audio pipeline, clickless linear ramps, background tab `audio.onended`/`audio.loop`, teardown safety (`oldAudio.onended = null`).
+- **`ux-architect`** (`.agents/skills/ux-architect/SKILL.md`): Rapid 1-click live-session ergonomics, clear deck state visibility, low cognitive load, hotkey ergonomics.
+- **`ui-finish-gate`** (`.agents/skills/ui-finish-gate/SKILL.md`): Matte industrial hardware aesthetics, crisp contrast, restrained deck accents, tactile micro-interactions.
+- **`reality-checker`** (`.agents/skills/reality-checker/SKILL.md`): Evidence-based verification (syntax check, HTTP 206 Range check, process cleanup, no speculative "should work" claims).
+- **`release-and-build`** (`.agents/skills/release-and-build/SKILL.md`): Standalone PyInstaller compilation, SemVer sync, macOS `.dmg` and Windows `.zip` packaging.
