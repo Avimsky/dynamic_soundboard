@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Dynamic Soundboard v2.0.4</title>
+    <title>Dynamic Soundboard v2.0.5</title>
     <style>
         :root {
             /* Matte Grey Industrial Analog Hardware Tokens */
@@ -3265,6 +3265,21 @@
             box-shadow: none;
         }
 
+        .pl-sync-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+        }
+        .pl-modal-sync-btn.sync-edit-btn,
+        .pl-modal-sync-btn.sync-unlink-btn {
+            padding: 0 7px;
+            color: var(--hw-text-muted);
+        }
+        .pl-modal-sync-btn.sync-unlink-btn:hover {
+            border-color: rgba(239, 68, 68, 0.55);
+            color: #f87171;
+        }
+
         .card-sync-btn {
             height: 20px;
             padding: 0 6px;
@@ -3406,6 +3421,7 @@
         .pl-row-actions .card-move-select {
             position: static;
             opacity: 0.78;
+            pointer-events: auto;
             height: 20px;
             font-size: 8px;
             padding: 0 5px;
@@ -5967,7 +5983,7 @@
             <div class="master-card">
                 <div class="master-card-header">
                     <span>Инструменты</span>
-                    <button type="button" onclick="openWhatsNewModal()" title="Открыть список изменений v2.0.4" style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px; padding: 1px 6px; cursor: pointer;">v2.0.4</button>
+                    <button type="button" onclick="openWhatsNewModal()" title="Открыть список изменений v2.0.5" style="font-size: 11px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; margin-left: auto; letter-spacing: 0.5px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px; padding: 1px 6px; cursor: pointer;">v2.0.5</button>
                 </div>
                 <div class="master-field-group">
                     <span class="master-field-label">Действия</span>
@@ -6032,7 +6048,11 @@
                             </div>
                         </div>
                         <div class="pl-head-right">
-                            <button type="button" id="plModalSyncBtn" class="pl-modal-sync-btn" onclick="syncCurrentModalPlaylist()" title="Синхронизировать с источником">↻ SYNC</button>
+                            <div class="pl-sync-group">
+                                <button type="button" id="plModalSyncBtn" class="pl-modal-sync-btn" onclick="syncCurrentModalPlaylist()" title="Синхронизировать с источником">↻ SYNC</button>
+                                <button type="button" id="plModalSyncEditBtn" class="pl-modal-sync-btn sync-edit-btn" style="display:none;" onclick="editCurrentModalPlaylistSyncUrl()" title="Изменить ссылку синхронизации">URL</button>
+                                <button type="button" id="plModalSyncUnlinkBtn" class="pl-modal-sync-btn sync-unlink-btn" style="display:none;" onclick="unlinkCurrentModalPlaylistSyncUrl()" title="Удалить ссылку синхронизации">✕</button>
+                            </div>
                             <select id="plModalMoveSelect" class="pl-modal-move-select" title="Перенести этот плейлист в другую папку"></select>
                             <button class="pl-modal-del-btn" id="plModalDelBtn" title="Удалить этот плейлист из библиотеки" onclick="deleteCurrentModalPlaylist()">CLR</button>
                             <button class="pl-modal-close" onclick="closePlaylistModal()" title="Закрыть (Esc)">✕</button>
@@ -6151,7 +6171,7 @@
     <div class="modal-overlay" id="guideModal" onclick="if(event.target === this) closeGuideModal()">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v2.0.4</span></h2>
+                <h2>Руководство пользователя <span style="font-size: 13px; color: var(--deck-2); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 6px; background: rgba(255,85,0,0.12); border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;">v2.0.5</span></h2>
                 <button class="modal-close-btn" onclick="closeGuideModal()">✕</button>
             </div>
             <div class="modal-body">
@@ -6262,10 +6282,18 @@
     <div class="modal-overlay" id="whatsNewModal" onclick="if(event.target === this) closeWhatsNewModal()">
         <div class="modal-content" style="max-width: 680px;">
             <div class="modal-header">
-                <h2>Что нового <span style="font-size: 13px; color: var(--deck-3); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 7px; background: rgba(0,230,118,0.12); border: 1px solid rgba(0,230,118,0.35); border-radius: 4px;">v2.0.4</span></h2>
+                <h2>Что нового <span style="font-size: 13px; color: var(--deck-3); font-family: var(--font-mono); font-weight: 700; vertical-align: middle; padding: 1px 7px; background: rgba(0,230,118,0.12); border: 1px solid rgba(0,230,118,0.35); border-radius: 4px;">v2.0.5</span></h2>
                 <button class="modal-close-btn" onclick="closeWhatsNewModal()">✕</button>
             </div>
             <div class="modal-body">
+                <h3>v2.0.5</h3>
+                <ul>
+                    <li><b>Стабильность загрузки Яндекс.Музыки (SSL/EOF):</b> включён флаг <code>OP_IGNORE_UNEXPECTED_EOF</code> для OpenSSL 3.x и автоматические ретраи при обрывах API и аудиопотока.</li>
+                    <li><b>Управление ссылкой синхронизации плейлиста:</b> рядом с <code>↻ SYNC</code> добавлены кнопки <code>URL</code> (обновить ссылку) и <code>✕</code> (удалить привязку).</li>
+                    <li><b>Режим списка (<code>☰ ЛИСТ</code>) в плейлисте:</b> исправлена кликабельность кнопок <code>PIN</code>, <code>ДИР</code>, <code>+Q</code> и <code>CLR</code>.</li>
+                    <li><b>Сохранение источника куки:</b> выбранный браузер или <code>cookies.txt</code> сохраняется в <code>config.json</code> на диске и автоматически восстанавливается между сессиями и портами.</li>
+                </ul>
+
                 <h3>v2.0.4</h3>
                 <ul>
                     <li><b>Сетка дек 2×2:</b> при узком окне (до 1260px в обычном режиме и до 1120px в компактном) деки 2 и 3 поменяны местами: сверху <code>1 | 3</code>, снизу <code>2 | 4</code>.</li>
@@ -9551,8 +9579,63 @@
             }
         }
 
+        async function savePlaylistSourceUrl(plItem, newUrl) {
+            const res = await fetch('/api/playlist_source', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    folder: plItem.folder,
+                    playlist_name: plItem.playlist_name,
+                    url: newUrl
+                })
+            });
+            return await res.json();
+        }
+
+        async function editCurrentModalPlaylistSyncUrl() {
+            if (!activeModalPlaylist) return;
+            const currentUrl = activeModalPlaylist.source_url || '';
+            const inputUrl = prompt('Измените ссылку на плейлист (оставьте пустой, чтобы удалить привязку):', currentUrl);
+            if (inputUrl === null) return;
+            const trimmed = inputUrl.trim();
+            if (trimmed === currentUrl.trim()) return;
+            try {
+                const data = await savePlaylistSourceUrl(activeModalPlaylist, trimmed);
+                if (data.status === 'ok') {
+                    activeModalPlaylist.source_url = data.source_url || '';
+                    updatePlaylistModalSyncBtn(activeModalPlaylist);
+                    fetchLibrary();
+                    showToast(trimmed ? 'Ссылка синхронизации обновлена' : 'Ссылка синхронизации удалена', 2500);
+                } else {
+                    showToast(data.message || 'Не удалось обновить ссылку', 3500);
+                }
+            } catch (err) {
+                showToast('Ошибка: ' + err.message, 3500);
+            }
+        }
+
+        async function unlinkCurrentModalPlaylistSyncUrl() {
+            if (!activeModalPlaylist || !activeModalPlaylist.source_url) return;
+            if (!confirm(`Удалить ссылку синхронизации для плейлиста «${activeModalPlaylist.title}»?`)) return;
+            try {
+                const data = await savePlaylistSourceUrl(activeModalPlaylist, '');
+                if (data.status === 'ok') {
+                    activeModalPlaylist.source_url = '';
+                    updatePlaylistModalSyncBtn(activeModalPlaylist);
+                    fetchLibrary();
+                    showToast('Ссылка синхронизации удалена', 2500);
+                } else {
+                    showToast(data.message || 'Не удалось удалить ссылку', 3500);
+                }
+            } catch (err) {
+                showToast('Ошибка: ' + err.message, 3500);
+            }
+        }
+
         function updatePlaylistModalSyncBtn(plItem) {
             const syncBtn = document.getElementById('plModalSyncBtn');
+            const editBtn = document.getElementById('plModalSyncEditBtn');
+            const unlinkBtn = document.getElementById('plModalSyncUnlinkBtn');
             if (!syncBtn) return;
             const hasUrl = Boolean(plItem && plItem.source_url);
             syncBtn.classList.toggle('unlinked', !hasUrl);
@@ -9563,6 +9646,8 @@
                 syncBtn.innerText = 'LINK';
                 syncBtn.title = 'Привязать ссылку на плейлист для синхронизации';
             }
+            if (editBtn) editBtn.style.display = hasUrl ? 'inline-flex' : 'none';
+            if (unlinkBtn) unlinkBtn.style.display = hasUrl ? 'inline-flex' : 'none';
         }
 
         function bindPlaylistTrackEvents(el, t, plItem) {
@@ -10100,7 +10185,7 @@
         let dragSourcePlaylist = null;
         let dragSourceQueueSlot = null;
         function handleDragStart(e) { 
-            if (e.target.closest('.card-move-select') || e.target.closest('.fav-star-btn') || e.target.closest('.send-btn') || e.target.closest('.card-queue-btn')) {
+            if (e.target.closest('.card-move-select') || e.target.closest('.fav-star-btn') || e.target.closest('.send-btn') || e.target.closest('.card-queue-btn') || e.target.closest('.card-del-btn')) {
                 e.preventDefault();
                 return;
             }
@@ -13145,12 +13230,19 @@
             }, 300);
         }
 
-        function onCookieSelectChange() {
+        function onCookieSelectChange(skipServerSave = false) {
             const val = document.getElementById('ytCookieSelect').value;
-            localStorage.setItem('ds_cookie_source', val);
+            try { localStorage.setItem('ds_cookie_source', val); } catch (e) {}
             const uploadBtn = document.getElementById('uploadCookieBtn');
             if (uploadBtn) {
                 uploadBtn.style.display = (val === 'file') ? 'inline-block' : 'none';
+            }
+            if (!skipServerSave) {
+                fetch('/api/cookie_source', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ source: val })
+                }).catch(() => {});
             }
         }
 
@@ -14568,7 +14660,7 @@
             const cookieSelect = document.getElementById('ytCookieSelect');
             if (savedCookie && cookieSelect) {
                 cookieSelect.value = savedCookie;
-                onCookieSelectChange();
+                onCookieSelectChange(true);
             }
 
             try {
@@ -14577,10 +14669,15 @@
                 const openBtn = document.getElementById('openToolsBtn');
                 const statusEl = document.getElementById('ytStatusText');
 
+                if (data.cookie_source && cookieSelect) {
+                    cookieSelect.value = data.cookie_source;
+                    onCookieSelectChange(true);
+                }
+
                 if (data.has_custom_cookies) {
                     const upBtn = document.getElementById('uploadCookieBtn');
                     if (upBtn) upBtn.innerText = "Заменить файл ✓";
-                    if (!savedCookie && cookieSelect) {
+                    if (!savedCookie && !data.cookie_source && cookieSelect) {
                         cookieSelect.value = 'file';
                         onCookieSelectChange();
                     }

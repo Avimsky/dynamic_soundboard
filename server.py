@@ -19,8 +19,10 @@ import json
 import time
 import shutil
 import threading
+import urllib.error
 import urllib.parse
 import urllib.request
+import http.client
 import hashlib
 import xml.etree.ElementTree as ET
 import ssl
@@ -36,7 +38,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "2.0.4"
+APP_VERSION = "2.0.5"
 __version__ = APP_VERSION
 PORT = 8000
 
@@ -457,7 +459,8 @@ def check_tools_installed(fetch_versions=True):
         "ffprobe": bool(probe_p),
         "ffprobe_path": probe_p or "",
         "ffprobe_version": _ver(probe_p, "-version", timeout=15) if probe_p else "",
-        "has_custom_cookies": os.path.isfile(USER_COOKIE_FILE) and os.path.getsize(USER_COOKIE_FILE) > 0
+        "has_custom_cookies": os.path.isfile(USER_COOKIE_FILE) and os.path.getsize(USER_COOKIE_FILE) > 0,
+        "cookie_source": (load_config().get("cookie_source") or "")
     }
 
 _health_check_lock = threading.Lock()
@@ -648,12 +651,45 @@ def run_tools_health_check():
 
 def get_secure_ssl_context():
     ctx = ssl.create_default_context()
+    if hasattr(ssl, "OP_IGNORE_UNEXPECTED_EOF"):
+        ctx.options |= ssl.OP_IGNORE_UNEXPECTED_EOF
     try:
         import certifi
         ctx.load_verify_locations(cafile=certifi.where())
     except Exception:
         pass
     return ctx
+
+
+def urlopen_with_retry(req, timeout=15, retries=4, backoff=0.6):
+    last_err = None
+    for attempt in range(retries):
+        try:
+            return urllib.request.urlopen(req, context=get_secure_ssl_context(), timeout=timeout)
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, ssl.SSLError, http.client.HTTPException, ConnectionError, TimeoutError) as e:
+            last_err = e
+            if attempt + 1 >= retries:
+                raise
+            time.sleep(backoff * (2 ** attempt))
+    raise last_err
+
+
+def urlopen_read_with_retry(req, timeout=15, retries=4, backoff=0.6):
+    last_err = None
+    for attempt in range(retries):
+        try:
+            with urllib.request.urlopen(req, context=get_secure_ssl_context(), timeout=timeout) as resp:
+                return resp.read()
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, ssl.SSLError, http.client.HTTPException, ConnectionError, TimeoutError) as e:
+            last_err = e
+            if attempt + 1 >= retries:
+                raise
+            time.sleep(backoff * (2 ** attempt))
+    raise last_err
 
 def _parse_semver(ver_str):
     clean = str(ver_str or "").strip().lstrip("vV")
@@ -1394,12 +1430,11 @@ def download_single_yandex_track(track_id, dest_dir, oauth_token=None, task_id=N
 
     meta_url = f"https://api.music.yandex.net/tracks/{track_id}"
     req = urllib.request.Request(meta_url, headers=headers)
-    with urllib.request.urlopen(req, context=get_secure_ssl_context(), timeout=15) as resp:
-        meta_json = json.loads(resp.read().decode('utf-8'))
-        results = meta_json.get('result', [])
-        if not results:
-            raise RuntimeError(f"Трек #{track_id} не найден в каталоге Яндекс.Музыки")
-        meta = results[0]
+    meta_json = json.loads(urlopen_read_with_retry(req, timeout=15).decode('utf-8'))
+    results = meta_json.get('result', [])
+    if not results:
+        raise RuntimeError(f"Трек #{track_id} не найден в каталоге Яндекс.Музыки")
+    meta = results[0]
 
     title = meta.get('title') or f"Track_{track_id}"
     version = meta.get('version')
@@ -1422,11 +1457,10 @@ def download_single_yandex_track(track_id, dest_dir, oauth_token=None, task_id=N
 
     dl_url = f"https://api.music.yandex.net/tracks/{track_id}/download-info"
     dl_req = urllib.request.Request(dl_url, headers=headers)
-    with urllib.request.urlopen(dl_req, context=get_secure_ssl_context(), timeout=15) as resp:
-        dl_json = json.loads(resp.read().decode('utf-8'))
-        streams = dl_json.get('result', [])
-        if not streams:
-            raise RuntimeError(f"Не удалось получить аудиопоток для {display_name}")
+    dl_json = json.loads(urlopen_read_with_retry(dl_req, timeout=15).decode('utf-8'))
+    streams = dl_json.get('result', [])
+    if not streams:
+        raise RuntimeError(f"Не удалось получить аудиопоток для {display_name}")
 
     mp3_streams = [s for s in streams if s.get('codec') == 'mp3'] or streams
     best_stream = max(mp3_streams, key=lambda s: (not s.get('preview', False), s.get('bitrateInKbps', 0)))
@@ -1436,12 +1470,12 @@ def download_single_yandex_track(track_id, dest_dir, oauth_token=None, task_id=N
     if not dl_xml_url or urllib.parse.urlparse(dl_xml_url).scheme != "https":
         raise RuntimeError(f"Отсутствует адрес загрузки для {display_name}")
 
-    with urllib.request.urlopen(urllib.request.Request(dl_xml_url, headers={'User-Agent': 'Mozilla/5.0'}), context=get_secure_ssl_context(), timeout=15) as resp:
-        xml_root = ET.fromstring(resp.read().decode('utf-8'))
-        host = xml_root.find('host').text
-        path = xml_root.find('path').text
-        ts = xml_root.find('ts').text
-        s = xml_root.find('s').text
+    xml_bytes = urlopen_read_with_retry(urllib.request.Request(dl_xml_url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=15)
+    xml_root = ET.fromstring(xml_bytes.decode('utf-8'))
+    host = xml_root.find('host').text
+    path = xml_root.find('path').text
+    ts = xml_root.find('ts').text
+    s = xml_root.find('s').text
 
     secret = 'XGRlBW9FXlekgbPrRHuSiA'
     sign = hashlib.md5(f'{secret}{path[1:]}{s}'.encode('utf-8')).hexdigest()
@@ -1459,65 +1493,79 @@ def download_single_yandex_track(track_id, dest_dir, oauth_token=None, task_id=N
             temp_cover = None
 
     temp_raw = os.path.join(DATA_DIR, f".temp_raw_{track_id}_{uuid.uuid4().hex[:4]}.mp3")
-    curr_url = direct_url
-    resp_obj = None
-    for _ in range(5):
-        try:
-            r = urllib.request.Request(curr_url, headers={'User-Agent': 'Mozilla/5.0'})
-            resp_obj = urllib.request.urlopen(r, context=get_secure_ssl_context(), timeout=15)
-            break
-        except urllib.error.HTTPError as e:
-            if e.code in (301, 302, 303, 307, 308) and 'Location' in e.headers:
-                curr_url = urllib.parse.urljoin(curr_url, e.headers['Location'])
-                if urllib.parse.urlparse(curr_url).scheme != "https":
-                    raise RuntimeError("Недопустимый адрес перенаправления аудиосервера")
-                continue
-            raise
-
-    if not resp_obj:
-        raise RuntimeError("Не удалось подключиться к аудиосерверу Яндекс.Музыки")
-
     stream_complete = False
+    last_stream_err = None
     try:
-        total_size = int(resp_obj.headers.get('Content-Length', 0) or 0)
-        downloaded = 0
-        start_t = time.time()
-        with open(temp_raw, 'wb') as out_f:
-            while True:
-                if task_id:
-                    with tasks_lock:
-                        if DOWNLOAD_TASKS.get(task_id, {}).get("status") == "cancelled":
-                            return False, display_name, is_preview
+        for stream_attempt in range(3):
+            curr_url = direct_url
+            resp_obj = None
+            try:
+                for _ in range(5):
+                    try:
+                        r = urllib.request.Request(curr_url, headers={'User-Agent': 'Mozilla/5.0'})
+                        resp_obj = urlopen_with_retry(r, timeout=15, retries=3, backoff=0.5)
+                        break
+                    except urllib.error.HTTPError as e:
+                        if e.code in (301, 302, 303, 307, 308) and 'Location' in e.headers:
+                            curr_url = urllib.parse.urljoin(curr_url, e.headers['Location'])
+                            if urllib.parse.urlparse(curr_url).scheme != "https":
+                                raise RuntimeError("Недопустимый адрес перенаправления аудиосервера")
+                            continue
+                        raise
 
-                chunk = resp_obj.read(65536)
-                if not chunk:
-                    break
-                out_f.write(chunk)
-                downloaded += len(chunk)
+                if not resp_obj:
+                    raise RuntimeError("Не удалось подключиться к аудиосерверу Яндекс.Музыки")
 
-                if task_id and total_size > 0:
-                    pct = round((downloaded / total_size) * 100)
-                    elapsed = time.time() - start_t
-                    speed = (downloaded / elapsed) if elapsed > 0 else 0
-                    speed_str = f"{speed / 1048576:.1f} MB/s" if speed > 1048576 else f"{speed / 1024:.0f} KB/s"
-                    with tasks_lock:
-                        t = DOWNLOAD_TASKS.get(task_id)
-                        if t and t.get("status") != "cancelled":
-                            t["track_percent"] = pct
-                            t["speed"] = speed_str
-                            quality_tag = " (30с превью)" if is_preview else ""
-                            if item_total > 1:
-                                t["item_curr"] = item_curr
-                                t["item_total"] = item_total
-                                overall = min(99, round(((item_curr - 1) + (pct / 100.0)) / item_total * 100))
-                                t["percent"] = overall
-                                t["message"] = f"Трек {item_curr}/{item_total} ({pct}%){quality_tag} • {speed_str}"
-                            else:
-                                t["percent"] = min(99, pct)
-                                t["message"] = f"Загрузка ({pct}%){quality_tag} • {speed_str}"
-        stream_complete = True
+                total_size = int(resp_obj.headers.get('Content-Length', 0) or 0)
+                downloaded = 0
+                start_t = time.time()
+                with open(temp_raw, 'wb') as out_f:
+                    while True:
+                        if task_id:
+                            with tasks_lock:
+                                if DOWNLOAD_TASKS.get(task_id, {}).get("status") == "cancelled":
+                                    return False, display_name, is_preview
+
+                        chunk = resp_obj.read(65536)
+                        if not chunk:
+                            break
+                        out_f.write(chunk)
+                        downloaded += len(chunk)
+
+                        if task_id and total_size > 0:
+                            pct = round((downloaded / total_size) * 100)
+                            elapsed = time.time() - start_t
+                            speed = (downloaded / elapsed) if elapsed > 0 else 0
+                            speed_str = f"{speed / 1048576:.1f} MB/s" if speed > 1048576 else f"{speed / 1024:.0f} KB/s"
+                            with tasks_lock:
+                                t = DOWNLOAD_TASKS.get(task_id)
+                                if t and t.get("status") != "cancelled":
+                                    t["track_percent"] = pct
+                                    t["speed"] = speed_str
+                                    quality_tag = " (30с превью)" if is_preview else ""
+                                    if item_total > 1:
+                                        t["item_curr"] = item_curr
+                                        t["item_total"] = item_total
+                                        overall = min(99, round(((item_curr - 1) + (pct / 100.0)) / item_total * 100))
+                                        t["percent"] = overall
+                                        t["message"] = f"Трек {item_curr}/{item_total} ({pct}%){quality_tag} • {speed_str}"
+                                    else:
+                                        t["percent"] = min(99, pct)
+                                        t["message"] = f"Загрузка ({pct}%){quality_tag} • {speed_str}"
+                stream_complete = True
+                break
+            except urllib.error.HTTPError:
+                raise
+            except (urllib.error.URLError, ssl.SSLError, http.client.HTTPException, ConnectionError, TimeoutError) as e:
+                last_stream_err = e
+                if stream_attempt + 1 >= 3:
+                    raise
+                time.sleep(0.8 * (2 ** stream_attempt))
+            finally:
+                if resp_obj:
+                    try: resp_obj.close()
+                    except Exception: pass
     finally:
-        resp_obj.close()
         if not stream_complete:
             # Cancel / network error: never leave partial media or cover temp files in DATA_DIR
             for _tmp in (temp_raw, temp_cover):
@@ -1630,8 +1678,7 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
 
             album_api_url = f"https://api.music.yandex.net/albums/{album_id}/with-tracks"
             req = urllib.request.Request(album_api_url, headers=headers)
-            with urllib.request.urlopen(req, context=get_secure_ssl_context(), timeout=15) as resp:
-                alb_data = json.loads(resp.read().decode('utf-8')).get('result', {})
+            alb_data = json.loads(urlopen_read_with_retry(req, timeout=15).decode('utf-8')).get('result', {})
 
             alb_title = alb_data.get('title') or f"Album_{album_id}"
             artists_list = [a.get('name', '') for a in alb_data.get('artists', []) if a.get('name')]
@@ -1701,8 +1748,7 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
                 pl_fallback_title = f"Playlist_{kind}"
 
             req = urllib.request.Request(pl_api_url, headers=headers)
-            with urllib.request.urlopen(req, context=get_secure_ssl_context(), timeout=15) as resp:
-                pl_data = json.loads(resp.read().decode('utf-8')).get('result', {})
+            pl_data = json.loads(urlopen_read_with_retry(req, timeout=15).decode('utf-8')).get('result', {})
 
             pl_title = pl_data.get('title') or pl_fallback_title
             if playlist_dir_name:
@@ -1839,6 +1885,8 @@ def execute_yandex_download_task(task_id, url, target_folder, browser, mode="sin
             err_msg = "Трек или альбом не найден в каталоге Яндекс.Музыки (возможно, удалён или недоступен в регионе)."
         elif "413" in err_msg:
             err_msg = "Слишком большой размер сессии (413). Загрузите чистый cookies.txt только с вкладки music.yandex.ru."
+        elif "unexpected_eof" in err_msg.lower() or "eof occurred in violation of protocol" in err_msg.lower() or "ssl:" in err_msg.lower():
+            err_msg = "Обрыв SSL-соединения с Яндекс.Музыкой (EOF). Проверьте VPN, прокси или антивирус и повторите попытку."
         with tasks_lock:
             _safe_task_update(task_id, {
                 "status": "error",
@@ -4695,6 +4743,24 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 self.send_json({"status": "error", "message": str(e)}, 500)
             return
 
+        if clean_path == "/api/cookie_source":
+            try:
+                content_length = int(self.headers.get('Content-Length', 0))
+                body = self.rfile.read(content_length) if content_length > 0 else b"{}"
+                req_data = json.loads(body.decode('utf-8'))
+                source = str(req_data.get("source") or "").strip().lower()
+                if source not in ("", "none", "file", "chrome", "yandex", "safari", "firefox", "edge", "brave", "opera"):
+                    self.send_json({"status": "error", "message": "Unsupported cookie source"}, 400)
+                    return
+                with config_lock:
+                    cfg = load_config()
+                    cfg["cookie_source"] = source
+                    save_config(cfg)
+                self.send_json({"status": "ok", "cookie_source": source})
+            except Exception as e:
+                self.send_json({"status": "error", "message": str(e)}, 500)
+            return
+
         if clean_path == "/api/upload_cookies":
             try:
                 content_length = int(self.headers.get('Content-Length', 0))
@@ -4770,6 +4836,8 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                 folder = _normalize_rel_folder(req.get('folder'))
                 playlist_name = (req.get('playlist_name') or '').strip()
                 browser = (req.get('browser') or req.get('cookies_from') or '').strip().lower()
+                if not browser:
+                    browser = (load_config().get('cookie_source') or '').strip().lower()
                 mode = (req.get('mode') or 'auto').strip().lower()
                 target_type = (req.get('target') or 'library').strip().lower()
                 fx_cat = _normalize_rel_folder(req.get('fx_category'))
@@ -4907,6 +4975,7 @@ class MultiDeckServer(SimpleHTTPRequestHandler):
                     meta["provider"] = detect_playlist_provider(url)
                 else:
                     meta.pop("url", None)
+                    meta.pop("provider", None)
                 save_playlist_meta(actual_dir, meta)
                 self.send_json({"status": "ok", "source_url": url})
                 return
