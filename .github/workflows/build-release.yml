@@ -2,17 +2,62 @@ name: Build Release (macOS & Windows)
 
 on:
   push:
-    branches: [ main, master ]
     tags: [ 'v*' ]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  verify-release:
+    name: Verify release version and source
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check project integrity
+        run: |
+          node --version
+          bash verify.sh
+      - name: Validate version
+        id: version
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          def version_in(path, pattern):
+              match = re.search(pattern, Path(path).read_text(encoding="utf-8"), re.MULTILINE)
+              if not match:
+                  raise SystemExit(f"Version missing in {path}")
+              return match[1]
+
+          version = version_in("server.py", r'^APP_VERSION = "(\d+\.\d+\.\d+)"$')
+          # The DMG script derives its version from server.py, with a fallback.
+          dmg_fallback = version_in("make_dmg.sh", r'^\s*VERSION="(\d+\.\d+\.\d+)"$')
+          if dmg_fallback != version:
+              raise SystemExit(f"DMG fallback {dmg_fallback} != APP_VERSION {version}")
+          if os.environ["GITHUB_REF"].startswith("refs/tags/"):
+              if os.environ["GITHUB_REF_NAME"] != f"v{version}":
+                  raise SystemExit(f"Tag {os.environ['GITHUB_REF_NAME']} != v{version}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              print(f"version={version}", file=out)
+          PY
+
   build-windows:
     name: Build Windows (ZIP)
     runs-on: windows-latest
+    needs: verify-release
+    env:
+      APP_VERSION: ${{ needs.verify-release.outputs.version }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -26,13 +71,6 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install pyinstaller
-
-      - name: Determine Version
-        shell: pwsh
-        run: |
-          $ver = (Select-String -Path 'server.py' -Pattern 'APP_VERSION\s*=\s*"([^"]+)"').Matches.Groups[1].Value
-          if (-not $ver) { $ver = "1.2.0" }
-          echo "APP_VERSION=$ver" >> $env:GITHUB_ENV
 
       - name: Build Executable with PyInstaller
         run: |
@@ -50,10 +88,15 @@ jobs:
         with:
           name: DynamicSoundboard-${{ env.APP_VERSION }}-Windows-ZIP
           path: dist/DynamicSoundboard-${{ env.APP_VERSION }}-Windows.zip
+          retention-days: 7
+          if-no-files-found: error
 
   build-macos:
     name: Build macOS (DMG)
     runs-on: macos-latest
+    needs: verify-release
+    env:
+      APP_VERSION: ${{ needs.verify-release.outputs.version }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -67,12 +110,6 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install pyinstaller
-
-      - name: Determine Version
-        run: |
-          VER=$(grep 'APP_VERSION = ' server.py | head -n 1 | cut -d '"' -f 2)
-          if [ -z "$VER" ]; then VER="1.2.0"; fi
-          echo "APP_VERSION=$VER" >> $GITHUB_ENV
 
       - name: Build Standalone App
         run: |
@@ -88,11 +125,13 @@ jobs:
         with:
           name: DynamicSoundboard-${{ env.APP_VERSION }}-macOS-DMG
           path: DynamicSoundboard-${{ env.APP_VERSION }}.dmg
+          retention-days: 7
+          if-no-files-found: error
 
   publish-release:
     name: Publish GitHub Release
     needs: [build-windows, build-macos]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
